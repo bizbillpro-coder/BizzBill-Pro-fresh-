@@ -1,53 +1,59 @@
 name: Extract BizBill Pro Original Source
 
-on:
-workflow_dispatch:
+"on":
+  workflow_dispatch:
 
 permissions:
-contents: write
+  contents: write
 
 jobs:
-extract:
-runs-on: ubuntu-latest
+  extract:
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Checkout repository
-    uses: actions/checkout@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-  - name: Locate and extract original ZIP
-    shell: bash
-    run: |
-      set -e
+      - name: Locate and extract original ZIP
+        shell: bash
+        run: |
+          set -e
 
-      ZIP=$(find . -maxdepth 3 -type f \
-        -iname 'BizBill-Pro-Printer-Rebuild-1.0.13.zip' \
-        -not -path './.git/*' | head -n 1)
+          ZIP=$(find . -maxdepth 3 -type f \
+            -iname 'BizBill-Pro-Printer-Rebuild-1.0.13.zip' \
+            -not -path './.git/*' | head -n 1)
 
-      if [ -z "$ZIP" ]; then
-        echo "ERROR: Original ZIP not found."
-        exit 1
-      fi
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: Original ZIP not found."
+            exit 1
+          fi
 
-      echo "Found original ZIP: $ZIP"
+          echo "Found original ZIP: $ZIP"
 
-      mkdir -p extracted-source
-      unzip -t "$ZIP"
-      unzip -oq "$ZIP" -d extracted-source
+          mkdir -p extracted-source
 
-      echo "Extraction completed."
-      echo "Extracted project files:"
-      find extracted-source -maxdepth 4 -type f | head -200
+          echo "Checking ZIP integrity..."
+          unzip -t "$ZIP"
 
-  - name: Commit extracted source
-    run: |
-      git config user.name "github-actions[bot]"
-      git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "Extracting original project..."
+          unzip -oq "$ZIP" -d extracted-source
 
-      git add extracted-source/
+          echo "Extraction completed."
 
-      if git diff --cached --quiet; then
-        echo "No new extracted files to commit."
-      else
-        git commit -m "Extract original BizBill Pro printer rebuild source"
-        git push
-      fi
+          echo "Extracted project files:"
+          find extracted-source -maxdepth 4 -type f | head -200
+
+      - name: Commit extracted source
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add extracted-source/
+
+          if git diff --cached --quiet; then
+            echo "No new extracted files to commit."
+          else
+            git commit -m "Extract original BizBill Pro printer rebuild source"
+            git push
+          fi
