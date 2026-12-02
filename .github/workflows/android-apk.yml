@@ -293,14 +293,14 @@ jobs:
           mkdir -p "$(dirname "$KEYSTORE")"
 
           if [ ! -f "$KEYSTORE" ]; then
-            keytool -genkeypair -v \\
-              -keystore "$KEYSTORE" \\
-              -storepass android \\
-              -alias AndroidDebugKey \\
-              -keypass android \\
-              -keyalg RSA \\
-              -keysize 2048 \\
-              -validity 10000 \\
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE" \
+              -storepass android \
+              -alias AndroidDebugKey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
               -dname "CN=AndroidDebug,O=Android,C=US"
           fi
 
