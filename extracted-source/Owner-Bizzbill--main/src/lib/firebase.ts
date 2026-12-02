@@ -1,0 +1,173 @@
+
+import { Capacitor } from '@capacitor/core';
+import { getApps, initializeApp } from 'firebase/app';
+import {
+  createUserWithEmailAndPassword,
+  getAuth,
+  initializeAuth,
+  indexedDBLocalPersistence,
+  GoogleAuthProvider,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+} from 'firebase/auth';
+import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
+
+const app = getApps().find((a) => a.name === '[DEFAULT]') || initializeApp(firebaseConfig);
+
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+export const auth = Capacitor.isNativePlatform()
+  ? initializeAuth(app, { persistence: indexedDBLocalPersistence })
+  : getAuth(app);
+
+export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export const CLIENT_AUTH_DOMAIN = 'client.bizbill.pro';
+export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
+
+/**
+ * Converts a short Client User ID to a deterministic Firebase Auth email.
+ */
+export function resolveClientLoginEmail(userIdOrEmail: string): string {
+  const cleaned = userIdOrEmail.trim().toLowerCase();
+  if (!cleaned) return '';
+  if (cleaned.includes('@')) return cleaned;
+  const safeHandle = cleaned.replace(/[^a-z0-9._-]/g, '');
+  return safeHandle ? `${safeHandle}@${CLIENT_AUTH_DOMAIN}` : '';
+}
+
+export function normalizeClientUserId(raw: string): string {
+  const cleaned = raw.trim().toLowerCase();
+  if (cleaned.includes('@')) return cleaned;
+  return cleaned.replace(/[^a-z0-9._-]/g, '').slice(0, 60);
+}
+
+/**
+ * Signs in a provisioned shop client using their User ID and Password.
+ */
+export async function signInClientWithUserId(userIdOrEmail: string, password: string) {
+  const authEmail = resolveClientLoginEmail(userIdOrEmail);
+  if (!authEmail) {
+    throw new Error('Enter a valid Client User ID or Email');
+  }
+  return signInWithEmailAndPassword(auth, authEmail, password);
+}
+
+/**
+ * Creates a client account using a secondary Firebase App.
+ */
+export async function provisionClientAuthUser(
+  userIdOrEmail: string,
+  password: string,
+  businessName: string
+): Promise<{ uid: string; authEmail: string; clientUserId: string }> {
+  const clientUserId = normalizeClientUserId(userIdOrEmail);
+  const authEmail = resolveClientLoginEmail(clientUserId);
+
+  if (!clientUserId || !authEmail) {
+    throw new Error('Client User ID must contain letters or numbers (e.g. kaverimart01).');
+  }
+
+  if (password.length < 6) {
+    throw new Error('Password must be at least 6 characters long.');
+  }
+
+  const secondaryName = 'BizBillClientProvisioner';
+  const secondaryApp =
+    getApps().find((a) => a.name === secondaryName) ||
+    initializeApp(firebaseConfig, secondaryName);
+
+  const secondaryAuth = getAuth(secondaryApp);
+
+  try {
+    const cred = await createUserWithEmailAndPassword(
+      secondaryAuth,
+      authEmail,
+      password
+    );
+
+    try {
+      await updateProfile(cred.user, {
+        displayName: businessName.slice(0, 120),
+      });
+    } catch {
+      // Optional display name update
+    }
+
+    return {
+      uid: cred.user.uid,
+      authEmail,
+      clientUserId,
+    };
+  } finally {
+    await signOut(secondaryAuth).catch(() => undefined);
+  }
+}
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+
+void testConnection();

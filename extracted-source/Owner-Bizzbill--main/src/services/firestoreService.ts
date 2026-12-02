@@ -1,0 +1,1093 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  runTransaction,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import {
+  db,
+  handleFirestoreError,
+  OperationType,
+  provisionClientAuthUser,
+} from '../lib/firebase';
+import { addStockDecimal, deductStockDecimal, getTodayIST, roundMoney } from '../engines/financial';
+import {
+  buildOfflineInvoiceCustomerUpdate,
+  enqueueOfflineSync,
+  getOfflineOutbox,
+  removeOfflineSyncItem,
+  updateOfflineSyncRetry,
+} from '../engines/offlineSync';
+import {
+  DEFAULT_BARCODE_SCALE_RULES,
+  DEFAULT_RECEIPT_CONFIG,
+  DEFAULT_REGIONAL_CONFIG,
+  DEFAULT_SCALE_CONFIG,
+  DEFAULT_TENANT_FEATURES,
+  DEFAULT_THERMAL_PRINTER_CONFIG,
+  SYSTEM_DEFAULT_ROLES,
+  type AuditLog,
+  type Customer,
+  type Expense,
+  type Invoice,
+  type PlanStatus,
+  type PlanType,
+  type Product,
+  type Purchase,
+  type RoleDefinition,
+  type StaffMember,
+  type StockMovement,
+  type SubscriptionPayment,
+  type Supplier,
+  type Tenant,
+} from '../types';
+
+export function makeId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now().toString(36)}_${rand}`;
+}
+
+/**
+ * Recursively strips properties with `undefined` values from objects and arrays
+ * because Firestore's setDoc/updateDoc rejects `undefined` anywhere in a payload.
+ */
+function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item)) as unknown as T;
+  }
+  if (value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    const cleaned: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (val !== undefined) {
+        cleaned[key] = stripUndefined(val);
+      }
+    }
+    return cleaned as T;
+  }
+  return value;
+}
+
+export const SUPER_ADMIN_EMAIL = 'bchiranth90@gmail.com';
+
+export async function checkIsSuperAdmin(uid: string, email: string | null): Promise<boolean> {
+  if (email?.toLowerCase() === SUPER_ADMIN_EMAIL) return true;
+  try {
+    const snap = await getDoc(doc(db, 'admins', uid));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export async function bootstrapOrLoadUserTenant(
+  uid: string,
+  email: string,
+  displayName: string,
+  allowAutoCreateForSuperAdmin = false
+): Promise<{ tenant: Tenant | null; role: string }> {
+  const userDirPath = `userDirectory/${uid}`;
+  try {
+    const dirSnap = await getDoc(doc(db, 'userDirectory', uid));
+    if (dirSnap.exists()) {
+      const dirData = dirSnap.data();
+      const tenantSnap = await getDoc(doc(db, 'tenants', dirData.tenantId));
+      if (tenantSnap.exists()) {
+        const tenant = normalizeTenant(tenantSnap.id, tenantSnap.data());
+        return { tenant, role: dirData.role || 'owner' };
+      }
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, userDirPath);
+  }
+
+  // Check if user already owns any provisioned tenant
+  try {
+    const q = query(collection(db, 'tenants'), where('ownerId', '==', uid));
+    const snaps = await getDocs(q);
+    if (!snaps.empty) {
+      const first = snaps.docs[0];
+      const tenant = normalizeTenant(first.id, first.data());
+      return { tenant, role: 'owner' };
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'tenants');
+  }
+
+  // Public self-signup is disabled: only Super Admin auto-initializes their own admin workspace
+  if (!allowAutoCreateForSuperAdmin) {
+    return { tenant: null, role: 'none' };
+  }
+
+  // Create isolated starter shop workspace for first-time Super Admin
+  const now = new Date().toISOString();
+  const trialEnd = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+  const tenantId = makeId('shop');
+  const businessName = displayName ? `${displayName}'s Mart` : 'My Retail Mart';
+
+  const newTenantData = {
+    ownerId: uid,
+    ownerEmail: email,
+    businessName,
+    businessType: 'Supermarket & Grocery',
+    gstin: '',
+    phone: '',
+    email,
+    address: '',
+    state: 'Karnataka',
+    upiId: '',
+    upiMerchantName: businessName,
+    planType: 'trial' as PlanType,
+    planStatus: 'trial' as PlanStatus,
+    monthlyFee: 999,
+    subscriptionEndsAt: trialEnd,
+    invoicePrefix: 'BBP',
+    invoiceCounter: 1001,
+    features: DEFAULT_TENANT_FEATURES,
+    receiptConfig: DEFAULT_RECEIPT_CONFIG,
+    printerConfig: DEFAULT_THERMAL_PRINTER_CONFIG,
+    scaleConfig: DEFAULT_SCALE_CONFIG,
+    barcodeScaleRules: DEFAULT_BARCODE_SCALE_RULES,
+    regionalConfig: DEFAULT_REGIONAL_CONFIG,
+    customRoles: SYSTEM_DEFAULT_ROLES,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  try {
+    await setDoc(doc(db, 'tenants', tenantId), newTenantData);
+    await setDoc(doc(db, 'userDirectory', uid), {
+      uid,
+      email,
+      displayName: displayName || email.split('@')[0],
+      tenantId,
+      role: 'owner',
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    // Seed owner staff record
+    const ownerRole = SYSTEM_DEFAULT_ROLES[0];
+    await setDoc(doc(db, `tenants/${tenantId}/staff`, uid), {
+      tenantId,
+      uid,
+      name: displayName || email.split('@')[0],
+      email,
+      phone: '',
+      role: 'owner',
+      active: true,
+      permissions: ownerRole.permissions,
+      createdAt: now,
+    });
+
+    // Start with a clean workspace: no demo products, customers, or suppliers are inserted.
+    await recordAuditLog(tenantId, uid, displayName || email, 'TENANT_CREATED', businessName, 'Initialized shop workspace with default GST, scale, and receipt configuration.');
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `tenants/${tenantId}`);
+  }
+
+  return { tenant: { id: tenantId, ...newTenantData }, role: 'owner' };
+}
+
+export function normalizeTenant(id: string, raw: Record<string, any>): Tenant {
+  const mergedReceipt = { ...DEFAULT_RECEIPT_CONFIG, ...(raw.receiptConfig || {}) };
+  return {
+    id,
+    ownerId: raw.ownerId || '',
+    ownerEmail: raw.ownerEmail || '',
+    clientUserId: raw.clientUserId || undefined,
+    businessName: raw.businessName || 'My Retail Store',
+    businessType: raw.businessType || 'Supermarket',
+    gstin: raw.gstin || '',
+    phone: raw.phone || '',
+    email: raw.email || '',
+    address: raw.address || '',
+    state: raw.state || 'Karnataka',
+    upiId: raw.upiId || '',
+    upiMerchantName: raw.upiMerchantName || raw.businessName || '',
+    planType: raw.planType || 'trial',
+    planStatus: raw.planStatus || 'trial',
+    monthlyFee: typeof raw.monthlyFee === 'number' ? raw.monthlyFee : 999,
+    subscriptionEndsAt: raw.subscriptionEndsAt || '',
+    invoicePrefix: raw.invoicePrefix || 'BBP',
+    invoiceCounter: typeof raw.invoiceCounter === 'number' ? raw.invoiceCounter : 1001,
+    features: { ...DEFAULT_TENANT_FEATURES, ...(raw.features || {}) },
+    receiptConfig: mergedReceipt,
+    printerConfig: { ...DEFAULT_THERMAL_PRINTER_CONFIG, ...(raw.printerConfig || {}) },
+    scaleConfig: { ...DEFAULT_SCALE_CONFIG, ...(raw.scaleConfig || {}) },
+    barcodeScaleRules:
+      Array.isArray(raw.barcodeScaleRules) && raw.barcodeScaleRules.length > 0
+        ? raw.barcodeScaleRules
+        : DEFAULT_BARCODE_SCALE_RULES,
+    regionalConfig: { ...DEFAULT_REGIONAL_CONFIG, ...(raw.regionalConfig || {}) },
+    customRoles:
+      Array.isArray(raw.customRoles) && raw.customRoles.length > 0
+        ? raw.customRoles
+        : SYSTEM_DEFAULT_ROLES,
+    createdAt: raw.createdAt || new Date().toISOString(),
+    updatedAt: raw.updatedAt || new Date().toISOString(),
+  };
+}
+
+export async function updateTenantSettings(
+  tenantId: string,
+  patch: Partial<Tenant>
+): Promise<void> {
+  const path = `tenants/${tenantId}`;
+  const cleanPatch: Record<string, unknown> = {
+    ...patch,
+    updatedAt: new Date().toISOString(),
+  };
+  delete cleanPatch.id;
+  delete cleanPatch.ownerId;
+  delete cleanPatch.createdAt;
+  try {
+    await updateDoc(doc(db, 'tenants', tenantId), stripUndefined(cleanPatch));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function recordAuditLog(
+  tenantId: string,
+  actorUid: string,
+  actorName: string,
+  action: string,
+  target: string,
+  details: string
+): Promise<void> {
+  const id = makeId('log');
+  const path = `tenants/${tenantId}/auditLogs/${id}`;
+  const payload: Omit<AuditLog, 'id'> = {
+    tenantId,
+    actorUid,
+    actorName: actorName.slice(0, 120),
+    action: action.slice(0, 80),
+    target: target.slice(0, 160),
+    details: details.slice(0, 500),
+    createdAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(doc(db, `tenants/${tenantId}/auditLogs`, id), payload);
+  } catch {
+    // Do not interrupt primary business flow if offline
+  }
+}
+
+// --- Products & Stock ---
+export async function saveProduct(
+  tenantId: string,
+  product: Omit<Product, 'id' | 'tenantId' | 'createdAt' | 'updatedAt'>,
+  existingId?: string
+): Promise<string> {
+  const id = existingId || makeId('prod');
+  const now = new Date().toISOString();
+  const path = `tenants/${tenantId}/products/${id}`;
+  try {
+    if (existingId) {
+      await updateDoc(doc(db, `tenants/${tenantId}/products`, id), stripUndefined({
+        ...product,
+        updatedAt: now,
+      }));
+    } else {
+      await setDoc(doc(db, `tenants/${tenantId}/products`, id), stripUndefined({
+        ...product,
+        tenantId,
+        createdAt: now,
+        updatedAt: now,
+      }));
+    }
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, existingId ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deleteProductDoc(tenantId: string, productId: string): Promise<void> {
+  const path = `tenants/${tenantId}/products/${productId}`;
+  try {
+    await deleteDoc(doc(db, `tenants/${tenantId}/products`, productId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function adjustProductStock(
+  tenantId: string,
+  product: Product,
+  delta: number,
+  type: StockMovement['type'],
+  reference: string,
+  note: string
+): Promise<number> {
+  const nextStock =
+    delta >= 0
+      ? addStockDecimal(product.currentStock, delta)
+      : deductStockDecimal(product.currentStock, Math.abs(delta));
+  const now = new Date().toISOString();
+  const moveId = makeId('stk');
+
+  const movementPayload: Omit<StockMovement, 'id'> = {
+    tenantId,
+    productId: product.id,
+    productName: product.name,
+    type,
+    quantityDelta: delta,
+    unit: product.unit,
+    previousStock: product.currentStock,
+    newStock: nextStock,
+    reference,
+    note: note.slice(0, 300),
+    createdAt: now,
+  };
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    await enqueueOfflineSync({
+      id: `prod_${product.id}_${moveId}`,
+      tenantId,
+      collection: 'products',
+      docId: product.id,
+      operation: 'update',
+      payload: { currentStock: nextStock, updatedAt: now },
+      createdAt: now,
+      retries: 0,
+    });
+    await enqueueOfflineSync({
+      id: moveId,
+      tenantId,
+      collection: 'stockMovements',
+      docId: moveId,
+      operation: 'set',
+      payload: movementPayload as Record<string, unknown>,
+      createdAt: now,
+      retries: 0,
+    });
+    return nextStock;
+  }
+
+  try {
+    await updateDoc(doc(db, `tenants/${tenantId}/products`, product.id), {
+      currentStock: nextStock,
+      updatedAt: now,
+    });
+    await setDoc(doc(db, `tenants/${tenantId}/stockMovements`, moveId), movementPayload);
+    return nextStock;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/products/${product.id}`);
+  }
+}
+
+// --- Invoices ---
+export async function createInvoiceWithStockUpdate(
+  tenant: Tenant,
+  invoiceInput: Omit<Invoice, 'id' | 'createdAt' | 'updatedAt'>,
+  products: Product[],
+  customer: Customer | undefined,
+  actorUid: string
+): Promise<Invoice> {
+  const id = makeId('inv');
+  const now = new Date().toISOString();
+  const fullInvoice: Invoice = {
+    ...invoiceInput,
+    id,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const { id: _ignoreId, ...rawFirestoreData } = fullInvoice;
+  const firestoreData = stripUndefined(rawFirestoreData);
+  const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+
+  if (isOffline) {
+    await enqueueOfflineSync({
+      id: fullInvoice.idempotencyKey,
+      tenantId: tenant.id,
+      collection: 'invoices',
+      docId: id,
+      operation: 'set',
+      payload: stripUndefined({ ...firestoreData, offlineCreated: true }),
+      createdAt: now,
+      retries: 0,
+    });
+    // Queue stock updates offline as well
+    for (const item of fullInvoice.items) {
+      const prod = products.find((p) => p.id === item.productId);
+      if (prod && fullInvoice.status !== 'held') {
+        await adjustProductStock(
+          tenant.id,
+          prod,
+          -item.baseQty,
+          'sale',
+          fullInvoice.invoiceNumber,
+          `Offline POS sale (${item.measurementMethod})`
+        );
+      }
+    }
+    return { ...fullInvoice, offlineCreated: true };
+  }
+
+  try {
+    await setDoc(doc(db, `tenants/${tenant.id}/invoices`, id), firestoreData);
+
+    // Increment invoice counter
+    await updateDoc(doc(db, 'tenants', tenant.id), {
+      invoiceCounter: (tenant.invoiceCounter || 1001) + 1,
+      updatedAt: now,
+    });
+
+    // Deduct stock in decimal precision for finalized bills (not held)
+    if (fullInvoice.status !== 'held') {
+      for (const item of fullInvoice.items) {
+        const prod = products.find((p) => p.id === item.productId);
+        if (prod) {
+          await adjustProductStock(
+            tenant.id,
+            prod,
+            -item.baseQty,
+            'sale',
+            fullInvoice.invoiceNumber,
+            `POS sale (${item.measurementMethod})`
+          );
+        }
+      }
+
+      // Update customer ledger & outstanding balance
+      if (customer) {
+        const newOutstanding = roundMoney(customer.outstandingBalance + fullInvoice.balanceDue);
+        const newTotalPurchases = roundMoney(customer.totalPurchases + fullInvoice.grandTotal);
+        const ledger = [
+          {
+            id: makeId('led'),
+            date: fullInvoice.date,
+            type: 'invoice' as const,
+            reference: fullInvoice.invoiceNumber,
+            debit: fullInvoice.grandTotal,
+            credit: fullInvoice.amountPaid,
+            balanceAfter: newOutstanding,
+            method: fullInvoice.paymentMethod,
+            note: fullInvoice.balanceDue > 0 ? 'Credit / Partial Sale' : 'Paid Invoice',
+          },
+          ...(customer.ledger || []),
+        ].slice(0, 190);
+
+        await updateDoc(doc(db, `tenants/${tenant.id}/customers`, customer.id), {
+          outstandingBalance: newOutstanding,
+          totalPurchases: newTotalPurchases,
+          ledger,
+          updatedAt: now,
+        });
+      }
+    }
+
+    await recordAuditLog(
+      tenant.id,
+      actorUid,
+      fullInvoice.cashierName,
+      fullInvoice.status === 'held' ? 'INVOICE_HELD' : 'INVOICE_CREATED',
+      fullInvoice.invoiceNumber,
+      `Total ₹${fullInvoice.grandTotal.toFixed(2)} (${fullInvoice.paymentMethod.toUpperCase()}) · ${fullInvoice.items.length} items`
+    );
+
+    return fullInvoice;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `tenants/${tenant.id}/invoices/${id}`);
+  }
+}
+
+export async function cancelInvoiceWithStockRestore(
+  tenantId: string,
+  invoice: Invoice,
+  products: Product[],
+  reason: string,
+  actorUid: string,
+  actorName: string
+): Promise<void> {
+  const now = new Date().toISOString();
+  const path = `tenants/${tenantId}/invoices/${invoice.id}`;
+  try {
+    await updateDoc(doc(db, `tenants/${tenantId}/invoices`, invoice.id), {
+      status: 'cancelled',
+      cancelReason: reason.slice(0, 250),
+      updatedAt: now,
+    });
+    if (invoice.status !== 'held') {
+      for (const item of invoice.items) {
+        const prod = products.find((p) => p.id === item.productId);
+        if (prod) {
+          await adjustProductStock(
+            tenantId,
+            prod,
+            item.baseQty,
+            'sale_cancel',
+            invoice.invoiceNumber,
+            `Cancelled invoice stock restore: ${reason}`
+          );
+        }
+      }
+    }
+    await recordAuditLog(
+      tenantId,
+      actorUid,
+      actorName,
+      'INVOICE_CANCELLED',
+      invoice.invoiceNumber,
+      `Cancelled ₹${invoice.grandTotal.toFixed(2)} — Reason: ${reason}`
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function collectInvoicePayment(
+  tenantId: string,
+  invoice: Invoice,
+  amount: number,
+  method: string,
+  customer: Customer | undefined,
+  actorUid: string,
+  actorName: string
+): Promise<void> {
+  const now = new Date().toISOString();
+  const newPaid = roundMoney(Math.min(invoice.grandTotal, invoice.amountPaid + amount));
+  const newBalance = roundMoney(Math.max(0, invoice.grandTotal - newPaid));
+  const newStatus = newBalance <= 0 ? 'paid' : 'partial';
+
+  try {
+    await updateDoc(doc(db, `tenants/${tenantId}/invoices`, invoice.id), {
+      amountPaid: newPaid,
+      balanceDue: newBalance,
+      status: newStatus,
+      updatedAt: now,
+    });
+    if (customer) {
+      const nextOut = roundMoney(Math.max(0, customer.outstandingBalance - amount));
+      const ledger = [
+        {
+          id: makeId('led'),
+          date: getTodayIST(),
+          type: 'payment' as const,
+          reference: invoice.invoiceNumber,
+          debit: 0,
+          credit: amount,
+          balanceAfter: nextOut,
+          method,
+          note: `Payment collected against ${invoice.invoiceNumber}`,
+        },
+        ...(customer.ledger || []),
+      ].slice(0, 190);
+      await updateDoc(doc(db, `tenants/${tenantId}/customers`, customer.id), {
+        outstandingBalance: nextOut,
+        ledger,
+        updatedAt: now,
+      });
+    }
+    await recordAuditLog(
+      tenantId,
+      actorUid,
+      actorName,
+      'PAYMENT_COLLECTED',
+      invoice.invoiceNumber,
+      `Collected ₹${amount.toFixed(2)} via ${method}`
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/invoices/${invoice.id}`);
+  }
+}
+
+// --- Purchases ---
+export async function createPurchaseWithStockUpdate(
+  tenantId: string,
+  purchaseInput: Omit<Purchase, 'id' | 'tenantId' | 'createdAt'>,
+  products: Product[],
+  supplier: Supplier | undefined,
+  actorUid: string,
+  actorName: string
+): Promise<string> {
+  const id = makeId('pur');
+  const now = new Date().toISOString();
+  const payload = stripUndefined({
+    ...purchaseInput,
+    tenantId,
+    createdAt: now,
+  });
+  try {
+    await setDoc(doc(db, `tenants/${tenantId}/purchases`, id), payload);
+    const direction = purchaseInput.type === 'return' ? -1 : 1;
+    for (const item of purchaseInput.items) {
+      const prod = products.find((p) => p.id === item.productId);
+      if (prod) {
+        await adjustProductStock(
+          tenantId,
+          prod,
+          direction * item.quantity,
+          purchaseInput.type === 'return' ? 'purchase_return' : 'purchase',
+          purchaseInput.purchaseNumber,
+          `${purchaseInput.type === 'return' ? 'Return to' : 'Purchased from'} ${purchaseInput.supplierName}`
+        );
+      }
+    }
+    if (supplier) {
+      const balanceDelta =
+        purchaseInput.type === 'return' ? -purchaseInput.grandTotal : purchaseInput.balanceDue;
+      const newOut = roundMoney(Math.max(0, supplier.outstandingBalance + balanceDelta));
+      const newSupplied = roundMoney(
+        Math.max(0, supplier.totalSupplied + direction * purchaseInput.grandTotal)
+      );
+      const ledger = [
+        {
+          id: makeId('led'),
+          date: purchaseInput.date,
+          type: (purchaseInput.type === 'return' ? 'return' : 'purchase') as 'return' | 'purchase',
+          reference: purchaseInput.purchaseNumber,
+          debit: purchaseInput.type === 'return' ? purchaseInput.grandTotal : purchaseInput.amountPaid,
+          credit: purchaseInput.type === 'return' ? 0 : purchaseInput.grandTotal,
+          balanceAfter: newOut,
+          note: purchaseInput.notes || purchaseInput.type,
+        },
+        ...(supplier.ledger || []),
+      ].slice(0, 190);
+      await updateDoc(doc(db, `tenants/${tenantId}/suppliers`, supplier.id), {
+        outstandingBalance: newOut,
+        totalSupplied: newSupplied,
+        ledger,
+        updatedAt: now,
+      });
+    }
+    await recordAuditLog(
+      tenantId,
+      actorUid,
+      actorName,
+      purchaseInput.type === 'return' ? 'PURCHASE_RETURN' : 'PURCHASE_CREATED',
+      purchaseInput.purchaseNumber,
+      `${purchaseInput.supplierName} · ₹${purchaseInput.grandTotal.toFixed(2)}`
+    );
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `tenants/${tenantId}/purchases/${id}`);
+  }
+}
+
+// --- Customers & Suppliers ---
+export async function saveCustomer(
+  tenantId: string,
+  data: Omit<Customer, 'id' | 'tenantId' | 'createdAt' | 'updatedAt'>,
+  existingId?: string
+): Promise<string> {
+  const id = existingId || makeId('cust');
+  const now = new Date().toISOString();
+  try {
+    if (existingId) {
+      await updateDoc(doc(db, `tenants/${tenantId}/customers`, id), stripUndefined({ ...data, updatedAt: now }));
+    } else {
+      await setDoc(doc(db, `tenants/${tenantId}/customers`, id), stripUndefined({
+        ...data,
+        tenantId,
+        createdAt: now,
+        updatedAt: now,
+      }));
+    }
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, existingId ? OperationType.UPDATE : OperationType.CREATE, `tenants/${tenantId}/customers/${id}`);
+  }
+}
+
+export async function recordCustomerPayment(
+  tenantId: string,
+  customer: Customer,
+  amount: number,
+  method: string,
+  note: string,
+  actorUid: string,
+  actorName: string
+): Promise<void> {
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error('Enter a payment amount greater than ₹0.');
+  }
+
+  const now = new Date().toISOString();
+  const appliedAmount = roundMoney(amount);
+  const customerRef = doc(db, `tenants/${tenantId}/customers`, customer.id);
+  try {
+    await runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(customerRef);
+      if (!snapshot.exists()) throw new Error('Customer record no longer exists.');
+      const current = snapshot.data() as Customer;
+      const outstanding = roundMoney(Math.max(0, current.outstandingBalance || 0));
+      if (outstanding <= 0) {
+        throw new Error('This customer has no outstanding balance to settle.');
+      }
+      if (appliedAmount > outstanding + 0.009) {
+        throw new Error('Receipt cannot exceed the latest customer outstanding balance of ₹' + outstanding.toFixed(2) + '. Refresh the ledger and try again.');
+      }
+      const nextOut = roundMoney(outstanding - appliedAmount);
+      const ledger = [
+        {
+          id: makeId('led'),
+          date: getTodayIST(),
+          type: 'payment' as const,
+          reference: `RCPT-${Date.now().toString().slice(-5)}`,
+          debit: 0,
+          credit: appliedAmount,
+          balanceAfter: nextOut,
+          method,
+          note: note || 'Customer payment received',
+        },
+        ...(current.ledger || []),
+      ].slice(0, 190);
+      transaction.update(customerRef, {
+        outstandingBalance: nextOut,
+        ledger,
+        updatedAt: now,
+      });
+    });
+    await recordAuditLog(tenantId, actorUid, actorName, 'CUSTOMER_PAYMENT', customer.name, `Received ₹${appliedAmount.toFixed(2)} via ${method}`);
+  } catch (err) {
+    if (err instanceof Error && /outstanding balance|record no longer exists|payment amount/.test(err.message)) throw err;
+    handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/customers/${customer.id}`);
+  }
+}
+
+export async function saveSupplier(
+  tenantId: string,
+  data: Omit<Supplier, 'id' | 'tenantId' | 'createdAt' | 'updatedAt'>,
+  existingId?: string
+): Promise<string> {
+  const id = existingId || makeId('sup');
+  const now = new Date().toISOString();
+  try {
+    if (existingId) {
+      await updateDoc(doc(db, `tenants/${tenantId}/suppliers`, id), stripUndefined({ ...data, updatedAt: now }));
+    } else {
+      await setDoc(doc(db, `tenants/${tenantId}/suppliers`, id), stripUndefined({
+        ...data,
+        tenantId,
+        createdAt: now,
+        updatedAt: now,
+      }));
+    }
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, existingId ? OperationType.UPDATE : OperationType.CREATE, `tenants/${tenantId}/suppliers/${id}`);
+  }
+}
+
+export async function recordSupplierPayment(
+  tenantId: string,
+  supplier: Supplier,
+  amount: number,
+  method: string,
+  note: string,
+  actorUid: string,
+  actorName: string
+): Promise<void> {
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error('Enter a payment amount greater than ₹0.');
+  }
+
+  const now = new Date().toISOString();
+  const appliedAmount = roundMoney(amount);
+  const supplierRef = doc(db, `tenants/${tenantId}/suppliers`, supplier.id);
+  try {
+    await runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(supplierRef);
+      if (!snapshot.exists()) throw new Error('Supplier record no longer exists.');
+      const current = snapshot.data() as Supplier;
+      const outstanding = roundMoney(Math.max(0, current.outstandingBalance || 0));
+      if (outstanding <= 0) {
+        throw new Error('This supplier has no payable balance to settle.');
+      }
+      if (appliedAmount > outstanding + 0.009) {
+        throw new Error('Payout cannot exceed the latest supplier payable balance of ₹' + outstanding.toFixed(2) + '. Refresh the ledger and try again.');
+      }
+      const nextOut = roundMoney(outstanding - appliedAmount);
+      const ledger = [
+        {
+          id: makeId('led'),
+          date: getTodayIST(),
+          type: 'payment' as const,
+          reference: `PAY-${Date.now().toString().slice(-5)}`,
+          debit: appliedAmount,
+          credit: 0,
+          balanceAfter: nextOut,
+          method,
+          note: note || 'Supplier payment sent',
+        },
+        ...(current.ledger || []),
+      ].slice(0, 190);
+      transaction.update(supplierRef, {
+        outstandingBalance: nextOut,
+        ledger,
+        updatedAt: now,
+      });
+    });
+    await recordAuditLog(tenantId, actorUid, actorName, 'SUPPLIER_PAYMENT', supplier.name, `Paid ₹${appliedAmount.toFixed(2)} via ${method}`);
+  } catch (err) {
+    if (err instanceof Error && /outstanding balance|payable balance|record no longer exists|payment amount/.test(err.message)) throw err;
+    handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/suppliers/${supplier.id}`);
+  }
+}
+
+// --- Expenses ---
+export async function saveExpense(
+  tenantId: string,
+  data: Omit<Expense, 'id' | 'tenantId' | 'createdAt'>,
+  actorUid: string,
+  actorName: string
+): Promise<string> {
+  const id = makeId('exp');
+  const now = new Date().toISOString();
+  try {
+    await setDoc(doc(db, `tenants/${tenantId}/expenses`, id), stripUndefined({
+      ...data,
+      tenantId,
+      createdAt: now,
+    }));
+    await recordAuditLog(tenantId, actorUid, actorName, 'EXPENSE_ADDED', data.category, `₹${data.amount.toFixed(2)} — ${data.description}`);
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `tenants/${tenantId}/expenses/${id}`);
+  }
+}
+
+export async function deleteExpenseDoc(tenantId: string, id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, `tenants/${tenantId}/expenses`, id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `tenants/${tenantId}/expenses/${id}`);
+  }
+}
+
+// --- Staff & Roles ---
+export async function saveStaffMember(
+  tenantId: string,
+  staff: Omit<StaffMember, 'id' | 'tenantId' | 'createdAt'>,
+  existingId?: string
+): Promise<string> {
+  const id = existingId || makeId('stf');
+  const now = new Date().toISOString();
+  try {
+    if (existingId) {
+      await updateDoc(doc(db, `tenants/${tenantId}/staff`, id), stripUndefined({
+        name: staff.name,
+        email: staff.email,
+        phone: staff.phone,
+        role: staff.role,
+        active: staff.active,
+        permissions: staff.permissions,
+      }));
+    } else {
+      await setDoc(doc(db, `tenants/${tenantId}/staff`, id), stripUndefined({
+        ...staff,
+        tenantId,
+        createdAt: now,
+      }));
+    }
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, existingId ? OperationType.UPDATE : OperationType.CREATE, `tenants/${tenantId}/staff/${id}`);
+  }
+}
+
+export async function deleteStaffMember(tenantId: string, staffId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, `tenants/${tenantId}/staff`, staffId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `tenants/${tenantId}/staff/${staffId}`);
+  }
+}
+
+export async function saveCustomRoles(
+  tenantId: string,
+  roles: RoleDefinition[],
+  actorUid: string,
+  actorName: string
+): Promise<void> {
+  await updateTenantSettings(tenantId, { customRoles: roles });
+  await recordAuditLog(tenantId, actorUid, actorName, 'ROLES_UPDATED', 'RBAC Policy', `Updated ${roles.length} role definitions`);
+}
+
+// --- Offline Outbox Synchronization ---
+export async function syncOfflineOutbox(tenantId: string): Promise<{ synced: number; failed: number }> {
+  const items = await getOfflineOutbox(tenantId);
+  let synced = 0;
+  let failed = 0;
+
+  for (const item of items) {
+    try {
+      const targetDoc = doc(db, `tenants/${tenantId}/${item.collection}`, item.docId);
+      const cleanPayload = stripUndefined(item.payload);
+      if (item.operation === 'set') {
+        await setDoc(targetDoc, cleanPayload, { merge: true });
+      } else {
+        await updateDoc(targetDoc, cleanPayload);
+      }
+
+      // Offline POS invoices are stored locally first. When they reach Firestore,
+      // reconcile the customer credit ledger in a transaction. A deterministic
+      // ledger ID makes this safe to retry if the app closes mid-sync.
+      if (item.collection === 'invoices' && item.operation === 'set') {
+        const invoice = cleanPayload as unknown as Invoice;
+        if (invoice.customerId && invoice.offlineCreated && invoice.status !== 'held' && invoice.status !== 'cancelled') {
+          const customerRef = doc(db, `tenants/${tenantId}/customers`, invoice.customerId);
+          await runTransaction(db, async (transaction) => {
+            const customerSnap = await transaction.get(customerRef);
+            if (!customerSnap.exists()) {
+              throw new Error(`Customer ${invoice.customerId} is missing; keeping invoice in the offline sync queue until the customer record is available.`);
+            }
+            const customer = customerSnap.data() as Customer;
+            const customerUpdate = buildOfflineInvoiceCustomerUpdate(
+              invoice,
+              customer,
+              item.docId,
+              new Date().toISOString()
+            );
+            if (customerUpdate) transaction.update(customerRef, customerUpdate);
+          });
+        }
+      }
+
+      await removeOfflineSyncItem(item.id);
+      synced += 1;
+    } catch (err) {
+      failed += 1;
+      await updateOfflineSyncRetry(item.id, err instanceof Error ? err.message : 'Sync failed');
+    }
+  }
+  return { synced, failed };
+}
+
+// --- Super Admin Operations ---
+export async function superAdminCreateTenant(input: {
+  businessName: string;
+  businessType: string;
+  clientUserId: string;
+  password: string;
+  contactEmail?: string;
+  phone: string;
+  gstin: string;
+  address: string;
+  state: string;
+  planType: PlanType;
+  planStatus: PlanStatus;
+  monthlyFee: number;
+  subscriptionEndsAt: string;
+}): Promise<{ tenantId: string; uid: string; clientUserId: string; authEmail: string }> {
+  // 1. Provision real Firebase Auth credentials via secondary app (Super Admin stays signed in; password never saved to Firestore)
+  const { uid, authEmail, clientUserId } = await provisionClientAuthUser(
+    input.clientUserId,
+    input.password,
+    input.businessName
+  );
+
+  const tenantId = makeId('shop');
+  const now = new Date().toISOString();
+  const displayEmail = input.contactEmail?.trim() || authEmail;
+  const payload = stripUndefined({
+    ownerId: uid,
+    ownerEmail: authEmail,
+    clientUserId,
+    businessName: input.businessName.trim(),
+    businessType: input.businessType || 'Supermarket',
+    gstin: input.gstin || '',
+    phone: input.phone || '',
+    email: displayEmail,
+    address: input.address || '',
+    state: input.state || 'Karnataka',
+    upiId: '',
+    upiMerchantName: input.businessName.trim(),
+    planType: input.planType,
+    planStatus: input.planStatus,
+    monthlyFee: input.monthlyFee,
+    subscriptionEndsAt: input.subscriptionEndsAt,
+    invoicePrefix: 'BBP',
+    invoiceCounter: 1001,
+    features: DEFAULT_TENANT_FEATURES,
+    receiptConfig: DEFAULT_RECEIPT_CONFIG,
+    printerConfig: DEFAULT_THERMAL_PRINTER_CONFIG,
+    scaleConfig: DEFAULT_SCALE_CONFIG,
+    barcodeScaleRules: DEFAULT_BARCODE_SCALE_RULES,
+    regionalConfig: DEFAULT_REGIONAL_CONFIG,
+    customRoles: SYSTEM_DEFAULT_ROLES,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  try {
+    await setDoc(doc(db, 'tenants', tenantId), payload);
+    await setDoc(
+      doc(db, 'userDirectory', uid),
+      stripUndefined({
+        uid,
+        email: authEmail,
+        clientUserId,
+        displayName: input.businessName.trim().slice(0, 120),
+        tenantId,
+        role: 'owner',
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    const ownerRole = SYSTEM_DEFAULT_ROLES[0];
+    await setDoc(
+      doc(db, `tenants/${tenantId}/staff`, uid),
+      stripUndefined({
+        tenantId,
+        uid,
+        name: input.businessName.trim().slice(0, 120),
+        email: displayEmail,
+        phone: input.phone || '',
+        role: 'owner',
+        active: true,
+        permissions: ownerRole.permissions,
+        createdAt: now,
+      })
+    );
+    // Client workspaces start empty; the owner imports or creates their own catalogue.
+    return { tenantId, uid, clientUserId, authEmail };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `tenants/${tenantId}`);
+  }
+}
+
+export async function superAdminUpdateTenant(
+  tenantId: string,
+  patch: Partial<Tenant>
+): Promise<void> {
+  const clean: Record<string, unknown> = stripUndefined({ ...patch, updatedAt: new Date().toISOString() });
+  delete clean.id;
+  try {
+    await updateDoc(doc(db, 'tenants', tenantId), clean);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}`);
+  }
+}
+
+export async function superAdminDeleteTenant(tenantId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'tenants', tenantId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `tenants/${tenantId}`);
+  }
+}
+
+export async function superAdminRecordPayment(
+  payment: Omit<SubscriptionPayment, 'id' | 'createdAt'>
+): Promise<string> {
+  const id = makeId('subpay');
+  const now = new Date().toISOString();
+  try {
+    await setDoc(doc(db, 'subscriptionPayments', id), stripUndefined({
+      ...payment,
+      createdAt: now,
+    }));
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `subscriptionPayments/${id}`);
+  }
+}

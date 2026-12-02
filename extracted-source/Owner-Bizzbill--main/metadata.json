@@ -1,0 +1,6 @@
+{
+  "name": "BizBill Pro",
+  "description": "Enterprise retail POS, Indian GST billing, multi-method weight-based billing (manual, electronic scale & barcode labels), inventory, ledgers, custom receipt designer, offline sync, and multi-tenant SaaS management.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

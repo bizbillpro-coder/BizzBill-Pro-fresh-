@@ -1,0 +1,338 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Super Admin account registry entry",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "clientUserId": { "type": "string", "maxLength": 80 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "UserDirectoryEntry": {
+      "title": "UserDirectoryEntry",
+      "description": "Maps authenticated Firebase UID to tenant workspace and role",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "tenantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["owner", "manager", "cashier", "inventory_manager"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "tenantId", "role", "createdAt"]
+    },
+    "Tenant": {
+      "title": "Tenant",
+      "description": "Isolated shop account with subscription, GST, scale, barcode, and custom receipt configuration",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 200 },
+        "clientUserId": { "type": "string", "maxLength": 80 },
+        "businessName": { "type": "string", "maxLength": 150 },
+        "businessType": { "type": "string", "maxLength": 60 },
+        "gstin": { "type": "string", "maxLength": 20 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "email": { "type": "string", "maxLength": 200 },
+        "address": { "type": "string", "maxLength": 400 },
+        "state": { "type": "string", "maxLength": 60 },
+        "upiId": { "type": "string", "maxLength": 120 },
+        "upiMerchantName": { "type": "string", "maxLength": 120 },
+        "planType": { "type": "string", "enum": ["trial", "monthly", "quarterly", "half_yearly", "yearly"] },
+        "planStatus": { "type": "string", "enum": ["active", "trial", "inactive", "suspended", "expired"] },
+        "monthlyFee": { "type": "number" },
+        "subscriptionEndsAt": { "type": "string", "maxLength": 40 },
+        "invoicePrefix": { "type": "string", "maxLength": 20 },
+        "invoiceCounter": { "type": "number" },
+        "features": { "type": "object" },
+        "receiptConfig": { "type": "object" },
+        "printerConfig": { "type": "object" },
+        "scaleConfig": { "type": "object" },
+        "barcodeScaleRules": { "type": "array" },
+        "regionalConfig": { "type": "object" },
+        "customRoles": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "businessName", "planType", "planStatus", "createdAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Tenant staff member with role and granular POS/inventory permissions",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "role": { "type": "string", "enum": ["owner", "manager", "cashier", "inventory_manager"] },
+        "active": { "type": "boolean" },
+        "permissions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "name", "email", "role", "active", "createdAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Retail or weight-based inventory item with HSN, GST, and decimal stock tracking",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "sku": { "type": "string", "maxLength": 64 },
+        "barcode": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "maxLength": 80 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "hsn": { "type": "string", "maxLength": 20 },
+        "gstRate": { "type": "number" },
+        "gstInclusive": { "type": "boolean" },
+        "purchasePrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "mrp": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 20 },
+        "isWeightBased": { "type": "boolean" },
+        "defaultWeightMethod": { "type": "string", "enum": ["manual", "direct_scale", "barcode_label"] },
+        "openingStock": { "type": "number" },
+        "currentStock": { "type": "number" },
+        "minStock": { "type": "number" },
+        "expiryDate": { "type": "string", "maxLength": 30 },
+        "description": { "type": "string", "maxLength": 500 },
+        "imageUrl": { "type": "string", "maxLength": 200000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "name", "sellingPrice", "unit", "currentStock", "createdAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "POS sales bill with GST split, payment methods, weight measurement audit, and offline sync metadata",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 150 },
+        "customerPhone": { "type": "string", "maxLength": 25 },
+        "customerGstin": { "type": "string", "maxLength": 20 },
+        "cashierName": { "type": "string", "maxLength": 120 },
+        "isInterState": { "type": "boolean" },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "itemDiscountTotal": { "type": "number" },
+        "billDiscount": { "type": "number" },
+        "taxableTotal": { "type": "number" },
+        "cgstTotal": { "type": "number" },
+        "sgstTotal": { "type": "number" },
+        "igstTotal": { "type": "number" },
+        "taxTotal": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "estimatedCost": { "type": "number" },
+        "estimatedProfit": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 30 },
+        "paymentSplits": { "type": "array" },
+        "amountPaid": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "status": { "type": "string", "enum": ["paid", "partial", "credit", "held", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "cancelReason": { "type": "string", "maxLength": 250 },
+        "offlineCreated": { "type": "boolean" },
+        "date": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "invoiceNumber", "grandTotal", "status", "items", "createdAt"]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "Supplier purchase bill or purchase return with decimal stock updates",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "purchaseNumber": { "type": "string", "maxLength": 40 },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "supplierName": { "type": "string", "maxLength": 150 },
+        "date": { "type": "string", "maxLength": 30 },
+        "type": { "type": "string", "enum": ["purchase", "return"] },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "taxTotal": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["paid", "partial", "unpaid"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "purchaseNumber", "supplierName", "grandTotal", "type", "createdAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Shop customer profile with credit ledger and outstanding balance",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "email": { "type": "string", "maxLength": 200 },
+        "address": { "type": "string", "maxLength": 400 },
+        "gstin": { "type": "string", "maxLength": 20 },
+        "outstandingBalance": { "type": "number" },
+        "creditLimit": { "type": "number" },
+        "totalPurchases": { "type": "number" },
+        "ledger": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "name", "outstandingBalance", "createdAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Shop supplier profile with payable ledger",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "email": { "type": "string", "maxLength": 200 },
+        "address": { "type": "string", "maxLength": 400 },
+        "gstin": { "type": "string", "maxLength": 20 },
+        "outstandingBalance": { "type": "number" },
+        "totalSupplied": { "type": "number" },
+        "ledger": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "name", "outstandingBalance", "createdAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Shop operational expense record",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 80 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 30 },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 400 },
+        "receiptRef": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "category", "amount", "date", "createdAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Immutable inventory movement log supporting decimal weight deductions",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 160 },
+        "type": { "type": "string", "enum": ["sale", "purchase", "purchase_return", "adjustment", "sale_cancel"] },
+        "quantityDelta": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 20 },
+        "previousStock": { "type": "number" },
+        "newStock": { "type": "number" },
+        "reference": { "type": "string", "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "productId", "type", "quantityDelta", "unit", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable tenant security and operational audit trail",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 80 },
+        "target": { "type": "string", "maxLength": 160 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "actorUid", "action", "createdAt"]
+    },
+    "SubscriptionPayment": {
+      "title": "SubscriptionPayment",
+      "description": "SaaS subscription payment recorded by Super Admin",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "businessName": { "type": "string", "maxLength": 150 },
+        "planType": { "type": "string", "enum": ["trial", "monthly", "quarterly", "half_yearly", "yearly"] },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "reference": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "businessName", "planType", "amount", "date", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Super Admin registry"
+    },
+    "/userDirectory/{uid}": {
+      "schema": { "$ref": "#/entities/UserDirectoryEntry" },
+      "description": "Authenticated user-to-tenant mapping"
+    },
+    "/tenants/{tenantId}": {
+      "schema": { "$ref": "#/entities/Tenant" },
+      "description": "Isolated tenant shop account and configurations"
+    },
+    "/tenants/{tenantId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Tenant staff members and RBAC permissions"
+    },
+    "/tenants/{tenantId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Tenant products and inventory"
+    },
+    "/tenants/{tenantId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Tenant POS sales invoices"
+    },
+    "/tenants/{tenantId}/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "Tenant supplier purchases and returns"
+    },
+    "/tenants/{tenantId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Tenant customer accounts and ledgers"
+    },
+    "/tenants/{tenantId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Tenant supplier accounts and ledgers"
+    },
+    "/tenants/{tenantId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Tenant expenses"
+    },
+    "/tenants/{tenantId}/stockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Tenant stock movement audit history"
+    },
+    "/tenants/{tenantId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Tenant operational audit logs"
+    },
+    "/subscriptionPayments/{paymentId}": {
+      "schema": { "$ref": "#/entities/SubscriptionPayment" },
+      "description": "SaaS subscription payments managed by Super Admin"
+    }
+  }
+}

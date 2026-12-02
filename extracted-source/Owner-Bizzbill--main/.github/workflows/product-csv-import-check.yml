@@ -1,0 +1,41 @@
+name: BizBill Pro Product CSV Import Checks
+
+on:
+  push:
+    branches: [upgrade/product-csv-import-2026-12-01]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Install Capacitor CLI types used by capacitor.config.ts
+        run: bun add @capacitor/cli@^8
+
+      - name: TypeScript check
+        run: bun run lint
+
+      - name: Production web build
+        run: bun run build
+
+      - name: Product CSV parser tests
+        run: bunx vitest run tests/productCsvImport.test.ts tests/offlineInvoiceLedger.test.ts

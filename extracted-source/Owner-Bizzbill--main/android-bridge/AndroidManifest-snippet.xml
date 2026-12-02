@@ -1,0 +1,14 @@
+<!-- Add these permissions & features inside AndroidManifest.xml -->
+<uses-permission android:name="android.permission.INTERNET" />
+
+<!-- Android 11 and below Bluetooth Classic -->
+<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+
+<!-- Android 12+ (API 31+) Bluetooth Classic SPP permissions -->
+<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+<uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+
+<!-- USB Host (USB-OTG Serial / RS232 Thermal Printers & Weighing Scales) -->
+<uses-feature android:name="android.hardware.usb.host" android:required="false" />
+<uses-feature android:name="android.hardware.bluetooth" android:required="false" />

@@ -1,0 +1,334 @@
+name: BizBill Pro Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android-bridge/**'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Project Dependencies
+        run: |
+          bun install
+          bun add @capacitor/core@^8 @capacitor/cli@^8 @capacitor/android@^8 @capacitor-firebase/authentication@^8
+
+      - name: Build Web Application
+        run: CAPACITOR_BUILD=1 bun run build
+
+      - name: Configure Capacitor and Google Authentication
+        run: |
+          if [ ! -f capacitor.config.ts ] && [ ! -f capacitor.config.json ]; then
+            bunx cap init "BizBill Pro" "com.bizbillpro.pos" --web-dir dist
+          fi
+
+          cat > capacitor.config.ts <<'EOF'
+          import type { CapacitorConfig } from '@capacitor/cli';
+
+          const config: CapacitorConfig = {
+            appId: 'com.bizbillpro.pos',
+            appName: 'BizBill Pro',
+            webDir: 'dist',
+            plugins: {
+              FirebaseAuthentication: {
+                skipNativeAuth: true,
+                providers: ['google.com'],
+              },
+            },
+          };
+
+          export default config;
+          EOF
+
+          if [ ! -d android ]; then
+            bunx cap add android
+          fi
+
+          test -f google-services.json
+          cp google-services.json android/app/google-services.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("android/app/google-services.json").read_text())
+          packages = [
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for client in config.get("client", [])
+          ]
+          if "com.bizbillpro.pos" not in packages:
+              raise SystemExit("google-services.json does not contain com.bizbillpro.pos")
+          print("Firebase Android config verified for com.bizbillpro.pos")
+          PY
+
+          bunx cap sync android
+
+          echo "Checking that Firebase Authentication is registered in the generated Android project..."
+          if ! grep -Rqs "capacitor-firebase-authentication" android/capacitor.settings.gradle android/app/capacitor.build.gradle; then
+            echo "Firebase Authentication native Android module was not registered by Capacitor sync."
+            exit 1
+          fi
+          if [ ! -f android/app/src/main/assets/capacitor.plugins.json ] || ! grep -q "FirebaseAuthentication" android/app/src/main/assets/capacitor.plugins.json; then
+            echo "FirebaseAuthentication is missing from capacitor.plugins.json."
+            exit 1
+          fi
+          echo "FirebaseAuthentication native plugin registration verified."
+
+      - name: Configure Android Permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+
+          permissions = [
+              '    <uses-permission android:name="android.permission.INTERNET" />',
+              '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />',
+              '    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />',
+              '    <uses-permission android:name="android.permission.CAMERA" />',
+              '    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />',
+              '    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />',
+              '    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />',
+              '    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />',
+          ]
+
+          for permission in permissions:
+              name = permission.split('android:name="')[1].split('"')[0]
+              if name not in content:
+                  content = content.replace('<application', permission + chr(10) + '    <application', 1)
+
+          usb_feature = '<uses-feature android:name="android.hardware.usb.host" android:required="false" />'
+          if 'android.hardware.usb.host' not in content:
+              content = content.replace('<application', '    ' + usb_feature + chr(10) + '    <application', 1)
+
+          manifest.write_text(content)
+          print("Android permissions configured.")
+          PY
+
+      - name: Configure Android Google Authentication
+        run: |
+          VARIABLES="android/variables.gradle"
+          if ! grep -q "rgcfaIncludeGoogle" "$VARIABLES"; then
+            sed -i "/ext {/a\\    rgcfaIncludeGoogle = true\\n    androidxCredentialsVersion = '1.3.0'" "$VARIABLES"
+          fi
+
+          bunx cap sync android
+
+          if ! grep -Rqs "capacitor-firebase-authentication" android/capacitor.settings.gradle android/app/capacitor.build.gradle; then
+            echo "Firebase Authentication plugin missing after final Capacitor sync."
+            exit 1
+          fi
+
+      - name: Integrate Native Bluetooth, USB and Wi-Fi TCP Hardware Bridge
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import shutil
+
+          root = Path("android")
+          app_gradle = root / "app/build.gradle"
+          root_gradle = root / "build.gradle"
+          if not app_gradle.exists() or not root_gradle.exists():
+              raise SystemExit("Generated Capacitor Android Gradle files are missing.")
+
+          # Enable Kotlin for the native bridge source file.
+          root_text = root_gradle.read_text()
+          if "kotlin-gradle-plugin" not in root_text:
+              match = re.search(r"(dependencies\s*\{)", root_text)
+              if not match:
+                  raise SystemExit("Could not find root Gradle buildscript dependencies block.")
+              root_text = root_text[:match.end()] + "\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.20'" + root_text[match.end():]
+              root_gradle.write_text(root_text)
+
+          app_text = app_gradle.read_text()
+          # The USB serial driver is hosted on JitPack; add it to app dependency repositories.
+          if 'https://jitpack.io' not in app_text:
+              repo_block = re.search(r'(repositories\s*\{)', app_text)
+              if not repo_block:
+                  raise SystemExit('Could not find app repositories block for JitPack.')
+              app_text = app_text[:repo_block.end()] + chr(10) + "    maven { url 'https://jitpack.io' }" + app_text[repo_block.end():]
+          if "kotlin-android" not in app_text and "org.jetbrains.kotlin.android" not in app_text:
+              if "apply plugin: 'com.android.application'" in app_text:
+                  app_text = app_text.replace(
+                      "apply plugin: 'com.android.application'",
+                      "apply plugin: 'com.android.application'" + chr(10) + "apply plugin: 'kotlin-android'",
+                      1
+                  )
+              else:
+                  raise SystemExit("Could not safely enable Kotlin in android/app/build.gradle.")
+          if "usb-serial-for-android" not in app_text:
+              match = re.search(r"(dependencies\s*\{)", app_text)
+              if not match:
+                  raise SystemExit("Could not find app Gradle dependencies block.")
+              app_text = app_text[:match.end()] + chr(10) + "    implementation 'com.github.mik3y:usb-serial-for-android:3.8.1'" + app_text[match.end():]
+          app_gradle.write_text(app_text)
+
+          source = Path("android-bridge/BizBillHardwareBridge.kt")
+          if not source.exists():
+              raise SystemExit("Native hardware bridge source is missing.")
+          destination = root / "app/src/main/java/com/bizbillpro/hardware/BizBillHardwareBridge.kt"
+          destination.parent.mkdir(parents=True, exist_ok=True)
+          shutil.copyfile(source, destination)
+
+          # Replace only the generated Capacitor launcher with a Capacitor-compatible
+          # activity that attaches the existing JS bridge; do not load a placeholder URL.
+          java_activities = list((root / "app/src/main/java").rglob("MainActivity.java"))
+          for java_activity in java_activities:
+              java_activity.unlink()
+
+          activity = root / "app/src/main/java/com/bizbillpro/pos/MainActivity.kt"
+          activity.parent.mkdir(parents=True, exist_ok=True)
+          activity.write_text('''package com.bizbillpro.pos
+
+          import android.Manifest
+          import android.content.pm.PackageManager
+          import android.os.Build
+          import android.os.Bundle
+          import com.getcapacitor.BridgeActivity
+          import com.bizbillpro.hardware.BizBillHardwareBridge
+
+          class MainActivity : BridgeActivity() {
+              private var hardwareBridge: BizBillHardwareBridge? = null
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+
+                  val webView = bridge?.webView ?: return
+                  val nativeBridge = BizBillHardwareBridge(this, webView)
+                  hardwareBridge = nativeBridge
+                  webView.addJavascriptInterface(nativeBridge, "BizBillAndroidHardware")
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                      val required = arrayOf(
+                          Manifest.permission.BLUETOOTH_CONNECT,
+                          Manifest.permission.BLUETOOTH_SCAN
+                      )
+                      val missing = required.filter {
+                          checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+                      }
+                      if (missing.isNotEmpty()) {
+                          requestPermissions(missing.toTypedArray(), 7301)
+                      }
+                  }
+              }
+
+              override fun onDestroy() {
+                  hardwareBridge?.releaseAll()
+                  hardwareBridge = null
+                  super.onDestroy()
+              }
+          }
+          ''')
+          print("Native Kotlin bridge attached to the Capacitor WebView.")
+          PY
+
+      - name: Set Android app version for existing installations
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle = Path("android/app/build.gradle")
+          if not gradle.exists():
+              raise SystemExit("Expected android/app/build.gradle was not generated")
+
+          lines = gradle.read_text().splitlines()
+          code_count = 0
+          name_count = 0
+          for index, line in enumerate(lines):
+              value = line.strip()
+              if value.startswith("versionCode "):
+                  lines[index] = "    versionCode 910"
+                  code_count += 1
+              elif value.startswith("versionName "):
+                  lines[index] = '    versionName "1.0.13"'
+                  name_count += 1
+
+          if code_count != 1 or name_count != 1:
+              raise SystemExit("Could not safely set Android version: code entries=" + str(code_count) + ", name entries=" + str(name_count))
+
+          gradle.write_text(chr(10).join(lines) + chr(10))
+          print("Configured versionName 1.0.13 and versionCode 910")
+          PY
+
+      - name: Restore Android Debug Keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.config/.android/debug.keystore
+          key: bizbill-pro-debug-keystore-v1
+
+      - name: Generate Android Debug Keystore
+        run: |
+          KEYSTORE="$HOME/.config/.android/debug.keystore"
+          mkdir -p "$(dirname "$KEYSTORE")"
+
+          if [ ! -f "$KEYSTORE" ]; then
+            keytool -genkeypair -v \\
+              -keystore "$KEYSTORE" \\
+              -storepass android \\
+              -alias AndroidDebugKey \\
+              -keypass android \\
+              -keyalg RSA \\
+              -keysize 2048 \\
+              -validity 10000 \\
+              -dname "CN=AndroidDebug,O=Android,C=US"
+          fi
+
+      - name: Generate Android SHA Fingerprints
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew signingReport
+
+      - name: Build Android APK
+        run: |
+          cd android
+          ./gradlew clean assembleDebug
+
+      - name: Verify APK Signature and Certificate
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | tee apk-signature-verification.txt
+          grep -q "Verifies" apk-signature-verification.txt
+          grep -q "certificate SHA-256 digest" apk-signature-verification.txt
+          if grep -Eqi "WARNING|ERROR" apk-signature-verification.txt; then
+            echo "APK signature verification reported a warning or error."
+            exit 1
+          fi
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BizBill-Pro-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

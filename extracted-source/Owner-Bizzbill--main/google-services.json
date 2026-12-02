@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "798300034087",
+    "project_id": "gen-lang-client-0651437619",
+    "storage_bucket": "gen-lang-client-0651437619.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:798300034087:android:f7b2e257234a7e91942a02",
+        "android_client_info": {
+          "package_name": "com.bizbillpro.pos"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "798300034087-1qfpmgjpuvm41vnr3ftnga1jjj40htik.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.bizbillpro.pos",
+            "certificate_hash": "be52ff58c2306015eda6300158202925c0011702"
+          }
+        },
+        {
+          "client_id": "798300034087-g0glkjto9vok923bbromoh0mkdm4ohgn.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.bizbillpro.pos",
+            "certificate_hash": "be52ff5bc2306015eda63dd168202925c0d1e7c2"
+          }
+        },
+        {
+          "client_id": "798300034087-04qgig64aa2fr8qd2mca4mdreo9sbfof.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyClHoCxeaLhbpUx_EBfkaJM87YaFPC3Ez0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "798300034087-04qgig64aa2fr8qd2mca4mdreo9sbfof.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
