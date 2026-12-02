@@ -30,6 +30,14 @@
           }
         },
         {
+          "client_id": "798300034087-j8rfvkl41apa5beendr3f2du97961tt2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.bizbillpro.pos",
+            "certificate_hash": "f0791d2f3165378f4a6179bc1ff98de7e8e85090"
+          }
+        },
+        {
           "client_id": "798300034087-04qgig64aa2fr8qd2mca4mdreo9sbfof.apps.googleusercontent.com",
           "client_type": 3
         }
