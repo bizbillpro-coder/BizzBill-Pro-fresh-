@@ -213,6 +213,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     item: `${(receiptColumns.item / receiptColumns.total) * 100}%`,
     serial: `${(receiptColumns.serial / receiptColumns.total) * 100}%`,
     qty: `${(receiptColumns.qty / receiptColumns.total) * 100}%`,
+    mrp: `${(receiptColumns.mrp / receiptColumns.total) * 100}%`,
     rate: `${(receiptColumns.rate / receiptColumns.total) * 100}%`,
     amount: `${(receiptColumns.amount / receiptColumns.total) * 100}%`,
     separator: `${(receiptColumns.separator / receiptColumns.total) * 100}%`,
@@ -595,13 +596,10 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 {paperSize === '80mm' ? (
                   <>
                     <col style={{ width: previewColumns.serial }} />
-                    <col style={{ width: previewColumns.separator }} />
                     <col style={{ width: previewColumns.item }} />
-                    <col style={{ width: previewColumns.separator }} />
                     <col style={{ width: previewColumns.qty }} />
-                    <col style={{ width: previewColumns.separator }} />
+                    <col style={{ width: previewColumns.mrp }} />
                     <col style={{ width: previewColumns.rate }} />
-                    <col style={{ width: previewColumns.separator }} />
                     <col style={{ width: previewColumns.amount }} />
                   </>
                 ) : (
@@ -615,15 +613,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               <thead>
                 {paperSize === '80mm' ? (
                   <tr>
-                    <th className="text-right py-0 font-bold">NO.</th>
-                    <th aria-hidden="true" />
-                    <th className="text-left py-0 font-bold">ITEM</th>
-                    <th aria-hidden="true" />
-                    <th className="text-right py-0 font-bold">QTY</th>
-                    <th aria-hidden="true" />
-                    <th className="text-right py-0 font-bold">RATE</th>
-                    <th aria-hidden="true" />
-                    <th className="text-right py-0 font-bold">AMOUNT</th>
+                    <th className="py-0 font-bold text-right border-r border-black">NO.</th>
+                    <th className="py-0 font-bold text-left border-r border-black">ITEM</th>
+                    <th className="py-0 font-bold text-right border-r border-black">QTY</th>
+                    <th className="py-0 font-bold text-right border-r border-black">MRP</th>
+                    <th className="py-0 font-bold text-right border-r border-black">RATE</th>
+                    <th className="py-0 font-bold text-right">AMOUNT</th>
                   </tr>
                 ) : (
                   <tr>
@@ -641,14 +636,11 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   paperSize === '80mm' ? (
                     <React.Fragment key={item.id}>
                       <tr className="align-top">
-                        <td className="py-0 text-right whitespace-nowrap">{index + 1}</td>
-                        <td />
-                        <td className="py-0 text-left break-words">{item.name}</td>
-                        <td />
-                        <td className="py-0 text-right whitespace-nowrap">{item.quantity}</td>
-                        <td />
-                        <td className="py-0 text-right whitespace-nowrap">{item.rate.toFixed(2)}</td>
-                        <td />
+                        <td className="py-0 text-right whitespace-nowrap border-r border-black">{index + 1}</td>
+                        <td className="py-0 text-left break-words border-r border-black">{item.name}</td>
+                        <td className="py-0 text-right whitespace-nowrap border-r border-black">{item.quantity}</td>
+                        <td className="py-0 text-right whitespace-nowrap border-r border-black">{item.mrp.toFixed(2)}</td>
+                        <td className="py-0 text-right whitespace-nowrap border-r border-black">{item.rate.toFixed(2)}</td>
                         <td className="py-0 text-right whitespace-nowrap">{item.amount.toFixed(2)}</td>
                       </tr>
                       {item.metadata.length > 0 && (
