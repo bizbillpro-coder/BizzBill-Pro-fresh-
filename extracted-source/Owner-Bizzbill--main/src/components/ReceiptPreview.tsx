@@ -229,7 +229,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     const style: React.CSSProperties = {
       width: `${cfg.logoWidthPx}px`,
       height: `${cfg.logoHeightPx}px`,
-      borderRadius: `${cfg.logoBorderRadiusPx}px`,
     };
 
     if (cfg.logoMode === 'text_monogram') {
@@ -262,7 +261,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
         style={{
           ...style,
           objectFit: 'contain',
-          filter: cfg.monochromeThermal ? 'grayscale(100%) contrast(140%)' : undefined,
+          filter: 'grayscale(100%) contrast(140%)',
         }}
         className="shrink-0 bg-white"
       />
@@ -474,7 +473,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             width: `${widthPx}px`,
             fontFamily: 'monospace',
             fontSize: `${baseFontPx}px`,
-            lineHeight: cfg.lineHeight || 1.4,
+            lineHeight: Math.max(8, Math.min(120, Math.round(printerConfig.lineSpacingDots || 30))) / 24,
             borderColor: cfg.borderArtwork === 'classic-frame' ? accent : undefined,
           }}
           className="relative bg-white text-black shadow-sm p-4 shrink-0"
