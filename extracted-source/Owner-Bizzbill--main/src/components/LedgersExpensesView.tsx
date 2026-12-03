@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, MessageCircle, Plus, Trash2, Wallet, X } from 'lucide-react';
 import { formatDateDisplay, formatINR, getTodayIST } from '../engines/financial';
 import { exportTableCSV } from '../engines/receiptPdf';
@@ -25,6 +25,15 @@ export const CustomersView: React.FC<{
   const [payError, setPayError] = useState('');
   const [paymentSaving, setPaymentSaving] = useState(false);
   const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', gstin: '', creditLimit: 10000 });
+  useEffect(() => {
+    const handleNestedBack = (event: Event) => {
+      if (selected) { event.preventDefault(); setSelected(null); }
+      else if (showAdd) { event.preventDefault(); setShowAdd(false); }
+    };
+    window.addEventListener('bizbill:back', handleNestedBack);
+    return () => window.removeEventListener('bizbill:back', handleNestedBack);
+  }, [selected, showAdd]);
+
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -221,6 +230,15 @@ export const SuppliersView: React.FC<{
   const [payError, setPayError] = useState('');
   const [paymentSaving, setPaymentSaving] = useState(false);
   const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', gstin: '' });
+  useEffect(() => {
+    const handleNestedBack = (event: Event) => {
+      if (selected) { event.preventDefault(); setSelected(null); }
+      else if (showAdd) { event.preventDefault(); setShowAdd(false); }
+    };
+    window.addEventListener('bizbill:back', handleNestedBack);
+    return () => window.removeEventListener('bizbill:back', handleNestedBack);
+  }, [selected, showAdd]);
+
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
