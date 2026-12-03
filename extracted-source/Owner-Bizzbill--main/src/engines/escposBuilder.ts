@@ -324,16 +324,33 @@ export class EscPosEncoder {
 
   rule(style: ReceiptConfig['borderArtwork'] | 'single' | 'double' = 'dashed'): this {
     if (style === 'none') return this;
-    if (style === 'double-line' || style === 'double') {
-      return this.line('='.repeat(this.cols));
+
+    // Draw separator rules as real black raster lines, not repeated dash characters.
+    // This prevents the broken/dotted appearance seen on narrow thermal receipts.
+    if (typeof ImageData !== 'undefined') {
+      const isDouble = style === 'double-line' || style === 'double';
+      const height = isDouble ? 5 : 2;
+      const pixels = new Uint8ClampedArray(this.maxDots * height * 4);
+      for (let i = 0; i < this.maxDots * height; i++) {
+        const offset = i * 4;
+        pixels[offset] = 255;
+        pixels[offset + 1] = 255;
+        pixels[offset + 2] = 255;
+        pixels[offset + 3] = 255;
+      }
+      for (let x = 0; x < this.maxDots; x++) {
+        for (const y of (isDouble ? [0, 4] : [0, 1])) {
+          const offset = (y * this.maxDots + x) * 4;
+          pixels[offset] = 0;
+          pixels[offset + 1] = 0;
+          pixels[offset + 2] = 0;
+        }
+      }
+      return this.rasterImageData(new ImageData(pixels, this.maxDots, height), this.activeDensity);
     }
-    if (style === 'geometric') {
-      return this.line('<>'.repeat(Math.floor(this.cols / 2)).slice(0, this.cols));
-    }
-    if (style === 'scalloped') {
-      return this.line('* '.repeat(Math.floor(this.cols / 2)).slice(0, this.cols));
-    }
-    return this.line('-'.repeat(this.cols));
+
+    // Non-browser fallback; the normal Android WebView print path supports ImageData.
+    return this.line('_'.repeat(this.cols));
   }
 
   /**
