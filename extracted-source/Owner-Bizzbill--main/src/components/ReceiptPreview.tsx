@@ -192,13 +192,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   const isCompactPaper = paperSize === '58mm';
   // Both renderers use the same character-cell column geometry.
   const receiptColumns = getReceiptColumnWidths(paperSize, printerConfig.characterSize);
-  const receiptColumnContentWidth =
-    receiptColumns.item + receiptColumns.qty + receiptColumns.rate + receiptColumns.amount;
   const previewColumns = {
-    item: `${(receiptColumns.item / receiptColumnContentWidth) * 100}%`,
-    qty: `${(receiptColumns.qty / receiptColumnContentWidth) * 100}%`,
-    rate: `${(receiptColumns.rate / receiptColumnContentWidth) * 100}%`,
-    amount: `${(receiptColumns.amount / receiptColumnContentWidth) * 100}%`,
+    item: `${(receiptColumns.item / receiptColumns.total) * 100}%`,
+    qty: `${(receiptColumns.qty / receiptColumns.total) * 100}%`,
+    rate: `${(receiptColumns.rate / receiptColumns.total) * 100}%`,
+    amount: `${(receiptColumns.amount / receiptColumns.total) * 100}%`,
+    separator: `${(receiptColumns.separator / receiptColumns.total) * 100}%`,
   };
   const baseFontPx = printerConfig.characterSize === 'compact' ? 9 : 11.5;
   const previewColumnCount =
@@ -573,8 +572,11 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 <col style={{ width: previewColumns.item }} />
                 {paperSize === '80mm' ? (
                   <>
+                    <col style={{ width: previewColumns.separator }} />
                     <col style={{ width: previewColumns.qty }} />
+                    <col style={{ width: previewColumns.separator }} />
                     <col style={{ width: previewColumns.rate }} />
+                    <col style={{ width: previewColumns.separator }} />
                     <col style={{ width: previewColumns.amount }} />
                   </>
                 ) : (
@@ -583,10 +585,13 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </colgroup>
               <thead>
                 {paperSize === '80mm' ? (
-                  <tr className="border-b border-black ">
+                  <tr className="border-b border-black">
                     <th className="text-left py-0 font-semibold">Item</th>
+                    <th aria-hidden="true" />
                     <th className="text-right py-0 font-semibold">Qty</th>
+                    <th aria-hidden="true" />
                     <th className="text-right py-0 font-semibold">Rate</th>
+                    <th aria-hidden="true" />
                     <th className="text-right py-0 font-semibold">Amount</th>
                   </tr>
                 ) : (
@@ -599,17 +604,24 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               <tbody>
                 {layout.items.map((item) => (
                   paperSize === '80mm' ? (
-                    <tr key={item.id} className="align-top">
-                      <td className="py-0 pr-1 text-left break-words">
-                        <div className={`${paperSize === '58mm' ? 'font-bold' : 'font-normal'} text-black`}>{item.name}</div>
-                        {item.metadata.length > 0 && (
-                          <div className="" style={{ paddingLeft: paperSize === '58mm' ? '1ch' : '2ch' }}>{item.metadata.join(' | ')}</div>
-                        )}
-                      </td>
-                      <td className="py-0 text-right whitespace-nowrap  align-top">{item.quantity}</td>
-                      <td className="py-0 text-right whitespace-nowrap  align-top">{item.rate.toFixed(2)}</td>
-                      <td className="py-0 text-right whitespace-nowrap  align-top">{item.amount.toFixed(2)}</td>
-                    </tr>
+                    <React.Fragment key={item.id}>
+                      <tr className="align-top">
+                        <td className="py-0 text-left break-words">{item.name}</td>
+                        <td />
+                        <td className="py-0 text-right whitespace-nowrap">{item.quantity}</td>
+                        <td />
+                        <td className="py-0 text-right whitespace-nowrap">{item.rate.toFixed(2)}</td>
+                        <td />
+                        <td className="py-0 text-right whitespace-nowrap">{item.amount.toFixed(2)}</td>
+                      </tr>
+                      {item.metadata.length > 0 && (
+                        <tr>
+                          <td colSpan={7} className="py-0 text-left" style={{ paddingLeft: '2ch' }}>
+                            {item.metadata.join(' | ')}
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
                   ) : (
                     <React.Fragment key={item.id}>
                       <tr>
