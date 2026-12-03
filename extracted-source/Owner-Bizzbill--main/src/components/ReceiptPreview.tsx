@@ -479,7 +479,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               <div
                 className="flex flex-col items-center text-center mb-1.5"
               >
-                {layout.header.showLogo && (
+                {(layout.header.showLogo || layout.artwork.placement === 'header-right') && (
                   <div className="mb-2 flex items-center justify-between w-full">
                     <div
                       className={`w-full flex ${
