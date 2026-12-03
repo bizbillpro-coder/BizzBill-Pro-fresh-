@@ -219,13 +219,13 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   const accent = '#000000';
 
   const renderLogo = () => {
-    if (!cfg.showLogo) return null;
+    if (!layout.header.showLogo) return null;
     const style: React.CSSProperties = {
-      width: `${cfg.logoWidthPx}px`,
-      height: `${cfg.logoHeightPx}px`,
+      width: `${layout.header.logoWidthPx}px`,
+      height: `${layout.header.logoHeightPx}px`,
     };
 
-    if (cfg.logoMode === 'text_monogram') {
+    if (layout.header.logoMode === 'text_monogram') {
       return (
         <div
           style={{
@@ -235,16 +235,16 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
           }}
           className="inline-flex items-center justify-center font-bold tracking-wider select-none shrink-0"
         >
-          <span style={{ fontSize: `${Math.max(12, Math.round(cfg.logoHeightPx * 0.4))}px` }}>
-            {(cfg.logoMonogramText || tenant.businessName.slice(0, 2)).toUpperCase()}
+          <span style={{ fontSize: `${Math.max(12, Math.round(layout.header.logoHeightPx * 0.4))}px` }}>
+            {(layout.header.logoMonogramText || tenant.businessName.slice(0, 2)).toUpperCase()}
           </span>
         </div>
       );
     }
 
     const src =
-      cfg.logoMode === 'uploaded_png' && cfg.logoDataUrl
-        ? cfg.logoDataUrl
+      layout.header.logoMode === 'uploaded_png' && layout.header.logoDataUrl
+        ? layout.header.logoDataUrl
         : SAMPLE_SHOP_LOGO_URL;
 
     return (
@@ -263,8 +263,8 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   };
 
   const renderBorderArtwork = () => {
-    if (cfg.borderArtwork === 'none') return null;
-    const isDouble = cfg.borderArtwork === 'double-line';
+    if (layout.artwork.border === 'none') return null;
+    const isDouble = layout.artwork.border === 'double-line';
     return (
       <div
         aria-hidden="true"
@@ -278,15 +278,15 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   };
 
   const extraArtworkEl =
-    cfg.extraArtworkPlacement !== 'none' && cfg.extraArtworkDataUrl ? (
+    layout.artwork.placement !== 'none' && layout.artwork.dataUrl ? (
       <img
-        src={cfg.extraArtworkDataUrl}
+        src={layout.artwork.dataUrl}
         alt="Custom receipt artwork"
         referrerPolicy="no-referrer"
         style={{
-          width: `${cfg.extraArtworkWidthPx}px`,
+          width: `${layout.artwork.widthPx}px`,
           objectFit: 'contain',
-          filter: cfg.monochromeThermal ? 'grayscale(100%) contrast(130%)' : undefined,
+          filter: 'grayscale(100%) contrast(130%)',
         }}
       />
     ) : null;
@@ -453,7 +453,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             fontFamily: 'monospace',
             fontSize: `${baseFontPx}px`,
             lineHeight: Math.max(8, Math.min(120, Math.round(printerConfig.lineSpacingDots || 30))) / 24,
-            borderColor: cfg.borderArtwork === 'classic-frame' ? accent : undefined,
+            borderColor: layout.artwork.border === 'classic-frame' ? accent : undefined,
           }}
           className="relative bg-white text-black shadow-sm p-4 shrink-0"
         >
@@ -470,7 +470,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </div>
             )}
 
-            {cfg.logoPlacement === 'header-split' ? (
+            {layout.header.logoPlacement === 'header-split' ? (
               <div className="flex flex-col items-center text-center mb-2">
                 {renderLogo()}
                 <div className="w-full min-w-0 text-center">
@@ -488,7 +488,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                     <div className="text-[0.82em] text-black">{layout.header.address}</div>
                   )}
                 </div>
-                {cfg.extraArtworkPlacement === 'header-right' && extraArtworkEl}
+                {layout.artwork.placement === 'header-right' && extraArtworkEl}
               </div>
             ) : (
               <div
@@ -498,16 +498,16 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   <div className="mb-2 flex items-center justify-between w-full">
                     <div
                       className={`w-full flex ${
-                        cfg.logoPlacement === 'top-left'
+                        layout.header.logoPlacement === 'top-left'
                           ? 'justify-start'
-                          : cfg.logoPlacement === 'top-right'
+                          : layout.header.logoPlacement === 'top-right'
                           ? 'justify-end'
                           : 'justify-center'
                       }`}
                     >
                       {renderLogo()}
                     </div>
-                    {cfg.extraArtworkPlacement === 'header-right' && extraArtworkEl}
+                    {layout.artwork.placement === 'header-right' && extraArtworkEl}
                   </div>
                 )}
                 <div
@@ -689,14 +689,14 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             </div>
 
             {/* Extra Artwork Beside Total or Decorative Stamp */}
-            {(layout.stampLabel || (cfg.extraArtworkPlacement === 'beside-total' && extraArtworkEl)) && (
+            {(layout.stampLabel || (layout.artwork.placement === 'beside-total' && extraArtworkEl)) && (
               <div className="mt-2.5 flex items-center justify-center gap-3">
                 {layout.stampLabel && (
                   <div className="text-[0.78em] font-bold tracking-wide uppercase">
                     [ {layout.stampLabel} ]
                   </div>
                 )}
-                {cfg.extraArtworkPlacement === 'beside-total' && extraArtworkEl}
+                {layout.artwork.placement === 'beside-total' && extraArtworkEl}
               </div>
             )}
 
@@ -729,7 +729,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             )}
 
             {/* Footer artwork is printed before the footer separator. */}
-            {cfg.extraArtworkPlacement === 'footer' && (
+            {layout.artwork.placement === 'footer' && (
               <div className="flex justify-center mb-1.5">{extraArtworkEl}</div>
             )}
             {renderBorderArtwork()}
