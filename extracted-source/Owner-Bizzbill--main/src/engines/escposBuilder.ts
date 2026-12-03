@@ -692,10 +692,9 @@ function render80mmGrandTotalImageData(label: string, amount: string, maxDots: n
   ctx.fillStyle = '#000000';
   ctx.font = '900 30px monospace';
   ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.fillText(label, 5, 24, Math.floor(maxDots * 0.48));
   ctx.textAlign = 'right';
-  ctx.fillText(amount, maxDots - 5, 24, Math.floor(maxDots * 0.48));
+  // Keep the label and amount together as one right-aligned total block.
+  ctx.fillText(`${label}  ${amount}`, maxDots - 5, 24, maxDots - 10);
   return ctx.getImageData(0, 0, maxDots, canvas.height);
 }
 
