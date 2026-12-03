@@ -278,7 +278,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
         className={isDouble ? 'my-2 space-y-[3px]' : 'my-2'}
         style={{ width: '100%' }}
       >
-        <div style={{ width: '100%', height: isDouble ? '2px' : '2px', backgroundColor: '#000000' }} />
+        <div style={{ width: '100%', height: isDouble ? '2px' : '3px', backgroundColor: '#000000' }} />
         {isDouble && <div style={{ width: '100%', height: '2px', backgroundColor: '#000000' }} />}
       </div>
     );
@@ -477,11 +477,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             lineHeight: cfg.lineHeight || 1.4,
             borderColor: cfg.borderArtwork === 'classic-frame' ? accent : undefined,
           }}
-          className={`relative bg-white text-black shadow-sm p-4 shrink-0 ${
-            cfg.borderArtwork === 'classic-frame'
-              ? 'border-2 rounded-sm'
-              : 'border border-black rounded-md'
-          }`}
+          className="relative bg-white text-black shadow-sm p-4 shrink-0"
         >
           {/* Optional Center Watermark Logo */}
           {cfg.showLogo && cfg.logoPlacement === 'watermark-center' && (
@@ -586,7 +582,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   borderColor: accent,
                   color: accent,
                 }}
-                className="mt-2 py-1 px-2 text-center text-[0.85em] font-semibold border border-dashed rounded"
+                className="mt-2 py-1 text-center text-[0.85em] font-semibold"
               >
                 {cfg.promoBannerText}
               </div>
@@ -665,7 +661,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </thead>
               <tbody>
                 {invoice.items.map((item) => (
-                  <tr key={item.id} className="border-b border-dotted border-black align-top">
+                  <tr key={item.id} className="align-top">
                     <td className="py-1.5 pr-1">
                       <div className="font-medium text-black leading-snug">
                         {item.productName}
@@ -716,7 +712,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 <span>{formatINR(invoice.subtotal)}</span>
               </div>
               {invoice.itemDiscountTotal + invoice.billDiscount > 0 && (
-                <div className="flex justify-between text-emerald-700">
+                <div className="flex justify-between text-black">
                   <span>Total Discount</span>
                   <span>-{formatINR(invoice.itemDiscountTotal + invoice.billDiscount)}</span>
                 </div>
@@ -778,7 +774,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               )}
 
               {cfg.showSavingsSummary && mrpSavings > 0.5 && (
-                <div className="mt-1.5 py-1 text-center text-[0.84em] font-semibold bg-slate-100 rounded">
+                <div className="mt-1.5 py-1 text-center text-[0.84em] font-semibold">
                   You Saved {formatINR(mrpSavings)} on MRP!
                 </div>
               )}
@@ -788,11 +784,8 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {(stampLabel || (cfg.extraArtworkPlacement === 'beside-total' && extraArtworkEl)) && (
               <div className="mt-2.5 flex items-center justify-center gap-3">
                 {stampLabel && (
-                  <div
-                    style={{ borderColor: accent, color: accent }}
-                    className="px-2.5 py-0.5 border-2 rounded text-[0.78em] font-bold tracking-widest uppercase -rotate-2"
-                  >
-                    {stampLabel}
+                  <div className="text-[0.78em] font-bold tracking-wide uppercase">
+                    [ {stampLabel} ]
                   </div>
                 )}
                 {cfg.extraArtworkPlacement === 'beside-total' && extraArtworkEl}
@@ -801,7 +794,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {/* Dynamic UPI QR */}
             {shouldShowUpiQr && upiQrUrl && (
-              <div className="mt-3 pt-2 border-t border-dashed border-black flex flex-col items-center">
+              <div className="mt-3 pt-2 border-t-2 border-black flex flex-col items-center">
                 <img src={upiQrUrl} alt="Dynamic UPI Payment QR" className="w-28 h-28" />
                 <div className="text-[0.78em] font-medium text-black mt-1">
                   Scan UPI QR - {formatINR(invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal)}
@@ -812,7 +805,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {/* Invoice note is also included by the ESC/POS receipt builder. */}
             {invoice.notes?.trim() && (
-              <div className="mt-2 pt-1.5 border-t border-dashed border-black text-[0.82em]">
+              <div className="mt-2 pt-1.5 border-t-2 border-black text-[0.82em]">
                 <span className="font-semibold">Note: </span>{invoice.notes}
               </div>
             )}
@@ -821,7 +814,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {cfg.showSignatureBox && (
               <div className="mt-5 pt-2 flex justify-end">
                 <div className="text-center">
-                  <div className="w-32 border-b border-slate-500 mb-1" />
+                  <div className="w-32 border-b border-black mb-1" />
                   <div className="text-[0.78em] text-black">{cfg.signatureLabel}</div>
                 </div>
               </div>
@@ -841,7 +834,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 <div className="text-[0.75em] text-black leading-tight">{cfg.termsText}</div>
               )}
               {cfg.footerNote && (
-                <div className="text-[0.72em] text-slate-400 pt-0.5">{cfg.footerNote}</div>
+                <div className="text-[0.72em] text-black pt-0.5">{cfg.footerNote}</div>
               )}
             </div>
           </div>
