@@ -521,13 +521,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </div>
             ) : (
               <div
-                className={`flex flex-col mb-1.5 ${
-                  cfg.logoPlacement === 'top-left'
-                    ? 'items-start text-left'
-                    : cfg.logoPlacement === 'top-right'
-                    ? 'items-end text-right'
-                    : 'items-center text-center'
-                }`}
+                className="flex flex-col items-center text-center mb-1.5"
               >
                 {cfg.showLogo && cfg.logoPlacement !== 'watermark-center' && (
                   <div className="mb-2 flex items-center justify-between w-full">
@@ -546,15 +540,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   </div>
                 )}
                 <div
-                  className={`w-full text-[2em] leading-tight ${
+                  className={`w-full text-center text-[2em] leading-tight ${
                     cfg.headerBold ? 'font-bold' : 'font-semibold'
-                  } ${cfg.headerUppercase ? 'uppercase' : ''} ${
-                    cfg.logoPlacement === 'top-left'
-                      ? 'text-left'
-                      : cfg.logoPlacement === 'top-right'
-                      ? 'text-right'
-                      : 'text-center'
-                  }`}
+                  } ${cfg.headerUppercase ? 'uppercase' : ''}`}
                 >
                   {tenant.businessName}
                 </div>
