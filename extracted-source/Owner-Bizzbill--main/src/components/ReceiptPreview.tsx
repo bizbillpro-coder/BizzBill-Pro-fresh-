@@ -253,6 +253,17 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     );
   };
 
+  const renderBorderArtwork = () => {
+    if (layout.artwork.border === 'none') return null;
+    const isDouble = layout.artwork.border === 'double-line';
+    return (
+      <div className={isDouble ? 'my-2 space-y-[3px]' : 'my-2'} style={{ width: '100%' }}>
+        <div style={{ width: '100%', height: isDouble ? '2px' : '3px', backgroundColor: '#000000' }} />
+        {isDouble && <div style={{ width: '100%', height: '2px', backgroundColor: '#000000' }} />}
+      </div>
+    );
+  };
+
   const extraArtworkEl =
     layout.artwork.placement !== 'none' && layout.artwork.dataUrl ? (
       <img
@@ -521,6 +532,8 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             )}
 
 
+            {renderBorderArtwork()}
+
             {/* Invoice Meta */}
             <div className="grid grid-cols-2 gap-1 text-[0.86em] tabular-nums">
               <div>
@@ -565,7 +578,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   className="block h-auto max-w-full"
                   style={{ maxHeight: '58px', imageRendering: 'pixelated' }}
                 />
-                <span className="text-[0.68em] tracking-wide text-black">INVOICE LOOKUP · CODE 128</span>
+                <span className="text-[0.68em] tracking-wide text-black">INVOICE LOOKUP - CODE 128</span>
               </div>
             )}
 
@@ -707,6 +720,8 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 <span className="font-semibold">Note: </span>{layout.note}
               </div>
             )}
+
+            {renderBorderArtwork()}
 
             {/* Footer artwork is printed before the footer separator. */}
             {layout.artwork.placement === 'footer' && (
