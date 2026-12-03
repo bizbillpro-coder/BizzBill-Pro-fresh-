@@ -470,7 +470,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1 font-medium">
-                  Default Paper Size (PDF / document printing)
+                  Default Thermal Receipt Width
                   <select
                     value={receiptCfg.defaultPaperSize}
                     onChange={(e) => setReceiptCfg({ ...receiptCfg, defaultPaperSize: e.target.value as ReceiptPaperSize })}
@@ -478,9 +478,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   >
                     <option value="58mm">58mm Thermal Roll</option>
                     <option value="80mm">80mm Thermal Roll</option>
-                    <option value="A5">A5 Half-Sheet</option>
-                    <option value="A4">A4 Full GST Tax Invoice</option>
-                    <option value="custom">Custom Width (mm)</option>
                   </select>
                 </label>
               </div>
