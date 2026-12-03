@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CloudUpload,
   Download,
@@ -102,6 +102,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSyncComplete,
 }) => {
   const [subTab, setSubTab] = useState<SettingsSubTab>(initialSubTab || 'receipt');
+  const subTabHistoryRef = useRef<SettingsSubTab[]>([]);
+  const navigateSettingsTo = (next: SettingsSubTab) => {
+    if (next === subTab) return;
+    subTabHistoryRef.current.push(subTab);
+    setSubTab(next);
+  };
+
+  useEffect(() => {
+    const handleNestedBack = (event: Event) => {
+      if (!subTabHistoryRef.current.length) return;
+      event.preventDefault();
+      setSubTab(subTabHistoryRef.current.pop()!);
+    };
+    window.addEventListener('bizbill:back', handleNestedBack);
+    return () => window.removeEventListener('bizbill:back', handleNestedBack);
+  }, []);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -334,7 +350,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             key={key}
             type="button"
-            onClick={() => setSubTab(key)}
+            onClick={() => navigateSettingsTo(key)}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
               subTab === key
                 ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
@@ -678,7 +694,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               tenant={{ ...tenant, ...profile, receiptConfig: receiptCfg }}
               configOverride={receiptCfg}
               paperSizeOverride={activePrinterConfig.paperWidth}
-              onOpenPrinterSettings={() => setSubTab('printer')}
+              onOpenPrinterSettings={() => navigateSettingsTo('printer')}
             />
           </div>
         </div>
