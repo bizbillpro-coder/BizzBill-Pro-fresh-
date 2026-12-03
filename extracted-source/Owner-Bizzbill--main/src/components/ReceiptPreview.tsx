@@ -478,13 +478,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
           }}
           className="relative bg-white text-black shadow-sm p-4 shrink-0"
         >
-          {/* Optional Center Watermark Logo */}
-          {cfg.showLogo && cfg.logoPlacement === 'watermark-center' && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-[0.08] overflow-hidden">
-              {renderLogo()}
-            </div>
-          )}
-
           {/* Header Block */}
           <div className="relative z-10">
             {cfg.invoiceTitle && (
@@ -522,7 +515,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               <div
                 className="flex flex-col items-center text-center mb-1.5"
               >
-                {cfg.showLogo && cfg.logoPlacement !== 'watermark-center' && (
+                {cfg.showLogo && (
                   <div className="mb-2 flex items-center justify-between w-full">
                     <div
                       className={`w-full flex ${
