@@ -78,6 +78,7 @@ export interface ReceiptLayoutModel {
   invoiceMeta: {
     number: string;
     date: string;
+    time: string;
     customerName: string;
     customerPhone: string;
     customerGstin: string;
@@ -201,6 +202,12 @@ export function createReceiptLayoutModel(
     invoiceMeta: {
       number: invoice.invoiceNumber || '',
       date: formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat),
+      time: (() => {
+        const createdAt = new Date(invoice.createdAt);
+        return Number.isNaN(createdAt.getTime()) ? '' : createdAt.toLocaleTimeString('en-IN', {
+          timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true,
+        });
+      })(),
       customerName: config.showCustomerDetails ? invoice.customerName || 'Walk-in Customer' : '',
       customerPhone: config.showCustomerDetails ? invoice.customerPhone || '' : '',
       customerGstin: config.showCustomerDetails ? invoice.customerGstin || '' : '',
