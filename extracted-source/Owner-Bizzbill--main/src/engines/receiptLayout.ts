@@ -16,6 +16,7 @@ export interface ReceiptColumnWidths {
   qty: number;
   rate: number;
   amount: number;
+  serial: number;
   separator: number;
 }
 
@@ -30,17 +31,21 @@ export function getReceiptColumnWidths(
 
   if (paperWidth === '58mm') {
     const amount = 10;
-    return { total, item: total - amount - 1, qty: 0, rate: 0, amount, separator: 1 };
+    return { total, item: total - amount - 3, serial: 2, qty: 0, rate: 0, amount, separator: 1 };
   }
 
-  // Keep the four 80mm columns visually balanced; the item column receives any remainder.
-  const separator = 3;
-  const each = Math.floor((total - separator) / 4);
-  const qty = each;
-  const rate = each;
-  const amount = each;
-  const item = total - separator - qty - rate - amount;
-  return { total, item, qty, rate, amount, separator };
+  // Reserve a compact serial-number column and give most remaining width to item names.
+  // Four inter-column spaces are included in the total character count.
+  const separator = 4;
+  const serial = characterSize === 'compact' ? 4 : 3;
+  const qty = characterSize === 'compact' ? 8 : 6;
+  const rate = characterSize === 'compact' ? 10 : 8;
+  const amount = total - separator - serial - qty - rate - 1;
+  const item = 1;
+  // Keep a useful minimum item-name width; compact mode has more cells available.
+  const itemWidth = Math.max(characterSize === 'compact' ? 24 : 17, amount);
+  const finalAmount = total - separator - serial - qty - rate - itemWidth;
+  return { total, item: itemWidth, serial, qty, rate, amount: finalAmount, separator };
 }
 
 export interface ReceiptLayoutItem {
