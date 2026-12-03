@@ -765,6 +765,15 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                 <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
                   <input
                     type="checkbox"
+                    checked={config.boldItemDetails !== false}
+                    onChange={(e) => updateConfig({ boldItemDetails: e.target.checked })}
+                    className="rounded text-emerald-600"
+                  />
+                  Print item details in bold (serial numbers always bold)
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
+                  <input
+                    type="checkbox"
                     checked={config.printLogoRaster}
                     onChange={(e) => updateConfig({ printLogoRaster: e.target.checked })}
                     className="rounded text-emerald-600"
