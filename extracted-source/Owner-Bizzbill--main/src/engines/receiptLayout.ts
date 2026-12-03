@@ -32,7 +32,7 @@ export function getReceiptColumnWidths(
 
   if (paperWidth === '58mm') {
     const amount = 10;
-    return { total, item: total - amount - 3, serial: 2, qty: 0, rate: 0, amount, separator: 1 };
+    return { total, item: total - amount - 3, serial: 2, qty: 0, mrp: 0, rate: 0, amount, separator: 1 };
   }
 
   // Six fixed columns (including item number) separated by five vertical rules.
@@ -52,6 +52,7 @@ export interface ReceiptLayoutItem {
   name: string;
   quantity: string;
   unit: string;
+  mrp: number;
   rate: number;
   amount: number;
   metadata: string[];
