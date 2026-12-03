@@ -101,7 +101,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search invoice #, customer, cashier..."
+            placeholder="Scan invoice barcode or search invoice #, customer..."
             className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
           />
         </div>
