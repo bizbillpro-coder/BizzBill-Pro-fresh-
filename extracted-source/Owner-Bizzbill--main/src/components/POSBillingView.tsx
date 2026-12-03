@@ -135,6 +135,30 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   // Completed Invoice Receipt Preview
   const [completedInvoice, setCompletedInvoice] = useState<Invoice | null>(null);
 
+  // Android hardware Back closes POS overlays in stack order before leaving POS.
+  useEffect(() => {
+    const handleNestedBack = (event: Event) => {
+      if (showCameraScanner) {
+        event.preventDefault();
+        setShowCameraScanner(false);
+      } else if (completedInvoice) {
+        event.preventDefault();
+        setCompletedInvoice(null);
+      } else if (showCheckout) {
+        event.preventDefault();
+        setShowCheckout(false);
+      } else if (showHeldModal) {
+        event.preventDefault();
+        setShowHeldModal(false);
+      } else if (weightProduct) {
+        event.preventDefault();
+        setWeightProduct(null);
+      }
+    };
+    window.addEventListener('bizbill:back', handleNestedBack);
+    return () => window.removeEventListener('bizbill:back', handleNestedBack);
+  }, [showCameraScanner, completedInvoice, showCheckout, showHeldModal, weightProduct]);
+
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const showNotice = (text: string, type: 'ok' | 'err' = 'ok') => {
