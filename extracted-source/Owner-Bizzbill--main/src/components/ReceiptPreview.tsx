@@ -493,10 +493,10 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             lineHeight: cfg.lineHeight || 1.4,
             borderColor: cfg.borderArtwork === 'classic-frame' ? accent : undefined,
           }}
-          className={`relative bg-white text-slate-900 shadow-sm p-4 shrink-0 ${
+          className={`relative bg-white text-black shadow-sm p-4 shrink-0 ${
             cfg.borderArtwork === 'classic-frame'
               ? 'border-2 rounded-sm'
-              : 'border border-slate-200 rounded-md'
+              : 'border border-black rounded-md'
           }`}
         >
           {/* Optional Center Watermark Logo */}
@@ -531,10 +531,10 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                     {tenant.businessName}
                   </div>
                   {cfg.businessTagline && (
-                    <div className="text-[0.85em] text-slate-600">{cfg.businessTagline}</div>
+                    <div className="text-[0.85em] text-black">{cfg.businessTagline}</div>
                   )}
                   {tenant.address && (
-                    <div className="text-[0.82em] text-slate-600">{tenant.address}</div>
+                    <div className="text-[0.82em] text-black">{tenant.address}</div>
                   )}
                 </div>
                 {cfg.extraArtworkPlacement === 'header-right' && extraArtworkEl}
@@ -579,19 +579,19 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   {tenant.businessName}
                 </div>
                 {cfg.businessTagline && (
-                  <div className="w-full text-[0.85em] text-slate-600 mt-0.5">
+                  <div className="w-full text-[0.85em] text-black mt-0.5">
                     {cfg.businessTagline}
                   </div>
                 )}
                 {tenant.address && (
-                  <div className="w-full text-[0.82em] text-slate-600 mt-0.5">
+                  <div className="w-full text-[0.82em] text-black mt-0.5">
                     {tenant.address}
                   </div>
                 )}
               </div>
             )}
 
-            <div className="text-center text-[0.82em] text-slate-700 space-x-2">
+            <div className="text-center text-[0.82em] text-black space-x-2">
               {tenant.phone && <span>Ph: {tenant.phone}</span>}
               {cfg.showGstin && tenant.gstin && <span>GSTIN: {tenant.gstin}</span>}
             </div>
@@ -613,34 +613,34 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {/* Invoice Meta */}
             <div className="grid grid-cols-2 gap-1 text-[0.86em] tabular-nums">
               <div>
-                <span className="text-slate-500">Bill: </span>
+                <span className="text-black">Bill: </span>
                 <span className="font-semibold">{invoice.invoiceNumber}</span>
               </div>
               <div className="text-right">
-                <span className="text-slate-500">Date: </span>
+                <span className="text-black">Date: </span>
                 <span>{formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat)}</span>
               </div>
               {cfg.showCustomerDetails && (
                 <div className="truncate">
-                  <span className="text-slate-500">Cust: </span>
+                  <span className="text-black">Cust: </span>
                   <span className="font-medium">{invoice.customerName || 'Walk-in'}</span>
                 </div>
               )}
               {cfg.showCashierName && invoice.cashierName && (
                 <div className="text-right truncate">
-                  <span className="text-slate-500">Cashier: </span>
+                  <span className="text-black">Cashier: </span>
                   <span>{invoice.cashierName || 'Staff'}</span>
                 </div>
               )}
               {cfg.showCustomerDetails && invoice.customerPhone && (
                 <div className="col-span-2 text-[0.85em]">
-                  <span className="text-slate-500">Phone: </span>
+                  <span className="text-black">Phone: </span>
                   <span>{invoice.customerPhone}</span>
                 </div>
               )}
               {cfg.showCustomerDetails && invoice.customerGstin && (
                 <div className="col-span-2 text-[0.85em]">
-                  <span className="text-slate-500">Cust GSTIN: </span>
+                  <span className="text-black">Cust GSTIN: </span>
                   <span>{invoice.customerGstin}</span>
                 </div>
               )}
@@ -654,16 +654,16 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   className="block h-auto max-w-full"
                   style={{ maxHeight: '58px', imageRendering: 'pixelated' }}
                 />
-                <span className="text-[0.68em] tracking-wide text-slate-500">INVOICE LOOKUP · CODE 128</span>
+                <span className="text-[0.68em] tracking-wide text-black">INVOICE LOOKUP · CODE 128</span>
               </div>
             )}
 
-            <div className="my-2 border-t border-dashed border-slate-400" />
+            <div className="my-2 border-t border-dashed border-black" />
 
             {/* Line Items Table: 80mm mirrors the printer's ITEM / QTY / RATE / AMOUNT columns. */}
             <table className="w-full table-fixed border-collapse tabular-nums">
               <thead>
-                <tr className="border-b border-slate-300 text-[0.82em] text-slate-600">
+                <tr className="border-b border-black text-[0.82em] text-black">
                   <th className="text-left py-1 font-semibold" style={paperSize === '80mm' ? { width: preview80mmColumns.item } : undefined}>Item</th>
                   {paperSize === '80mm' ? (
                     <>
@@ -681,12 +681,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </thead>
               <tbody>
                 {invoice.items.map((item) => (
-                  <tr key={item.id} className="border-b border-dotted border-slate-200 align-top">
+                  <tr key={item.id} className="border-b border-dotted border-black align-top">
                     <td className="py-1.5 pr-1">
-                      <div className="font-medium text-slate-900 leading-snug">
+                      <div className="font-medium text-black leading-snug">
                         {item.productName}
                       </div>
-                      <div className="text-[0.78em] text-slate-500 flex flex-wrap gap-x-2">
+                      <div className="text-[0.78em] text-black flex flex-wrap gap-x-2">
                         {cfg.showHsn && item.hsn && <span>HSN:{item.hsn}</span>}
                         {item.gstRate > 0 && <span>GST {item.gstRate}%</span>}
                         {item.discountAmount > 0 && <span>Disc -{item.discountAmount.toFixed(2)}</span>}
@@ -711,7 +711,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                       <>
                         <td className="py-1.5 text-right whitespace-nowrap text-[0.88em]">
                           <div>{formatQty(item.enteredQty, item.enteredUnit)}</div>
-                          <div className="text-[0.82em] text-slate-500">
+                          <div className="text-[0.82em] text-black">
                             × ₹{item.unitPrice.toFixed(2)}/{item.baseUnit.toUpperCase()}
                           </div>
                         </td>
@@ -726,9 +726,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             </table>
 
             {/* Totals Block */}
-            <div className="mt-2 pt-1.5 border-t border-slate-300 space-y-1 text-[0.9em] tabular-nums">
+            <div className="mt-2 pt-1.5 border-t border-black space-y-1 text-[0.9em] tabular-nums">
               <div className="flex justify-between">
-                <span className="text-slate-600">Subtotal ({invoice.items.length} items)</span>
+                <span className="text-black">Subtotal ({invoice.items.length} items)</span>
                 <span>{formatINR(invoice.subtotal)}</span>
               </div>
               {invoice.itemDiscountTotal + invoice.billDiscount > 0 && (
@@ -739,22 +739,22 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               )}
               {cfg.showGstBreakup && invoice.taxTotal > 0 && (
                 <>
-                  <div className="flex justify-between text-[0.85em] text-slate-600">
+                  <div className="flex justify-between text-[0.85em] text-black">
                     <span>Taxable Value</span>
                     <span>{formatINR(invoice.taxableTotal)}</span>
                   </div>
                   {invoice.isInterState ? (
-                    <div className="flex justify-between text-[0.85em] text-slate-600">
+                    <div className="flex justify-between text-[0.85em] text-black">
                       <span>IGST</span>
                       <span>{formatINR(invoice.igstTotal)}</span>
                     </div>
                   ) : (
                     <>
-                      <div className="flex justify-between text-[0.85em] text-slate-600">
+                      <div className="flex justify-between text-[0.85em] text-black">
                         <span>CGST</span>
                         <span>{formatINR(invoice.cgstTotal)}</span>
                       </div>
-                      <div className="flex justify-between text-[0.85em] text-slate-600">
+                      <div className="flex justify-between text-[0.85em] text-black">
                         <span>SGST</span>
                         <span>{formatINR(invoice.sgstTotal)}</span>
                       </div>
@@ -769,14 +769,14 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </div>
 
               <div className="flex justify-between text-[0.88em]">
-                <span className="text-slate-600">
+                <span className="text-black">
                   Paid ({invoice.paymentMethod.replace('_', ' ').toUpperCase()})
                 </span>
                 <span className="font-medium">{formatINR(invoice.amountPaid)}</span>
               </div>
 
               {invoice.paymentSplits && invoice.paymentSplits.length > 1 && (
-                <div className="text-[0.78em] text-slate-500 pl-2 space-y-0.5">
+                <div className="text-[0.78em] text-black pl-2 space-y-0.5">
                   {invoice.paymentSplits.map((sp, i) => (
                     <div key={i} className="flex justify-between">
                       <span>· {sp.method.replace('_', ' ').toUpperCase()}</span>
@@ -817,18 +817,18 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {/* Dynamic UPI QR */}
             {shouldShowUpiQr && upiQrUrl && (
-              <div className="mt-3 pt-2 border-t border-dashed border-slate-300 flex flex-col items-center">
+              <div className="mt-3 pt-2 border-t border-dashed border-black flex flex-col items-center">
                 <img src={upiQrUrl} alt="Dynamic UPI Payment QR" className="w-28 h-28" />
-                <div className="text-[0.78em] font-medium text-slate-700 mt-1">
+                <div className="text-[0.78em] font-medium text-black mt-1">
                   Scan UPI QR - {formatINR(invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal)}
                 </div>
-                <div className="text-[0.74em] text-slate-500">{tenant.upiId}</div>
+                <div className="text-[0.74em] text-black">{tenant.upiId}</div>
               </div>
             )}
 
             {/* Invoice note is also included by the ESC/POS receipt builder. */}
             {invoice.notes?.trim() && (
-              <div className="mt-2 pt-1.5 border-t border-dashed border-slate-300 text-[0.82em]">
+              <div className="mt-2 pt-1.5 border-t border-dashed border-black text-[0.82em]">
                 <span className="font-semibold">Note: </span>{invoice.notes}
               </div>
             )}
@@ -838,7 +838,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               <div className="mt-5 pt-2 flex justify-end">
                 <div className="text-center">
                   <div className="w-32 border-b border-slate-500 mb-1" />
-                  <div className="text-[0.78em] text-slate-600">{cfg.signatureLabel}</div>
+                  <div className="text-[0.78em] text-black">{cfg.signatureLabel}</div>
                 </div>
               </div>
             )}
@@ -854,7 +854,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 <div className="font-semibold text-[0.9em]">{cfg.thankYouMessage}</div>
               )}
               {cfg.termsText && (
-                <div className="text-[0.75em] text-slate-500 leading-tight">{cfg.termsText}</div>
+                <div className="text-[0.75em] text-black leading-tight">{cfg.termsText}</div>
               )}
               {cfg.footerNote && (
                 <div className="text-[0.72em] text-slate-400 pt-0.5">{cfg.footerNote}</div>
