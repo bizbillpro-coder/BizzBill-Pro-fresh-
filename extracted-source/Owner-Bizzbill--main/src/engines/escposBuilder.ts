@@ -325,32 +325,33 @@ export class EscPosEncoder {
   rule(style: ReceiptConfig['borderArtwork'] | 'single' | 'double' = 'dashed'): this {
     if (style === 'none') return this;
 
-    // Draw separator rules as real black raster lines, not repeated dash characters.
-    // This prevents the broken/dotted appearance seen on narrow thermal receipts.
-    if (typeof ImageData !== 'undefined') {
-      const isDouble = style === 'double-line' || style === 'double';
-      const height = isDouble ? 5 : 2;
-      const pixels = new Uint8ClampedArray(this.maxDots * height * 4);
-      for (let i = 0; i < this.maxDots * height; i++) {
-        const offset = i * 4;
-        pixels[offset] = 255;
-        pixels[offset + 1] = 255;
-        pixels[offset + 2] = 255;
-        pixels[offset + 3] = 255;
-      }
-      for (let x = 0; x < this.maxDots; x++) {
-        for (const y of (isDouble ? [0, 4] : [0, 1])) {
-          const offset = (y * this.maxDots + x) * 4;
-          pixels[offset] = 0;
-          pixels[offset + 1] = 0;
-          pixels[offset + 2] = 0;
-        }
-      }
-      return this.rasterImageData(new ImageData(pixels, this.maxDots, height), this.activeDensity);
+    // Encode a solid separator directly as ESC/POS raster bytes. This avoids
+    // browser ImageData dependencies and prevents character-based broken lines.
+    const widthBytes = Math.ceil(this.maxDots / 8);
+    const isDouble = style === 'double-line' || style === 'double';
+    const height = isDouble ? 7 : 3;
+    const raster = new Uint8Array(widthBytes * height);
+    const solidRows = isDouble ? [0, 1, 5, 6] : [0, 1, 2];
+
+    for (const y of solidRows) {
+      raster.fill(0xff, y * widthBytes, (y + 1) * widthBytes);
     }
 
-    // Non-browser fallback; the normal Android WebView print path supports ImageData.
-    return this.line('_'.repeat(this.cols));
+    // GS v 0, normal-density raster bit image. Both supported paper widths
+    // are multiples of 8 dots (384 / 576), so no partial trailing byte exists.
+    this.raw(
+      GS,
+      0x76,
+      0x30,
+      0x00,
+      widthBytes & 0xff,
+      (widthBytes >> 8) & 0xff,
+      height & 0xff,
+      (height >> 8) & 0xff
+    );
+    this.rawArray(raster);
+    this.raw(LF);
+    return this;
   }
 
   /**
