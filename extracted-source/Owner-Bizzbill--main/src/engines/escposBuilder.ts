@@ -593,11 +593,15 @@ function render80mmItemTableImageData(
 ): ImageData | null {
   if (typeof document === 'undefined') return null;
   const cell = maxDots / columns.total;
-  const fontPx = charSize === 'compact' ? 16 : 20;
-  const rowH = charSize === 'compact' ? 23 : 28;
+  const fontPx = charSize === 'compact' ? 18 : 22;
+  const rowH = charSize === 'compact' ? 26 : 32;
   const nameRows = items.map((item) => wrapText(item.name, columns.item));
+  // GST/HSN/discount metadata belongs under the item name, never in the serial-number column.
+  const metadataRows = items.map((item) => item.metadata.length
+    ? wrapText(item.metadata.join(' | '), columns.item)
+    : []);
   const contentRows = items.reduce((sum, item, i) =>
-    sum + Math.max(1, nameRows[i].length) + (item.metadata.length ? 1 : 0), 0);
+    sum + Math.max(1, nameRows[i].length) + metadataRows[i].length, 0);
   const height = 4 + rowH * (1 + contentRows) + 4;
   const canvas = document.createElement('canvas');
   canvas.width = maxDots;
@@ -607,7 +611,6 @@ function render80mmItemTableImageData(
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, maxDots, height);
   ctx.fillStyle = '#000000';
-  ctx.font = `bold ${fontPx}px monospace`;
   ctx.textBaseline = 'middle';
 
   const widths = [columns.serial, columns.item, columns.qty, columns.mrp, columns.rate, columns.amount];
@@ -617,10 +620,10 @@ function render80mmItemTableImageData(
     starts.push(cursor * cell);
     cursor += width + (i < widths.length - 1 ? 1 : 0);
   });
-  const drawCell = (value: string, col: number, y: number, align: 'left' | 'right' = 'left', bold = false) => {
+  const drawCell = (value: string, col: number, y: number, align: 'left' | 'right' = 'left', bold = false, size = fontPx) => {
     const x = starts[col];
     const w = widths[col] * cell;
-    ctx.font = `${bold ? 'bold ' : ''}${fontPx}px monospace`;
+    ctx.font = `${bold ? '900 ' : '700 '}${size}px monospace`;
     ctx.textAlign = align;
     ctx.fillText(value, align === 'right' ? x + w - 3 : x + 3, y, Math.max(1, w - 6));
   };
@@ -628,12 +631,12 @@ function render80mmItemTableImageData(
   const line = (y: number, thickness: number) => {
     ctx.fillRect(0, y, maxDots, thickness);
   };
-  line(0, 2);
+  line(0, 3);
   const headers = ['NO.', 'ITEM', 'QTY', 'MRP', 'RATE', 'AMOUNT'];
-  headers.forEach((value, i) => drawCell(value, i, 2 + rowH / 2, i === 1 ? 'left' : 'right', true));
-  line(2 + rowH, 2);
+  headers.forEach((value, i) => drawCell(value, i, 3 + rowH / 2, i === 1 ? 'left' : 'right', true));
+  line(3 + rowH, 3);
 
-  let y = 2 + rowH;
+  let y = 3 + rowH;
   items.forEach((item, index) => {
     const lines = nameRows[index].length ? nameRows[index] : [''];
     lines.forEach((nameLine, lineIndex) => {
@@ -650,28 +653,26 @@ function render80mmItemTableImageData(
       }
       y += rowH;
     });
-    if (item.metadata.length) {
-      ctx.font = `${fontPx - 2}px monospace`;
-      ctx.textAlign = 'left';
-      ctx.fillText(item.metadata.join(' | '), 3, y + rowH / 2, maxDots - 6);
+    metadataRows[index].forEach((metadataLine) => {
+      drawCell(metadataLine, 1, y + rowH / 2, 'left', false, fontPx - 2);
       y += rowH;
-    }
-    line(y, 1);
+    });
+    line(y, 2);
   });
 
-  // Draw rules last so they remain solid and uninterrupted over the full table height.
-  const boundaries: number[] = [];
+  // Draw heavier rules last so the approved full-width grid remains continuous.
   let boundaryCells = columns.serial;
-  boundaries.push((boundaryCells + 0.5) * cell);
+  const boundaries = [(boundaryCells + 0.5) * cell];
   for (const width of [columns.item, columns.qty, columns.mrp, columns.rate]) {
     boundaryCells += 1 + width;
     boundaries.push((boundaryCells + 0.5) * cell);
   }
   boundaries.forEach((x, i) => {
-    ctx.fillRect(Math.round(x) - (i === 0 ? 1 : 0), 0, i === 0 ? 3 : 1, y + 2);
+    const thickness = i === 0 ? 4 : 2;
+    ctx.fillRect(Math.round(x) - Math.floor(thickness / 2), 0, thickness, y + 3);
   });
-  line(y + 2, 2);
-  return ctx.getImageData(0, 0, maxDots, y + 4);
+  line(y + 3, 3);
+  return ctx.getImageData(0, 0, maxDots, y + 6);
 }
 
 /**
