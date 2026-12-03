@@ -655,27 +655,38 @@ export async function buildInvoiceEscPosBytes(
   }
 
   // 2. Header Block (Invoice Title, Business Name, Tagline, Address, Phone, GSTIN)
-  enc.align('center');
+  // Re-assert ESC/POS center alignment for every shop-detail line. Some printer
+  // firmware resets alignment after raster/logo and font-size commands.
+  const centeredLines = (text: string) => {
+    for (const wrappedLine of wrapText(text, enc.cols)) {
+      enc.align('center').line(wrappedLine);
+    }
+  };
   if (layout.header.invoiceTitle) {
-    enc.bold(true).line(cfg.headerUppercase ? layout.header.invoiceTitle.toUpperCase() : layout.header.invoiceTitle).bold(false);
+    enc.align('center').bold(true).line(cfg.headerUppercase ? layout.header.invoiceTitle.toUpperCase() : layout.header.invoiceTitle).bold(false);
   }
 
   const shopName = cfg.headerUppercase
     ? layout.header.businessName.toUpperCase()
     : layout.header.businessName;
-  enc.bold(cfg.headerBold !== false);
-  // Double height + double width if it fits cleanly, otherwise double height
+  enc.align('center').bold(cfg.headerBold !== false);
+  // Keep the shop name centered while allowing a long name to wrap safely.
   if (shopName.length <= Math.floor(enc.cols / 2)) {
-    enc.scale(2, 2).line(shopName);
+    enc.align('center').scale(2, 2).line(shopName);
   } else {
-    enc.scale(1, 2).wrapped(shopName);
+    enc.align('center').scale(1, 2);
+    centeredLines(shopName);
   }
   enc.applyBaseFont().bold(false);
 
-  if (layout.header.tagline) enc.wrapped(layout.header.tagline);
-  if (layout.header.address) enc.wrapped(layout.header.address);
-  if (layout.header.phone) enc.line(`Ph: ${layout.header.phone}`);
-  if (layout.header.gstin) enc.bold(true).line(`GSTIN: ${layout.header.gstin}`).bold(false);
+  if (layout.header.tagline) centeredLines(layout.header.tagline);
+  if (layout.header.address) centeredLines(layout.header.address);
+  if (layout.header.phone) centeredLines(`Ph: ${layout.header.phone}`);
+  if (layout.header.gstin) {
+    enc.align('center').bold(true);
+    centeredLines(`GSTIN: ${layout.header.gstin}`);
+    enc.bold(false);
+  }
   if (layout.header.promoBanner) {
     enc.rule('single').bold(true).wrapped(layout.header.promoBanner).bold(false);
   }
@@ -696,8 +707,10 @@ export async function buildInvoiceEscPosBytes(
   if (is58) {
     enc.bold(true).leftRight('ITEM / QTY x RATE', 'AMOUNT').bold(false);
     enc.rule('single');
-    for (const item of layout.items) {
-      enc.bold(true).wrapped(item.name).bold(false);
+    for (const [index, item] of layout.items.entries()) {
+      // 58mm keeps the compact two-line row, with the serial number prefixed
+      // to the item name so the narrow paper remains readable.
+      enc.bold(true).wrapped(`${index + 1}. ${item.name}`).bold(false);
       const qtyRate = `${item.quantity} x ${formatNum(item.rate)}/${item.unit}`;
       enc.leftRight(` ${qtyRate}`, formatNum(item.amount));
       if (item.metadata.length > 0) enc.wrapped(` ${item.metadata.join(' | ')}`);
@@ -705,6 +718,7 @@ export async function buildInvoiceEscPosBytes(
   } else {
     // 80mm wide format (48 or 64 cols)
     const tableCols = getReceiptColumnWidths(printerCfg.paperWidth, printerCfg.characterSize);
+    const serialCol = tableCols.serial;
     const amtCol = tableCols.amount;
     const rateCol = tableCols.rate;
     const qtyCol = tableCols.qty;
@@ -716,20 +730,20 @@ export async function buildInvoiceEscPosBytes(
     enc
       .bold(true)
       .line(
-        `${padR('ITEM', nameCol)} ${padL('QTY', qtyCol)} ${padL('RATE', rateCol)} ${padL('AMOUNT', amtCol)}`
+        `${padL('NO.', serialCol)} ${padR('ITEM', nameCol)} ${padL('QTY', qtyCol)} ${padL('RATE', rateCol)} ${padL('AMOUNT', amtCol)}`
       )
       .bold(false);
     enc.rule('single');
 
-    for (const item of layout.items) {
+    for (const [index, item] of layout.items.entries()) {
       const nameLines = wrapText(item.name, nameCol);
       const qtyStr = item.quantity;
       const rateStr = formatNum(item.rate);
       const amtStr = formatNum(item.amount);
       enc.line(
-        `${padR(nameLines[0] || item.name, nameCol)} ${padL(qtyStr, qtyCol)} ${padL(rateStr, rateCol)} ${padL(amtStr, amtCol)}`
+        `${padL(String(index + 1), serialCol)} ${padR(nameLines[0] || item.name, nameCol)} ${padL(qtyStr, qtyCol)} ${padL(rateStr, rateCol)} ${padL(amtStr, amtCol)}`
       );
-      for (let i = 1; i < nameLines.length; i++) enc.line(nameLines[i]);
+      for (let i = 1; i < nameLines.length; i++) enc.line(`${' '.repeat(serialCol + 1)}${nameLines[i]}`);
       if (item.metadata.length > 0) enc.wrapped(`  ${item.metadata.join(' | ')}`);
     }
   }
