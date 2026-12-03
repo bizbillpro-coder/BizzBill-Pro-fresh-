@@ -590,7 +590,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {/* Item table follows the same 58mm / 80mm row structure as ESC/POS. */}
             <table className="w-full table-fixed border-collapse tabular-nums" style={{ tableLayout: 'fixed' }}>
               <colgroup>
-                <col style={{ width: paperSize === '80mm' ? previewColumns.item : '70%' }} />
+                <col style={{ width: previewColumns.item }} />
                 {paperSize === '80mm' ? (
                   <>
                     <col style={{ width: previewColumns.qty }} />
@@ -598,7 +598,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                     <col style={{ width: previewColumns.amount }} />
                   </>
                 ) : (
-                  <col style={{ width: '30%' }} />
+                  <col style={{ width: previewColumns.amount }} />
                 )}
               </colgroup>
               <thead>
@@ -635,7 +635,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                       <tr>
                         <td colSpan={2} className="pt-0.5 text-left font-medium text-black leading-tight break-words">{item.name}</td>
                       </tr>
-                      <tr className="border-b border-black/20">
+                      <tr>
                         <td className="py-0.5 text-left text-[0.82em] whitespace-nowrap">
                           {item.quantity} x {item.rate.toFixed(2)}/{item.unit}
                         </td>
