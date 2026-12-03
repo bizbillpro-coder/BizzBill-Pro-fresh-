@@ -638,21 +638,21 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 {layout.items.map((item, index) => (
                   paperSize === '80mm' ? (
                     <React.Fragment key={item.id}>
-                      <tr className="align-top">
-                        <td className="py-0 text-right whitespace-nowrap border-r-2 border-b border-black">{index + 1}</td>
-                        <td className="py-0 text-left break-words border-r border-b border-black">{item.name}</td>
-                        <td className="py-0 text-right whitespace-nowrap border-r border-b border-black">{item.quantity}</td>
-                        <td className="py-0 text-right whitespace-nowrap border-r border-b border-black">{item.mrp.toFixed(2)}</td>
-                        <td className="py-0 text-right whitespace-nowrap border-r border-b border-black">{item.rate.toFixed(2)}</td>
-                        <td className="py-0 text-right whitespace-nowrap border-b border-black">{item.amount.toFixed(2)}</td>
+                      <tr className="align-top font-bold" style={{ fontSize: printerConfig.characterSize === 'compact' ? '11px' : '13px', lineHeight: 1.35 }}>
+                        <td className="py-0 text-right whitespace-nowrap border-r-2 border-b-2 border-black">{index + 1}</td>
+                        <td className="py-0 text-left break-words border-r-2 border-b-2 border-black">
+                          <div>{item.name}</div>
+                          {item.metadata.length > 0 && (
+                            <div className="font-semibold whitespace-normal break-words" style={{ fontSize: printerConfig.characterSize === 'compact' ? '10px' : '11px' }}>
+                              {item.metadata.join(' | ')}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-0 text-right whitespace-nowrap border-r-2 border-b-2 border-black">{item.quantity}</td>
+                        <td className="py-0 text-right whitespace-nowrap border-r-2 border-b-2 border-black">{item.mrp.toFixed(2)}</td>
+                        <td className="py-0 text-right whitespace-nowrap border-r-2 border-b-2 border-black">{item.rate.toFixed(2)}</td>
+                        <td className="py-0 text-right whitespace-nowrap border-b-2 border-black">{item.amount.toFixed(2)}</td>
                       </tr>
-                      {item.metadata.length > 0 && (
-                        <tr>
-                          <td colSpan={6} className="py-0 text-left" style={{ paddingLeft: '2ch' }}>
-                            {item.metadata.join(' | ')}
-                          </td>
-                        </tr>
-                      )}
                     </React.Fragment>
                   ) : (
                     <React.Fragment key={item.id}>
@@ -694,9 +694,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   <div className="h-[2px] w-full bg-black" />
                   <div className="h-[2px] w-full bg-black" />
                 </div>
-                <div className="flex items-center justify-between">
-                  <span>GRAND TOTAL</span>
-                  <span style={{ color: accent }}>{formatThermalRs(layout.grandTotal)}</span>
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span className="shrink-0">GRAND TOTAL</span>
+                  <span className="ml-auto min-w-0 flex-1 text-right tabular-nums" style={{ color: accent }}>{formatThermalRs(layout.grandTotal)}</span>
                 </div>
                 {layout.artwork.placement === 'beside-total' && extraArtworkEl && (
                   <div className="w-full flex justify-end">{extraArtworkEl}</div>
