@@ -585,7 +585,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </colgroup>
               <thead>
                 {paperSize === '80mm' ? (
-                  <tr className="border-b border-black">
+                  <tr>
                     <th className="text-left py-0 font-semibold">Item</th>
                     <th aria-hidden="true" />
                     <th className="text-right py-0 font-semibold">Qty</th>
@@ -595,13 +595,16 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                     <th className="text-right py-0 font-semibold">Amount</th>
                   </tr>
                 ) : (
-                  <tr className="border-b border-black ">
+                  <tr>
                     <th className="text-left py-0 font-semibold">ITEM / QTY x RATE</th>
                     <th className="text-right py-0 font-semibold">AMOUNT</th>
                   </tr>
                 )}
               </thead>
               <tbody>
+                <tr aria-hidden="true">
+                  <td colSpan={paperSize === '80mm' ? 7 : 2} className="p-0" style={{ height: '2px', backgroundColor: '#000000' }} />
+                </tr>
                 {layout.items.map((item) => (
                   paperSize === '80mm' ? (
                     <React.Fragment key={item.id}>
@@ -635,7 +638,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                       </tr>
                       {item.metadata.length > 0 && (
                         <tr>
-                          <td colSpan={2} className="pb-0 text-left ">{item.metadata.join(' | ')}</td>
+                          <td colSpan={2} className="pb-0 text-left" style={{ paddingLeft: '1ch' }}>{item.metadata.join(' | ')}</td>
                         </tr>
                       )}
                     </React.Fragment>
