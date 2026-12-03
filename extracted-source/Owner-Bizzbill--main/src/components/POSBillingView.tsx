@@ -1086,7 +1086,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                         step="0.5"
                         min="0"
                         disabled={!permissions.modifyPrices}
-                        value={item.unitPrice}
+                        value={item.unitPrice === 0 ? '' : item.unitPrice}
                         onChange={(e) =>
                           updateCartItem(item.id, { unitPrice: parseFloat(e.target.value) || 0 })
                         }
@@ -1101,7 +1101,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                         min="0"
                         max="100"
                         disabled={!permissions.applyDiscounts}
-                        value={item.discountPercent}
+                        value={item.discountPercent === 0 ? '' : item.discountPercent}
                         onChange={(e) =>
                           updateCartItem(item.id, {
                             discountPercent: parseFloat(e.target.value) || 0,
@@ -1135,7 +1135,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                 min="0"
                 step="1"
                 disabled={!permissions.applyDiscounts}
-                value={billDiscount}
+                value={billDiscount === 0 ? '' : billDiscount}
                 onChange={(e) => setBillDiscount(Math.max(0, parseFloat(e.target.value) || 0))}
                 className="w-24 text-right rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-900 dark:text-white disabled:opacity-50"
               />
@@ -1757,7 +1757,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                     step="0.01"
                     min="0"
                     max={totals.grandTotal}
-                    value={amountPaid}
+                    value={amountPaid === 0 ? '' : amountPaid}
                     onChange={(e) => setAmountPaid(parseFloat(e.target.value) || 0)}
                     className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-base font-mono-tabular font-bold text-slate-900 dark:text-white"
                   />
@@ -1798,7 +1798,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                       type="number"
                       step="0.01"
                       min="0"
-                      value={sp.amount}
+                      value={sp.amount === 0 ? '' : sp.amount}
                       onChange={(e) =>
                         setSplits((prev) =>
                           prev.map((s, i) =>
