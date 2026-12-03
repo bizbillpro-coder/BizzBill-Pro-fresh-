@@ -180,10 +180,16 @@ export class EscPosEncoder {
   public readonly cols: number;
   public readonly maxDots: number;
   private activeDensity: ThermalPrintDensity = 'normal';
+  private activeBold = false;
+  private activeAlign: 'left' | 'center' | 'right' = 'left';
+  private activeScaleWidth: 1 | 2 = 1;
+  private activeScaleHeight: 1 | 2 = 1;
 
   constructor(
     public readonly paperWidth: ThermalPaperWidth,
-    public readonly charSize: ThermalCharSize
+    public readonly charSize: ThermalCharSize,
+    private readonly fontMode: 'native_escpos' | 'raster_font' | 'raster_monospace' = 'native_escpos',
+    private readonly rasterFontFamily: string = 'DejaVu Sans Mono'
   ) {
     this.cols = getPaperColumnWidth(paperWidth, charSize);
     this.maxDots = getPaperMaxDots(paperWidth);
@@ -233,6 +239,8 @@ export class EscPosEncoder {
   }
 
   applyBaseFont(): this {
+    this.activeScaleWidth = 1;
+    this.activeScaleHeight = 1;
     if (this.charSize === 'compact') {
       // ESC M 1 (Font B - narrow), GS ! 0x00 (normal scale)
       return this.raw(ESC, 0x4d, 0x01, GS, 0x21, 0x00);
@@ -251,30 +259,67 @@ export class EscPosEncoder {
   }
 
   align(mode: 'left' | 'center' | 'right'): this {
+    this.activeAlign = mode;
     const n = mode === 'center' ? 1 : mode === 'right' ? 2 : 0;
     return this.raw(ESC, 0x61, n);
   }
 
   bold(on: boolean): this {
+    this.activeBold = on;
     return this.raw(ESC, 0x45, on ? 1 : 0);
   }
 
   scale(widthMult: 1 | 2, heightMult: 1 | 2): this {
+    this.activeScaleWidth = widthMult;
+    this.activeScaleHeight = heightMult;
     const n = ((widthMult - 1) << 4) | (heightMult - 1);
     return this.raw(GS, 0x21, n);
   }
 
+  private rasterTextLine(text: string): this {
+    if (typeof document === 'undefined') return this;
+    const baseSize = this.charSize === 'compact' ? 17 : this.charSize === 'large' ? 22 : 19;
+    const fontSize = baseSize * this.activeScaleHeight;
+    const height = Math.max(20, Math.ceil(fontSize * 1.55 + 6));
+    const canvas = document.createElement('canvas');
+    canvas.width = this.maxDots;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return this;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000000';
+    const family = this.fontMode === 'raster_monospace'
+      ? '"DejaVu Sans Mono", monospace'
+      : '"' + this.rasterFontFamily + '", sans-serif';
+    ctx.font = (this.activeBold ? '700 ' : '400 ') + fontSize + 'px ' + family;
+    ctx.textAlign = this.activeAlign;
+    ctx.textBaseline = 'middle';
+    const x = this.activeAlign === 'left' ? 4 : this.activeAlign === 'right' ? this.maxDots - 4 : this.maxDots / 2;
+    ctx.fillText(text, x, height / 2, this.maxDots - 8);
+    return this.rasterImageData(ctx.getImageData(0, 0, canvas.width, canvas.height), this.activeDensity);
+  }
+
   line(text = ''): this {
     const clean = toThermalAscii(text);
-    if (/[^\x00-\x7f]/.test(clean)) {
-      // Unsupported printer code-page characters (e.g. Kannada) are rendered
-      // as monochrome raster text so the words are preserved rather than dropped.
+    if (!clean) {
+      this.raw(LF);
+      return this;
+    }
+
+    // Raster modes bitmap every printable line, including headers, metadata,
+    // totals, payments and footer—not just the item table.
+    if (this.fontMode !== 'native_escpos' && typeof document !== 'undefined') {
+      return this.rasterTextLine(clean);
+    }
+
+    if (/[^\\x00-\\x7f]/.test(clean)) {
       if (typeof document !== 'undefined') {
         const fontSize = this.charSize === 'compact' ? 18 : this.charSize === 'large' ? 28 : 22;
         const measureCanvas = document.createElement('canvas');
         const measureContext = measureCanvas.getContext('2d');
         if (measureContext) {
-          measureContext.font = `${fontSize}px "Noto Sans Kannada", "Noto Sans", monospace`;
+          measureContext.font = fontSize + 'px "Noto Sans Kannada", "Noto Sans", monospace';
           const measuredWidth = Math.ceil(measureContext.measureText(clean).width) + 6;
           const scale = Math.min(1, this.maxDots / Math.max(1, measuredWidth));
           const canvas = document.createElement('canvas');
@@ -285,7 +330,7 @@ export class EscPosEncoder {
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             ctx.fillStyle = '#000000';
-            ctx.font = `${fontSize}px "Noto Sans Kannada", "Noto Sans", monospace`;
+            ctx.font = fontSize + 'px "Noto Sans Kannada", "Noto Sans", monospace';
             ctx.textBaseline = 'alphabetic';
             ctx.scale(scale, 1);
             ctx.fillText(clean, 3, fontSize + 1);
@@ -294,8 +339,7 @@ export class EscPosEncoder {
           }
         }
       }
-      // In non-DOM runtimes retain a visible marker rather than silently erase text.
-      const fallback = clean.replace(/[^\x20-\x7e]/g, '?');
+      const fallback = clean.replace(/[^\\x20-\\x7e]/g, '?');
       for (let i = 0; i < fallback.length; i++) this.chunks.push(fallback.charCodeAt(i) & 0x7f);
       this.chunks.push(LF);
       return this;
@@ -590,7 +634,8 @@ function render80mmItemTableImageData(
   columns: ReturnType<typeof getReceiptColumnWidths>,
   charSize: ThermalCharSize,
   maxDots: number,
-  boldItemDetails: boolean
+  boldItemDetails: boolean,
+  rasterFontFamily: string = 'DejaVu Sans Mono'
 ): ImageData | null {
   if (typeof document === 'undefined') return null;
   const cell = maxDots / columns.total;
@@ -624,7 +669,7 @@ function render80mmItemTableImageData(
   const drawCell = (value: string, col: number, y: number, align: 'left' | 'right' = 'left', bold = false, size = fontPx) => {
     const x = starts[col];
     const w = widths[col] * cell;
-    ctx.font = `${bold ? '900 ' : '400 '}${size}px monospace`;
+    ctx.font = (bold ? '900 ' : '400 ') + size + 'px "' + rasterFontFamily + '", monospace';
     ctx.textAlign = align;
     ctx.fillText(value, align === 'right' ? x + w - 3 : x + 3, y, Math.max(1, w - 6));
   };
@@ -681,7 +726,7 @@ function render80mmItemTableImageData(
  * Full-width 80mm GRAND TOTAL row. Raster text gives the amount a true
  * right edge independent of printer character-width/scale quirks.
  */
-function render80mmGrandTotalImageData(label: string, amount: string, maxDots: number): ImageData | null {
+function render80mmGrandTotalImageData(label: string, amount: string, maxDots: number, rasterFontFamily: string = 'DejaVu Sans Mono'): ImageData | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = maxDots;
@@ -691,7 +736,7 @@ function render80mmGrandTotalImageData(label: string, amount: string, maxDots: n
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, maxDots, canvas.height);
   ctx.fillStyle = '#000000';
-  ctx.font = '900 30px monospace';
+  ctx.font = '900 30px "' + rasterFontFamily + '", monospace';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'right';
   // Keep the label and amount together as one right-aligned total block.
@@ -710,7 +755,15 @@ export async function buildInvoiceEscPosBytes(
 ): Promise<Uint8Array> {
   const cfg = receiptCfgOverride || tenant.receiptConfig;
   const layout = createReceiptLayoutModel(invoice, tenant, cfg, printerCfg.paperWidth);
-  const enc = new EscPosEncoder(printerCfg.paperWidth, printerCfg.characterSize);
+  const rasterFontFamily = printerCfg.printFontMode === 'raster_font'
+    ? printerCfg.rasterFontFamily || 'DejaVu Sans Mono'
+    : 'DejaVu Sans Mono';
+  const enc = new EscPosEncoder(
+    printerCfg.paperWidth,
+    printerCfg.characterSize,
+    printerCfg.printFontMode || 'native_escpos',
+    rasterFontFamily
+  );
   const is58 = printerCfg.paperWidth === '58mm';
 
   enc.initialize().applyDensity(printerCfg.printDensity).applyBaseFont().lineSpacing(printerCfg.lineSpacingDots || 30);
@@ -849,7 +902,8 @@ export async function buildInvoiceEscPosBytes(
       tableCols,
       printerCfg.characterSize,
       enc.maxDots,
-      printerCfg.boldItemDetails !== false
+      printerCfg.boldItemDetails !== false,
+      rasterFontFamily
     );
     if (tableImage) {
       enc.align('left').rasterImageData(tableImage, printerCfg.printDensity);
@@ -876,7 +930,7 @@ export async function buildInvoiceEscPosBytes(
   enc.rule('double');
   const grandTotalText = formatRs(layout.grandTotal);
   if (!is58) {
-    const grandTotalImage = render80mmGrandTotalImageData('GRAND TOTAL', grandTotalText, enc.maxDots);
+    const grandTotalImage = render80mmGrandTotalImageData('GRAND TOTAL', grandTotalText, enc.maxDots, rasterFontFamily);
     if (grandTotalImage) {
       enc.align('left').rasterImageData(grandTotalImage, printerCfg.printDensity);
     } else {
@@ -973,7 +1027,15 @@ export async function buildTestReceiptEscPosBytes(
   printerCfg: ThermalPrinterConfig,
   connectedPrinterName: string
 ): Promise<Uint8Array> {
-  const enc = new EscPosEncoder(printerCfg.paperWidth, printerCfg.characterSize);
+  const rasterFontFamily = printerCfg.printFontMode === 'raster_font'
+    ? printerCfg.rasterFontFamily || 'DejaVu Sans Mono'
+    : 'DejaVu Sans Mono';
+  const enc = new EscPosEncoder(
+    printerCfg.paperWidth,
+    printerCfg.characterSize,
+    printerCfg.printFontMode || 'native_escpos',
+    rasterFontFamily
+  );
   const nowStr = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
 
   enc.initialize().applyDensity(printerCfg.printDensity).applyBaseFont().lineSpacing(printerCfg.lineSpacingDots || 30);
