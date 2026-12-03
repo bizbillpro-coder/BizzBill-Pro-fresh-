@@ -794,14 +794,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </div>
             )}
 
-            {/* Invoice note is also included by the ESC/POS receipt builder. */}
-            {invoice.notes?.trim() && (
-              <div className="mt-2 pt-1.5 border-t-2 border-black text-[0.82em]">
-                <span className="font-semibold">Note: </span>{invoice.notes}
-              </div>
-            )}
-
-            {/* Signature Line */}
+            {/* Signature appears before the invoice note, matching ESC/POS output. */}
             {cfg.showSignatureBox && (
               <div className="mt-5 pt-2 flex justify-end">
                 <div className="text-center">
@@ -811,13 +804,21 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </div>
             )}
 
+            {/* Invoice note follows the signature, matching ESC/POS output. */}
+            {invoice.notes?.trim() && (
+              <div className="mt-2 pt-1.5 border-t-2 border-black text-[0.82em]">
+                <span className="font-semibold">Note: </span>{invoice.notes}
+              </div>
+            )}
+
+            {/* Footer artwork is printed before the footer separator. */}
+            {cfg.extraArtworkPlacement === 'footer' && (
+              <div className="flex justify-center mb-1.5">{extraArtworkEl}</div>
+            )}
             {renderBorderArtwork()}
 
             {/* Footer */}
             <div className="text-center space-y-1">
-              {cfg.extraArtworkPlacement === 'footer' && (
-                <div className="flex justify-center mb-1.5">{extraArtworkEl}</div>
-              )}
               {cfg.thankYouMessage && (
                 <div className="font-semibold text-[0.9em]">{cfg.thankYouMessage}</div>
               )}
