@@ -449,9 +449,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {layout.header.invoiceTitle && (
               <div
                 style={{ color: accent }}
-                className={`text-center tracking-wider mb-1 ${
-                  cfg.headerBold ? 'font-bold' : 'font-medium'
-                } ${cfg.headerUppercase ? 'uppercase' : ''}`}
+                className={`text-center mb-1 font-bold ${cfg.headerUppercase ? 'uppercase' : ''}`}
               >
                 {layout.header.invoiceTitle}
               </div>
@@ -463,16 +461,16 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 <div className="w-full min-w-0 text-center">
                   <div
                     className={`text-[2em] leading-tight ${
-                      cfg.headerBold ? 'font-bold' : 'font-semibold'
+                      cfg.headerBold !== false ? 'font-bold' : 'font-normal'
                     } ${cfg.headerUppercase ? 'uppercase' : ''}`}
                   >
                     {layout.header.businessName}
                   </div>
                   {layout.header.tagline && (
-                    <div className="text-[0.85em] text-black">{layout.header.tagline}</div>
+                    <div className="text-black">{layout.header.tagline}</div>
                   )}
                   {layout.header.address && (
-                    <div className="text-[0.82em] text-black">{layout.header.address}</div>
+                    <div className="text-black">{layout.header.address}</div>
                   )}
                 </div>
                 {layout.artwork.placement === 'header-right' && extraArtworkEl}
@@ -505,19 +503,19 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   {layout.header.businessName}
                 </div>
                 {layout.header.tagline && (
-                  <div className="w-full text-[0.85em] text-black mt-0.5">
+                  <div className="w-full text-black">
                     {layout.header.tagline}
                   </div>
                 )}
                 {layout.header.address && (
-                  <div className="w-full text-[0.82em] text-black mt-0.5">
+                  <div className="w-full text-black">
                     {layout.header.address}
                   </div>
                 )}
               </div>
             )}
 
-            <div className="text-center text-[0.82em] text-black">
+            <div className="text-center text-black">
               {layout.header.phone && <div>Ph: {layout.header.phone}</div>}
               {layout.header.gstin && <div>GSTIN: {layout.header.gstin}</div>}
             </div>
@@ -525,7 +523,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {layout.header.promoBanner && (
               <div className="mt-2 text-center">
                 <div className="h-[2px] w-full bg-black" />
-                <div style={{ color: accent }} className="py-1 text-[0.85em] font-semibold">
+                <div style={{ color: accent }} className="font-bold">
                   {layout.header.promoBanner}
                 </div>
               </div>
@@ -534,39 +532,23 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {renderBorderArtwork()}
 
-            {/* Invoice Meta */}
-            <div className="grid grid-cols-2 gap-1 text-[0.86em] tabular-nums">
-              <div>
-                <span className="text-black">Bill: </span>
-                <span className="font-semibold">{layout.invoiceMeta.number}</span>
-              </div>
-              <div className="text-right">
-                <span className="text-black">Date: </span>
+            {/* Bill/date share one line; customer and cashier fields follow the printer's line order. */}
+            <div className="tabular-nums">
+              <div className="flex justify-between font-bold">
+                <span>Bill: {layout.invoiceMeta.number}</span>
                 <span>{layout.invoiceMeta.date}</span>
               </div>
               {layout.invoiceMeta.customerName && (
-                <div className="truncate">
-                  <span className="text-black">Cust: </span>
-                  <span className="font-medium">{layout.invoiceMeta.customerName}</span>
-                </div>
-              )}
-              {layout.invoiceMeta.cashierName && (
-                <div className="text-right truncate">
-                  <span className="text-black">Cashier: </span>
-                  <span>{layout.invoiceMeta.cashierName}</span>
-                </div>
+                <div>Cust: {layout.invoiceMeta.customerName}</div>
               )}
               {layout.invoiceMeta.customerPhone && (
-                <div className="col-span-2 text-[0.85em]">
-                  <span className="text-black">Phone: </span>
-                  <span>{layout.invoiceMeta.customerPhone}</span>
-                </div>
+                <div>Phone: {layout.invoiceMeta.customerPhone}</div>
               )}
               {layout.invoiceMeta.customerGstin && (
-                <div className="col-span-2 text-[0.85em]">
-                  <span className="text-black">Cust GSTIN: </span>
-                  <span>{layout.invoiceMeta.customerGstin}</span>
-                </div>
+                <div>Cust GSTIN: {layout.invoiceMeta.customerGstin}</div>
+              )}
+              {layout.invoiceMeta.cashierName && (
+                <div>Cashier: {layout.invoiceMeta.cashierName}</div>
               )}
             </div>
 
@@ -578,7 +560,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   className="block h-auto max-w-full"
                   style={{ maxHeight: '58px', imageRendering: 'pixelated' }}
                 />
-                <span className="text-[0.68em] tracking-wide text-black">INVOICE LOOKUP - CODE 128</span>
+                <span className="text-black">INVOICE LOOKUP - CODE 128</span>
               </div>
             )}
 
