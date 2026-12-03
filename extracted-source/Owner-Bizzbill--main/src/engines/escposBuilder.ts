@@ -295,8 +295,10 @@ export class EscPosEncoder {
     ctx.font = (this.activeBold ? '700 ' : '400 ') + fontSize + 'px ' + family;
     ctx.textAlign = this.activeAlign;
     ctx.textBaseline = 'middle';
-    const x = this.activeAlign === 'left' ? 4 : this.activeAlign === 'right' ? this.maxDots - 4 : this.maxDots / 2;
-    ctx.fillText(text, x, height / 2, this.maxDots - 8);
+    const widthScale = this.activeScaleWidth;
+    const x = (this.activeAlign === 'left' ? 4 : this.activeAlign === 'right' ? this.maxDots - 4 : this.maxDots / 2) / widthScale;
+    ctx.scale(widthScale, 1);
+    ctx.fillText(text, x, height / 2, (this.maxDots - 8) / widthScale);
     return this.rasterImageData(ctx.getImageData(0, 0, canvas.width, canvas.height), this.activeDensity);
   }
 
