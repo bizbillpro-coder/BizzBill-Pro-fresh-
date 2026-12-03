@@ -152,6 +152,12 @@ export type ThermalPaperWidth = '58mm' | '80mm';
 export type ThermalPrintDensity = 'light' | 'normal' | 'dark' | 'extra_dark';
 export type ThermalCharSize = 'compact' | 'normal' | 'large';
 export type ThermalQrMode = 'native_escpos' | 'raster_bitmap';
+export type ThermalFontMode = 'native_escpos' | 'raster_font' | 'raster_monospace';
+export type ThermalRasterFontFamily =
+  | 'DejaVu Sans Mono'
+  | 'Liberation Mono'
+  | 'Courier New'
+  | 'Arial';
 
 export interface ThermalPrinterConfig {
   connectionType: ThermalConnectionType;
@@ -166,6 +172,10 @@ export interface ThermalPrinterConfig {
   printLogoRaster: boolean;
   /** Bold weight for item names, quantity, MRP, rate, amount and item metadata. Serial numbers stay bold. */
   boldItemDetails: boolean;
+  /** Native printer font, selected raster font, or fully monospace raster output. */
+  printFontMode: ThermalFontMode;
+  /** Used only when printFontMode is raster_font. */
+  rasterFontFamily: ThermalRasterFontFamily;
   qrMode: ThermalQrMode;
   baudRate: number;
   bleChunkSize: number;
@@ -645,6 +655,8 @@ export const DEFAULT_THERMAL_PRINTER_CONFIG: ThermalPrinterConfig = {
   lineSpacingDots: 30,
   printLogoRaster: true,
   boldItemDetails: true,
+  printFontMode: 'raster_monospace',
+  rasterFontFamily: 'DejaVu Sans Mono',
   qrMode: 'native_escpos',
   baudRate: 9600,
   bleChunkSize: 100,
