@@ -24,6 +24,7 @@ import {
   getOfflineOutbox,
   removeOfflineSyncItem,
   updateOfflineSyncRetry,
+  type OfflineSyncItem,
 } from '../engines/offlineSync';
 import {
   DEFAULT_BARCODE_SCALE_RULES,
@@ -407,7 +408,7 @@ export async function createInvoiceWithStockUpdate(
       offlineCreated: true,
     };
     const { id: _offlineId, ...offlineData } = offlineInvoice;
-    const outboxItems = [{
+    const outboxItems: OfflineSyncItem[] = [{
       id: offlineInvoice.idempotencyKey,
       tenantId: tenant.id,
       collection: 'invoices' as const,
