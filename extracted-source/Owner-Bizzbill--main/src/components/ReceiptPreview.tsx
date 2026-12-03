@@ -117,12 +117,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   }, []);
 
   useEffect(() => {
-    let active = true;
     if (!invoice.invoiceNumber?.trim()) {
       setInvoiceBarcodeUrl('');
-      return () => {
-        active = false;
-      };
+      return;
     }
     try {
       const canvas = document.createElement('canvas');
@@ -142,9 +139,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     } catch {
       setInvoiceBarcodeUrl('');
     }
-    return () => {
-      active = false;
-    };
   }, [invoice.invoiceNumber]);
 
   useEffect(() => {
