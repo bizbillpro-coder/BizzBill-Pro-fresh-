@@ -475,7 +475,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 className="flex flex-col items-center text-center mb-1.5"
               >
                 {(layout.header.showLogo || layout.artwork.placement === 'header-right') && (
-                  <div className="mb-2 flex items-center justify-between w-full">
+                  <div className="mb-2 flex flex-col w-full">
                     <div
                       className={`w-full flex ${
                         layout.header.logoPlacement === 'top-left'
@@ -487,7 +487,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                     >
                       {renderLogo()}
                     </div>
-                    {layout.artwork.placement === 'header-right' && extraArtworkEl}
+                    {layout.artwork.placement === 'header-right' && extraArtworkEl && (
+                      <div className="w-full flex justify-end">{extraArtworkEl}</div>
+                    )}
                   </div>
                 )}
                 {layout.header.invoiceTitle && (
