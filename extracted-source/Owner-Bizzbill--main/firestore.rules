@@ -575,10 +575,9 @@ service cloud.firestore {
     }
 
     match /subscriptionPayments/{paymentId} {
-      allow get: if isSignedIn() && isValidId(paymentId) && (
-        isSuperAdmin() || isTenantOwner(existing().tenantId)
-      );
-      allow list: if isSuperAdmin();
+      // Subscription payment records are platform administration data.
+      // Shop owners and staff must not read them, even by direct document ID.
+      allow get, list: if isSuperAdmin();
       allow create, update: if isSuperAdmin() && isValidId(paymentId) && isValidSubPayment(incoming());
       allow delete: if isSuperAdmin() && isValidId(paymentId);
     }
