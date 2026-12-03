@@ -552,27 +552,57 @@ export async function cancelInvoiceWithStockRestore(
 ): Promise<void> {
   const now = new Date().toISOString();
   const path = `tenants/${tenantId}/invoices/${invoice.id}`;
+  const invoiceRef = doc(db, `tenants/${tenantId}/invoices`, invoice.id);
   try {
-    await updateDoc(doc(db, `tenants/${tenantId}/invoices`, invoice.id), {
-      status: 'cancelled',
-      cancelReason: reason.slice(0, 250),
-      updatedAt: now,
-    });
-    if (invoice.status !== 'held') {
-      for (const item of invoice.items) {
-        const prod = products.find((p) => p.id === item.productId);
-        if (prod) {
-          await adjustProductStock(
-            tenantId,
-            prod,
-            item.baseQty,
-            'sale_cancel',
-            invoice.invoiceNumber,
-            `Cancelled invoice stock restore: ${reason}`
-          );
+    await runTransaction(db, async (transaction) => {
+      const invoiceSnap = await transaction.get(invoiceRef);
+      if (!invoiceSnap.exists()) throw new Error('Invoice was not found.');
+      const currentInvoice = { ...invoiceSnap.data(), id: invoice.id } as Invoice;
+      // Repeated taps/retries must never restore stock more than once.
+      if (currentInvoice.status === 'cancelled') return;
+
+      const quantities = new Map<string, number>();
+      if (currentInvoice.status !== 'held') {
+        for (const item of currentInvoice.items) {
+          quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.baseQty);
         }
       }
-    }
+      const productRefs = Array.from(quantities.keys()).map((productId) =>
+        doc(db, `tenants/${tenantId}/products`, productId)
+      );
+      const movementRefs = Array.from(quantities.keys()).map((productId) =>
+        doc(db, `tenants/${tenantId}/stockMovements`, `cancel_${invoice.id}_${productId}`.slice(0, 150))
+      );
+      const productSnaps = await Promise.all(productRefs.map((ref) => transaction.get(ref)));
+
+      transaction.update(invoiceRef, {
+        status: 'cancelled',
+        cancelReason: reason.slice(0, 250),
+        updatedAt: now,
+      });
+
+      productSnaps.forEach((snap, index) => {
+        if (!snap.exists()) throw new Error(`Product ${productRefs[index].id} is missing; cancellation was not applied.`);
+        const productData = snap.data() as Product;
+        const delta = quantities.get(productRefs[index].id) || 0;
+        const nextStock = addStockDecimal(productData.currentStock, delta);
+        transaction.update(productRefs[index], { currentStock: nextStock, updatedAt: now });
+        transaction.set(movementRefs[index], {
+          tenantId,
+          productId: productRefs[index].id,
+          productName: productData.name,
+          type: 'sale_cancel',
+          quantityDelta: delta,
+          unit: productData.unit,
+          previousStock: productData.currentStock,
+          newStock: nextStock,
+          reference: currentInvoice.invoiceNumber,
+          note: `Cancelled invoice: ${reason.slice(0, 250)}`,
+          createdAt: now,
+        });
+      });
+    });
+
     await recordAuditLog(
       tenantId,
       actorUid,
@@ -595,52 +625,79 @@ export async function collectInvoicePayment(
   actorUid: string,
   actorName: string
 ): Promise<void> {
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Payment amount must be greater than zero.');
   const now = new Date().toISOString();
-  const newPaid = roundMoney(Math.min(invoice.grandTotal, invoice.amountPaid + amount));
-  const newBalance = roundMoney(Math.max(0, invoice.grandTotal - newPaid));
-  const newStatus = newBalance <= 0 ? 'paid' : 'partial';
+  const paymentDate = getTodayIST();
+  const invoiceRef = doc(db, `tenants/${tenantId}/invoices`, invoice.id);
+  const customerRef = customer
+    ? doc(db, `tenants/${tenantId}/customers`, customer.id)
+    : null;
+  const ledgerEntryId = makeId('payment');
+  let collected = 0;
 
   try {
-    await updateDoc(doc(db, `tenants/${tenantId}/invoices`, invoice.id), {
-      amountPaid: newPaid,
-      balanceDue: newBalance,
-      status: newStatus,
-      updatedAt: now,
-    });
-    if (customer) {
-      const nextOut = roundMoney(Math.max(0, customer.outstandingBalance - amount));
-      const ledger = [
-        {
-          id: makeId('led'),
-          date: getTodayIST(),
-          type: 'payment' as const,
-          reference: invoice.invoiceNumber,
-          debit: 0,
-          credit: amount,
-          balanceAfter: nextOut,
-          method,
-          note: `Payment collected against ${invoice.invoiceNumber}`,
-        },
-        ...(customer.ledger || []),
-      ].slice(0, 190);
-      await updateDoc(doc(db, `tenants/${tenantId}/customers`, customer.id), {
-        outstandingBalance: nextOut,
-        ledger,
+    await runTransaction(db, async (transaction) => {
+      const invoiceSnap = await transaction.get(invoiceRef);
+      if (!invoiceSnap.exists()) throw new Error('Invoice was not found.');
+      const currentInvoice = invoiceSnap.data() as Invoice;
+      if (currentInvoice.status === 'cancelled' || currentInvoice.status === 'held') {
+        throw new Error('Payment cannot be collected for a cancelled or held invoice.');
+      }
+      const currentBalance = Math.max(0, currentInvoice.balanceDue ?? (currentInvoice.grandTotal - currentInvoice.amountPaid));
+      collected = roundMoney(Math.min(amount, currentBalance));
+      if (collected <= 0) throw new Error('This invoice has no outstanding balance.');
+
+      const newPaid = roundMoney(currentInvoice.amountPaid + collected);
+      const newBalance = roundMoney(Math.max(0, currentInvoice.grandTotal - newPaid));
+      const newStatus = newBalance <= 0 ? 'paid' : 'partial';
+
+      let customerSnap = null;
+      if (customerRef) customerSnap = await transaction.get(customerRef);
+
+      transaction.update(invoiceRef, {
+        amountPaid: newPaid,
+        balanceDue: newBalance,
+        status: newStatus,
         updatedAt: now,
       });
-    }
+
+      if (customerRef && customerSnap?.exists()) {
+        const currentCustomer = customerSnap.data() as Customer;
+        const nextOut = roundMoney(Math.max(0, currentCustomer.outstandingBalance - collected));
+        const ledger = [{
+          id: ledgerEntryId,
+          date: paymentDate,
+          type: 'payment' as const,
+          reference: currentInvoice.invoiceNumber,
+          debit: 0,
+          credit: collected,
+          balanceAfter: nextOut,
+          method,
+          note: `Payment collected against ${currentInvoice.invoiceNumber}`,
+        }, ...(currentCustomer.ledger || [])].slice(0, 190);
+        transaction.update(customerRef, {
+          outstandingBalance: nextOut,
+          ledger,
+          updatedAt: now,
+        });
+      } else if (customerRef) {
+        throw new Error('Customer record no longer exists. Refresh and try again.');
+      }
+    });
+
     await recordAuditLog(
       tenantId,
       actorUid,
       actorName,
       'PAYMENT_COLLECTED',
       invoice.invoiceNumber,
-      `Collected ₹${amount.toFixed(2)} via ${method}`
+      `Collected ₹${collected.toFixed(2)} via ${method}`
     );
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/invoices/${invoice.id}`);
   }
 }
+
 
 // --- Purchases ---
 export async function createPurchaseWithStockUpdate(
