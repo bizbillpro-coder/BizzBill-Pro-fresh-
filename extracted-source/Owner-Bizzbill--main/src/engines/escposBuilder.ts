@@ -593,8 +593,8 @@ function render80mmItemTableImageData(
 ): ImageData | null {
   if (typeof document === 'undefined') return null;
   const cell = maxDots / columns.total;
-  const fontPx = charSize === 'compact' ? 14 : 18;
-  const rowH = charSize === 'compact' ? 20 : 25;
+  const fontPx = charSize === 'compact' ? 16 : 20;
+  const rowH = charSize === 'compact' ? 23 : 28;
   const nameRows = items.map((item) => wrapText(item.name, columns.item));
   const contentRows = items.reduce((sum, item, i) =>
     sum + Math.max(1, nameRows[i].length) + (item.metadata.length ? 1 : 0), 0);
