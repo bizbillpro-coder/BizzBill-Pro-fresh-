@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  Download,
   MessageCircle,
   Printer,
   Settings2,
@@ -345,7 +344,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
       {showActions && (
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
-            {(['58mm', '80mm', 'A5', 'A4'] as ReceiptPaperSize[]).map((sz) => (
+            {(['58mm', '80mm'] as ReceiptPaperSize[]).map((sz) => (
               <button
                 key={sz}
                 type="button"
@@ -389,14 +388,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 : previousPrintRecord
                 ? 'Reprint Invoice'
                 : 'Print Invoice'}
-            </button>
-            <button
-              type="button"
-              onClick={() => void exportInvoicePdf(invoice, { ...tenant, receiptConfig: cfg }, paperSize)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Download PDF
             </button>
             <a
               href={buildWhatsAppInvoiceUrl(invoice, { ...tenant, receiptConfig: cfg })}
