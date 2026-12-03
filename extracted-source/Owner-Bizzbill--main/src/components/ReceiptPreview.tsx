@@ -54,13 +54,13 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   onPaperSizeChange,
   onOpenPrinterSettings,
 }) => {
-  const { info: printerInfo, config: printerConfig, printInvoice, hasInvoiceBeenPrinted } = useThermalPrinter();
+  const { info: printerInfo, config: printerConfig, updateConfig, saveConfig, printInvoice, hasInvoiceBeenPrinted } = useThermalPrinter();
   const cfg = configOverride || tenant.receiptConfig;
   const layout = createReceiptLayoutModel(invoice, tenant, cfg, printerConfig.paperWidth);
   const [paperSize, setPaperSize] = useState<ReceiptPaperSize>(() =>
     paperSizeOverride === '58mm' || paperSizeOverride === '80mm'
       ? paperSizeOverride
-      : readSavedPaperSize(tenant.id, cfg.defaultPaperSize || '80mm')
+      : printerConfig.paperWidth
   );
   const [upiQrUrl, setUpiQrUrl] = useState<string>('');
   const [invoiceBarcodeUrl, setInvoiceBarcodeUrl] = useState<string>('');
@@ -77,7 +77,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     if (paperSizeOverride === '58mm' || paperSizeOverride === '80mm') {
       setPaperSize(paperSizeOverride);
     }
-  }, [paperSizeOverride]);
+  }, [paperSizeOverride, printerConfig.paperWidth]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -149,6 +149,10 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
   const handleSizeSelect = (sz: ReceiptPaperSize) => {
     setPaperSize(sz);
+    updateConfig({ paperWidth: sz });
+    void saveConfig({ ...printerConfig, paperWidth: sz }).catch((err) => {
+      setPrintStatus({ kind: 'error', message: err instanceof Error ? err.message : 'Could not save printer paper width.' });
+    });
     setPrintStatus(null);
     setConfirmingReprint(false);
     if (!paperSizeOverride && typeof window !== 'undefined') {
@@ -494,7 +498,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               <div
                 className="flex flex-col items-center text-center mb-1.5"
               >
-                {cfg.showLogo && (
+                {layout.header.showLogo && (
                   <div className="mb-2 flex items-center justify-between w-full">
                     <div
                       className={`w-full flex ${
