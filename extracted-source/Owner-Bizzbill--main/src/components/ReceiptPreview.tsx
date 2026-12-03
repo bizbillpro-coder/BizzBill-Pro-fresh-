@@ -449,6 +449,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {layout.header.logoPlacement === 'header-split' ? (
               <div className="flex flex-col items-center text-center mb-2">
                 {renderLogo()}
+                {layout.artwork.placement === 'header-right' && extraArtworkEl}
                 {layout.header.invoiceTitle && (
                   <div className={`text-center font-bold ${cfg.headerUppercase ? 'uppercase' : ''}`}>
                     {layout.header.invoiceTitle}
@@ -469,7 +470,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                     <div className="text-black">{layout.header.address}</div>
                   )}
                 </div>
-                {layout.artwork.placement === 'header-right' && extraArtworkEl}
               </div>
             ) : (
               <div
