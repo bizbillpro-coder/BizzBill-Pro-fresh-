@@ -134,7 +134,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     };
   }, [layout.upi.visible, layout.upi.id, layout.upi.merchantName, layout.upi.amount, invoice.invoiceNumber]);
 
-  const handleSizeSelect = (sz: ReceiptPaperSize) => {
+  const handleSizeSelect = (sz: '58mm' | '80mm') => {
     setPaperSize(sz);
     updateConfig({ paperWidth: sz });
     void saveConfig({ ...printerConfig, paperWidth: sz }).catch((err) => {
