@@ -61,9 +61,11 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   const previousPrintRecord = hasInvoiceBeenPrinted(invoice.id);
 
   useEffect(() => {
-    if (paperSizeOverride === '58mm' || paperSizeOverride === '80mm') {
-      setPaperSize(paperSizeOverride);
-    }
+    setPaperSize(
+      paperSizeOverride === '58mm' || paperSizeOverride === '80mm'
+        ? paperSizeOverride
+        : printerConfig.paperWidth
+    );
   }, [paperSizeOverride, printerConfig.paperWidth]);
 
   useEffect(() => {
