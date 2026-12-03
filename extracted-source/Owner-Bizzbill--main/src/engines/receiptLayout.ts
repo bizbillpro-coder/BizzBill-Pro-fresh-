@@ -34,18 +34,15 @@ export function getReceiptColumnWidths(
     return { total, item: total - amount - 3, serial: 2, qty: 0, rate: 0, amount, separator: 1 };
   }
 
-  // Reserve a compact serial-number column and give most remaining width to item names.
-  // Four inter-column spaces are included in the total character count.
+  // Five columns with compact numeric fields and a generous product-name field.
+  // Widths include four single-character gaps and exactly fill the print line.
   const separator = 4;
   const serial = characterSize === 'compact' ? 4 : 3;
-  const qty = characterSize === 'compact' ? 8 : 6;
+  const item = characterSize === 'compact' ? 28 : 19;
+  const qty = characterSize === 'compact' ? 7 : 5;
   const rate = characterSize === 'compact' ? 10 : 8;
-  const amount = total - separator - serial - qty - rate - 1;
-  const item = 1;
-  // Keep a useful minimum item-name width; compact mode has more cells available.
-  const itemWidth = Math.max(characterSize === 'compact' ? 24 : 17, amount);
-  const finalAmount = total - separator - serial - qty - rate - itemWidth;
-  return { total, item: itemWidth, serial, qty, rate, amount: finalAmount, separator };
+  const amount = total - separator - serial - item - qty - rate;
+  return { total, item, serial, qty, rate, amount, separator };
 }
 
 export interface ReceiptLayoutItem {
