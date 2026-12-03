@@ -29,13 +29,13 @@ export function getReceiptColumnWidths(
     : characterSize === 'compact' ? 64 : characterSize === 'large' ? 36 : 48;
 
   if (paperWidth === '58mm') {
-    const amount = Math.min(10, Math.max(7, Math.floor(total * 0.3)));
+    const amount = 10;
     return { total, item: total - amount - 1, qty: 0, rate: 0, amount, separator: 1 };
   }
 
-  const amount = Math.min(10, Math.max(7, Math.floor(total * 0.21)));
-  const rate = amount;
-  const qty = Math.min(9, Math.max(6, Math.floor(total * 0.19)));
+  const amount = 10;
+  const rate = 10;
+  const qty = 9;
   const separator = 3;
   const item = Math.max(12, total - amount - rate - qty - separator);
   return { total, item, qty, rate, amount, separator };
