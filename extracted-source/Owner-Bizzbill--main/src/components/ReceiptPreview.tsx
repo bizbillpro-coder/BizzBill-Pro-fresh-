@@ -199,7 +199,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     }
   };
 
-  const widthPx = paperSize === '58mm' ? 264 : 340;
+  const widthPx = paperSize === '58mm' ? (340 * 384) / 576 : 340;
   const isCompactPaper = paperSize === '58mm';
   // Both renderers use the same character-cell column geometry.
   const receiptColumns = getReceiptColumnWidths(paperSize, printerConfig.characterSize);
