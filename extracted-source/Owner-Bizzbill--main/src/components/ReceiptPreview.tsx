@@ -479,7 +479,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                       cfg.headerBold ? 'font-bold' : 'font-semibold'
                     } ${cfg.headerUppercase ? 'uppercase' : ''}`}
                   >
-                    {tenant.businessName}
+                    {layout.header.businessName}
                   </div>
                   {layout.header.tagline && (
                     <div className="text-[0.85em] text-black">{layout.header.tagline}</div>
@@ -515,16 +515,16 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                     cfg.headerBold ? 'font-bold' : 'font-semibold'
                   } ${cfg.headerUppercase ? 'uppercase' : ''}`}
                 >
-                  {tenant.businessName}
+                  {layout.header.businessName}
                 </div>
-                {cfg.businessTagline && (
+                {layout.header.tagline && (
                   <div className="w-full text-[0.85em] text-black mt-0.5">
-                    {cfg.businessTagline}
+                    {layout.header.tagline}
                   </div>
                 )}
-                {tenant.address && (
+                {layout.header.address && (
                   <div className="w-full text-[0.82em] text-black mt-0.5">
-                    {tenant.address}
+                    {layout.header.address}
                   </div>
                 )}
               </div>
@@ -556,7 +556,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 <span className="text-black">Date: </span>
                 <span>{layout.invoiceMeta.date}</span>
               </div>
-              {cfg.showCustomerDetails && (
+              {layout.invoiceMeta.customerName && (
                 <div className="truncate">
                   <span className="text-black">Cust: </span>
                   <span className="font-medium">{layout.invoiceMeta.customerName}</span>
@@ -689,7 +689,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             </div>
 
             {/* Extra Artwork Beside Total or Decorative Stamp */}
-            {(stampLabel || (cfg.extraArtworkPlacement === 'beside-total' && extraArtworkEl)) && (
+            {(layout.stampLabel || (cfg.extraArtworkPlacement === 'beside-total' && extraArtworkEl)) && (
               <div className="mt-2.5 flex items-center justify-center gap-3">
                 {layout.stampLabel && (
                   <div className="text-[0.78em] font-bold tracking-wide uppercase">
@@ -724,7 +724,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {/* Invoice note follows the signature, matching ESC/POS output. */}
             {layout.note && (
               <div className="mt-2 pt-1.5 border-t-2 border-black text-[0.82em]">
-                <span className="font-semibold">Note: </span>{invoice.notes}
+                <span className="font-semibold">Note: </span>{layout.note}
               </div>
             )}
 
