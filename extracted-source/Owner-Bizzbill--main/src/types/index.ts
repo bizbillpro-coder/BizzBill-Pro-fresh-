@@ -169,6 +169,8 @@ export interface ThermalPrinterConfig {
   cutMode: 'full' | 'partial' | 'none';
   feedLinesAfter: number;
   lineSpacingDots: number;
+  /** Vertical height multiplier for rasterized text lines; ignored by native ESC/POS text. */
+  rasterLineHeight?: number;
   printLogoRaster: boolean;
   /** Bold weight for item names, quantity, MRP, rate, amount and item metadata. Serial numbers stay bold. */
   boldItemDetails: boolean;
@@ -653,6 +655,7 @@ export const DEFAULT_THERMAL_PRINTER_CONFIG: ThermalPrinterConfig = {
   cutMode: 'partial',
   feedLinesAfter: 4,
   lineSpacingDots: 30,
+  rasterLineHeight: 1.25,
   printLogoRaster: true,
   boldItemDetails: true,
   printFontMode: 'raster_monospace',
