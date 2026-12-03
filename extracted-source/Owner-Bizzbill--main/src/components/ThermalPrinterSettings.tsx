@@ -744,41 +744,23 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
               </label>
 
               <div className="flex flex-col justify-center gap-2 pt-1">
-                <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
-                  <input
-                    type="checkbox"
-                    checked={config.autoCut && config.cutMode === 'full'}
-                    onChange={(e) => updateConfig({
-                      autoCut: e.target.checked,
-                      cutMode: e.target.checked ? 'full' : 'none',
-                    })}
-                    className="rounded text-emerald-600"
-                  />
-                  Full cut (GS V 65 0)
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
-                  <input
-                    type="checkbox"
-                    checked={config.autoCut && config.cutMode === 'partial'}
-                    onChange={(e) => updateConfig({
-                      autoCut: e.target.checked,
-                      cutMode: e.target.checked ? 'partial' : 'none',
-                    })}
-                    className="rounded text-emerald-600"
-                  />
-                  Partial cut (GS V 66 0)
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
-                  <input
-                    type="checkbox"
-                    checked={!config.autoCut || config.cutMode === 'none'}
-                    onChange={(e) => updateConfig({ autoCut: !e.target.checked, cutMode: e.target.checked ? 'none' : 'partial' })}
-                    className="rounded text-emerald-600"
-                  />
-                  No automatic cut (tear manually)
+                <label className="flex flex-col gap-1 font-medium">
+                  Paper cutter mode
+                  <select
+                    value={!config.autoCut || config.cutMode === 'none' ? 'none' : config.cutMode}
+                    onChange={(e) => {
+                      const mode = e.target.value as 'full' | 'partial' | 'none';
+                      updateConfig({ autoCut: mode !== 'none', cutMode: mode });
+                    }}
+                    className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
+                  >
+                    <option value="partial">Partial cut</option>
+                    <option value="full">Full cut</option>
+                    <option value="none">No automatic cut (tear manually)</option>
+                  </select>
                 </label>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                  Select one cutter mode. The printer must have a compatible cutter; some models ignore full-cut commands.
+                  Use only if your printer has a compatible cutter. Some models ignore full-cut commands.
                 </p>
                 <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
                   <input
