@@ -861,7 +861,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="flex gap-1">
                       <input
                         type="number"
-                        value={r.productCodeStart}
+                        value={r.productCodeStart === 0 ? '' : r.productCodeStart}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
@@ -873,7 +873,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       />
                       <input
                         type="number"
-                        value={r.productCodeLength}
+                        value={r.productCodeLength === 0 ? '' : r.productCodeLength}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
@@ -890,7 +890,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="flex gap-1">
                       <input
                         type="number"
-                        value={r.valueStart}
+                        value={r.valueStart === 0 ? '' : r.valueStart}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
@@ -902,7 +902,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       />
                       <input
                         type="number"
-                        value={r.valueLength}
+                        value={r.valueLength === 0 ? '' : r.valueLength}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
@@ -914,7 +914,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       />
                       <input
                         type="number"
-                        value={r.decimalPlaces}
+                        value={r.decimalPlaces === 0 ? '' : r.decimalPlaces}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
