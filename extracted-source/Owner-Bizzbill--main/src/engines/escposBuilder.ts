@@ -461,7 +461,8 @@ export class EscPosEncoder {
 async function loadImageToMonochromeImageData(
   src: string,
   targetWidthPx: number,
-  maxDots: number
+  maxDots: number,
+  targetHeightPx?: number
 ): Promise<ImageData | null> {
   if (typeof document === 'undefined' || !src) return null;
   return new Promise((resolve) => {
@@ -471,9 +472,11 @@ async function loadImageToMonochromeImageData(
     img.onload = () => {
       clearTimeout(timeout);
       try {
-        const clampedW = Math.max(48, Math.min(maxDots, Math.floor(targetWidthPx / 8) * 8));
-        const ratio = img.height / Math.max(1, img.width);
-        const targetH = Math.max(24, Math.min(240, Math.round(clampedW * ratio)));
+        const clampedW = Math.max(8, Math.min(maxDots, Math.floor(targetWidthPx / 8) * 8));
+        const naturalRatio = img.height / Math.max(1, img.width);
+        const targetH = targetHeightPx
+          ? Math.max(8, Math.min(480, Math.round(targetHeightPx)))
+          : Math.max(24, Math.min(240, Math.round(clampedW * naturalRatio)));
         const canvas = document.createElement('canvas');
         canvas.width = clampedW;
         canvas.height = targetH;
@@ -481,7 +484,11 @@ async function loadImageToMonochromeImageData(
         if (!ctx) return resolve(null);
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, clampedW, targetH);
-        ctx.drawImage(img, 0, 0, clampedW, targetH);
+        // Match CSS object-fit: contain used by the receipt preview.
+        const fitScale = Math.min(clampedW / img.width, targetH / img.height);
+        const drawW = Math.max(1, Math.round(img.width * fitScale));
+        const drawH = Math.max(1, Math.round(img.height * fitScale));
+        ctx.drawImage(img, Math.floor((clampedW - drawW) / 2), Math.floor((targetH - drawH) / 2), drawW, drawH);
         resolve(ctx.getImageData(0, 0, clampedW, targetH));
       } catch {
         resolve(null);
@@ -495,26 +502,28 @@ async function loadImageToMonochromeImageData(
   });
 }
 
-function renderMonogramLogoImageData(text: string, maxDots: number): ImageData | null {
+function renderMonogramLogoImageData(text: string, widthPx: number, heightPx: number, maxDots: number): ImageData | null {
   if (typeof document === 'undefined') return null;
-  const size = Math.min(128, Math.floor(maxDots / 3 / 8) * 8);
+  const width = Math.max(8, Math.min(maxDots, Math.floor(widthPx / 8) * 8));
+  const height = Math.max(8, Math.min(480, Math.round(heightPx)));
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = '#000000';
+  const inset = Math.max(2, Math.round(Math.min(width, height) * 0.04));
   ctx.beginPath();
-  ctx.roundRect(4, 4, size - 8, size - 8, 12);
+  ctx.roundRect(inset, inset, width - inset * 2, height - inset * 2, Math.min(12, height * 0.12));
   ctx.fill();
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = `bold ${Math.round(size * 0.42)}px monospace`;
+  ctx.font = `bold ${Math.max(8, Math.round(height * 0.4))}px monospace`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText((text || 'BP').slice(0, 4).toUpperCase(), size / 2, size / 2 + 2);
-  return ctx.getImageData(0, 0, size, size);
+  ctx.fillText((text || 'BP').slice(0, 4).toUpperCase(), width / 2, height / 2 + 1, width - inset * 4);
+  return ctx.getImageData(0, 0, width, height);
 }
 
 async function renderInvoiceBarcodeImageData(
@@ -603,8 +612,12 @@ export async function buildInvoiceEscPosBytes(
       Math.max(48, Math.round(cfg.logoWidthPx * (enc.maxDots / previewWidthPx)))
     );
     if (cfg.logoMode === 'text_monogram') {
+      const previewWidthPx = is58 ? 264 : 340;
+      const dotScale = enc.maxDots / previewWidthPx;
       logoImg = renderMonogramLogoImageData(
         cfg.logoMonogramText || tenant.businessName.slice(0, 2),
+        cfg.logoWidthPx * dotScale,
+        cfg.logoHeightPx * dotScale,
         enc.maxDots
       );
     } else {
@@ -612,7 +625,12 @@ export async function buildInvoiceEscPosBytes(
         cfg.logoMode === 'uploaded_png' && cfg.logoDataUrl
           ? cfg.logoDataUrl
           : SAMPLE_SHOP_LOGO_URL;
-      logoImg = await loadImageToMonochromeImageData(src, targetPx, enc.maxDots);
+      logoImg = await loadImageToMonochromeImageData(
+        src,
+        targetPx,
+        enc.maxDots,
+        cfg.logoHeightPx * (enc.maxDots / previewWidthPx)
+      );
     }
     if (logoImg) {
       enc.align(
