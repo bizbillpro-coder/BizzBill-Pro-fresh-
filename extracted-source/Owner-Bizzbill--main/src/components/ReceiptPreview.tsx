@@ -560,11 +560,11 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {renderBorderArtwork()}
 
-            {/* Bill/date share one line; customer and cashier fields follow the printer's line order. */}
+            {/* Bill date and creation timestamp share the bill header line. */}
             <div className="tabular-nums">
               <div className="flex justify-between font-bold">
                 <span>Bill: {layout.invoiceMeta.number}</span>
-                <span>{layout.invoiceMeta.date}</span>
+                <span>{[layout.invoiceMeta.date, layout.invoiceMeta.time].filter(Boolean).join(' ')}</span>
               </div>
               {layout.invoiceMeta.customerName && (
                 <div>Cust: {layout.invoiceMeta.customerName}</div>
@@ -576,25 +576,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 <div>Cust GSTIN: {layout.invoiceMeta.customerGstin}</div>
               )}
               {layout.invoiceMeta.cashierName && (
-                <div>Cashier: {layout.invoiceMeta.cashierName}</div>
+                <div className="flex justify-between"><span>Cashier:</span><span className="text-right">{layout.invoiceMeta.cashierName}</span></div>
               )}
             </div>
-
-            {invoiceBarcodeUrl && (
-              <div className="flex flex-col items-center">
-                <img
-                  src={invoiceBarcodeUrl}
-                  alt={`Invoice barcode ${invoice.invoiceNumber}`}
-                  className="block h-auto max-w-full"
-                  style={{
-                    width: `${invoiceBarcodeSize.width * widthPx / (paperSize === '58mm' ? 384 : 576)}px`,
-                    height: `${invoiceBarcodeSize.height * widthPx / (paperSize === '58mm' ? 384 : 576)}px`,
-                    imageRendering: 'pixelated',
-                  }}
-                />
-                <span className="text-black">INVOICE LOOKUP - CODE 128</span>
-              </div>
-            )}
 
             <div aria-hidden="true" className="h-[2px] w-full bg-black" />
 
@@ -764,6 +748,22 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               <div>
                 <div aria-hidden="true" className="h-[2px] w-full bg-black" />
                 <span className="font-semibold">Note: </span>{layout.note}
+              </div>
+            )}
+
+            {/* Barcode is positioned at the bottom, immediately before footer content. */}
+            {invoiceBarcodeUrl && (
+              <div className="flex justify-center">
+                <img
+                  src={invoiceBarcodeUrl}
+                  alt={`Invoice barcode ${invoice.invoiceNumber}`}
+                  className="block h-auto max-w-full"
+                  style={{
+                    width: `${invoiceBarcodeSize.width * widthPx / (paperSize === '58mm' ? 384 : 576)}px`,
+                    height: `${invoiceBarcodeSize.height * widthPx / (paperSize === '58mm' ? 384 : 576)}px`,
+                    imageRendering: 'pixelated',
+                  }}
+                />
               </div>
             )}
 
