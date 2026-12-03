@@ -25,8 +25,8 @@ export function getReceiptColumnWidths(
   characterSize: ThermalCharSize
 ): ReceiptColumnWidths {
   const total = paperWidth === '58mm'
-    ? characterSize === 'compact' ? 42 : characterSize === 'large' ? 24 : 32
-    : characterSize === 'compact' ? 64 : characterSize === 'large' ? 36 : 48;
+    ? characterSize === 'compact' ? 42 : 32
+    : characterSize === 'compact' ? 64 : 48;
 
   if (paperWidth === '58mm') {
     const amount = 10;
