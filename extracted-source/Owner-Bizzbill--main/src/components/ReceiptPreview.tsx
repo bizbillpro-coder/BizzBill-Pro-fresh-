@@ -669,9 +669,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   <th className="text-left py-1 font-semibold" style={paperSize === '80mm' ? { width: '34%' } : undefined}>Item</th>
                   {paperSize === '80mm' ? (
                     <>
-                      <th className="text-right py-1 font-semibold" style={{ width: '19%' }}>Qty</th>
-                      <th className="text-right py-1 font-semibold" style={{ width: '21%' }}>Rate</th>
-                      <th className="text-right py-1 font-semibold" style={{ width: '26%' }}>Amount</th>
+                      <th className="text-right py-1 font-semibold" style={{ width: '20%' }}>Qty</th>
+                      <th className="text-right py-1 font-semibold" style={{ width: '22%' }}>Rate</th>
+                      <th className="text-right py-1 font-semibold" style={{ width: '22%' }}>Amount</th>
                     </>
                   ) : (
                     <>
