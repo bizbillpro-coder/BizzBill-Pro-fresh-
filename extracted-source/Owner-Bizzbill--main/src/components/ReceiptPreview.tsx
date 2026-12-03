@@ -643,7 +643,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                       </tr>
                       {item.metadata.length > 0 && (
                         <tr>
-                          <td colSpan={2} className="pb-0.5 text-left text-[0.75em] leading-tight">{item.metadata.join(' | ')}</td>
+                          <td colSpan={2} className="pb-0.5 text-left text-[0.75em]">{item.metadata.join(' | ')}</td>
                         </tr>
                       )}
                     </React.Fragment>
