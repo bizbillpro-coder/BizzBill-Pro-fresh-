@@ -685,7 +685,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 </div>
               ))}
 
-              <div className="font-bold text-[1.2em]">
+              <div className="font-bold" style={{ lineHeight: 2 }}>
                 <div aria-hidden="true" className="flex flex-col gap-[3px] w-full">
                   <div className="h-[2px] w-full bg-black" />
                   <div className="h-[2px] w-full bg-black" />
@@ -732,7 +732,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   <img
                     src={upiQrUrl}
                     alt="Dynamic UPI Payment QR"
-                    style={{ width: '140px', height: '140px', objectFit: 'contain', imageRendering: 'pixelated' }}
+                    style={{
+                      width: `${(paperSize === '58mm' ? 200 : 240) * widthPx / (paperSize === '58mm' ? 384 : 576)}px`,
+                      height: `${(paperSize === '58mm' ? 200 : 240) * widthPx / (paperSize === '58mm' ? 384 : 576)}px`,
+                      objectFit: 'contain',
+                      imageRendering: 'pixelated',
+                    }}
                   />
                 )}
                 <div className="w-full self-start text-left">{layout.upi.id}</div>
