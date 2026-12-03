@@ -271,33 +271,17 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
   const renderBorderArtwork = () => {
     if (cfg.borderArtwork === 'none') return null;
-    if (cfg.borderArtwork === 'double-line') {
-      return <div className="my-2 overflow-hidden whitespace-nowrap text-[9px] leading-none tracking-normal">{'='.repeat(previewColumnCount)}</div>;
-    }
-    if (cfg.borderArtwork === 'geometric') {
-      return (
-        <div
-          className="my-2 text-[9px] leading-none tracking-normal select-none overflow-hidden whitespace-nowrap"
-          style={{ color: accent }}
-        >
-          {'<>'.repeat(Math.ceil(previewColumnCount / 2)).slice(0, previewColumnCount)}
-        </div>
-      );
-    }
-    if (cfg.borderArtwork === 'scalloped') {
-      return (
-        <div
-          className="my-2 text-[9px] leading-none tracking-normal select-none overflow-hidden whitespace-nowrap"
-          style={{ color: accent }}
-        >
-          {'* '.repeat(Math.ceil(previewColumnCount / 2)).slice(0, previewColumnCount)}
-        </div>
-      );
-    }
-    if (cfg.borderArtwork === 'classic-frame') {
-      return <div className="my-2 overflow-hidden whitespace-nowrap text-[9px] leading-none tracking-normal">{'-'.repeat(previewColumnCount)}</div>;
-    }
-    return <div className="my-2 overflow-hidden whitespace-nowrap text-[9px] leading-none tracking-normal">{'-'.repeat(previewColumnCount)}</div>;
+    const isDouble = cfg.borderArtwork === 'double-line';
+    return (
+      <div
+        aria-hidden="true"
+        className={isDouble ? 'my-2 space-y-[3px]' : 'my-2'}
+        style={{ width: '100%' }}
+      >
+        <div style={{ width: '100%', height: isDouble ? '2px' : '2px', backgroundColor: '#000000' }} />
+        {isDouble && <div style={{ width: '100%', height: '2px', backgroundColor: '#000000' }} />}
+      </div>
+    );
   };
 
   const stampLabel =
