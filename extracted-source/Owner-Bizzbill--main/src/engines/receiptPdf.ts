@@ -219,33 +219,61 @@ export async function exportInvoicePdf(
   doc.line(margin, y, widthMm - margin, y);
   y += 4;
 
-  // Items Header
+  // Thermal item table: use the same four balanced columns as preview and ESC/POS.
+  // Document-size PDFs retain the compact Qty x Rate layout.
   doc.setFont(pdfFont, 'bold');
-  doc.text('Item', margin, y);
-  doc.text('Qty x Rate', widthMm - margin - (isThermal ? 16 : 32), y, { align: 'right' });
-  doc.text('Amt', widthMm - margin, y, { align: 'right' });
+  const thermalFourColumns = paper === '80mm';
+  const qtyX = margin + contentWidth * 0.61;
+  const rateX = margin + contentWidth * 0.79;
+  if (thermalFourColumns) {
+    doc.text('ITEM', margin, y);
+    doc.text('QTY', qtyX, y, { align: 'right' });
+    doc.text('RATE', rateX, y, { align: 'right' });
+    doc.text('AMOUNT', widthMm - margin, y, { align: 'right' });
+  } else {
+    doc.text('ITEM', margin, y);
+    doc.text('QTY x RATE', widthMm - margin - (isThermal ? 16 : 32), y, { align: 'right' });
+    doc.text('AMOUNT', widthMm - margin, y, { align: 'right' });
+  }
   y += 3.5;
   doc.line(margin, y, widthMm - margin, y);
   y += 3.5;
 
-  // Line items: wrap long names and continue cleanly onto additional pages.
+  // Line items and tax metadata use the same content fields as the thermal layout.
   doc.setFont(pdfFont, 'normal');
   for (const item of invoice.items) {
-    const title = cfg.showHsn && item.hsn ? `${item.productName} [${item.hsn}]` : item.productName;
-    const wrapped = doc.splitTextToSize(title, contentWidth * 0.55);
+    const titleWidth = thermalFourColumns ? contentWidth * 0.43 : contentWidth * 0.55;
+    const wrapped = doc.splitTextToSize(item.productName || '', titleWidth);
     for (let lineIndex = 0; lineIndex < wrapped.length; lineIndex += 1) {
       ensureSpace(4);
       doc.text(wrapped[lineIndex], margin, y);
       if (lineIndex === 0) {
-        doc.text(
-          `${formatQty(item.enteredQty, item.enteredUnit)} x ${item.unitPrice.toFixed(2)}`,
-          widthMm - margin - (isThermal ? 16 : 32),
-          y,
-          { align: 'right' }
-        );
+        if (thermalFourColumns) {
+          doc.text(formatQty(item.enteredQty, item.enteredUnit), qtyX, y, { align: 'right' });
+          doc.text(item.unitPrice.toFixed(2), rateX, y, { align: 'right' });
+        } else {
+          doc.text(
+            `${formatQty(item.enteredQty, item.enteredUnit)} x ${item.unitPrice.toFixed(2)}`,
+            widthMm - margin - (isThermal ? 16 : 32),
+            y,
+            { align: 'right' }
+          );
+        }
         doc.text(item.lineTotal.toFixed(2), widthMm - margin, y, { align: 'right' });
       }
       y += 3.8;
+    }
+    const metadata = [
+      ...(cfg.showHsn && item.hsn ? [`HSN:${item.hsn}`] : []),
+      ...(item.gstRate > 0 ? [`GST ${item.gstRate}%`] : []),
+      ...(item.discountAmount > 0 ? [`Disc -${item.discountAmount.toFixed(2)}`] : []),
+    ];
+    if (metadata.length) {
+      ensureSpace(3.5);
+      doc.setFontSize(baseFs * 0.78);
+      doc.text(metadata.join(' | '), margin + 2, y);
+      doc.setFontSize(baseFs * 0.9);
+      y += 3.5;
     }
   }
 
@@ -284,6 +312,30 @@ export async function exportInvoicePdf(
   row(`Paid (${invoice.paymentMethod.toUpperCase()})`, `Rs. ${invoice.amountPaid.toFixed(2)}`);
   if (invoice.balanceDue > 0) {
     row('Balance Due', `Rs. ${invoice.balanceDue.toFixed(2)}`, true);
+  }
+
+  const savings = invoice.items.reduce(
+    (sum, item) => sum + Math.max(0, (Number(item.mrp) - Number(item.unitPrice)) * Number(item.baseQty)),
+    0
+  );
+  if (cfg.showSavingsSummary && savings > 0.5) {
+    ensureSpace(5);
+    doc.setFont(pdfFont, 'bold');
+    doc.text(`You Saved Rs. ${savings.toFixed(2)} on MRP!`, widthMm / 2, y, { align: 'center' });
+    doc.setFont(pdfFont, 'normal');
+    y += 5;
+  }
+  const stampLabel = cfg.stampPreset === 'none'
+    ? ''
+    : cfg.stampPreset === 'CUSTOM'
+      ? cfg.customStampText
+      : cfg.stampPreset;
+  if (stampLabel) {
+    ensureSpace(5);
+    doc.setFont(pdfFont, 'bold');
+    doc.text(`[ ${stampLabel} ]`, widthMm / 2, y, { align: 'center' });
+    doc.setFont(pdfFont, 'normal');
+    y += 5;
   }
 
   // Optional UPI QR
@@ -355,6 +407,16 @@ export async function exportInvoicePdf(
     doc.setFontSize(baseFs * 0.78);
     const termsLines = doc.splitTextToSize(cfg.termsText, contentWidth);
     for (const line of termsLines) {
+      ensureSpace(4);
+      doc.text(line, widthMm / 2, y, { align: 'center' });
+      y += 3.5;
+    }
+  }
+  if (cfg.footerNote) {
+    doc.setFont(pdfFont, 'normal');
+    doc.setFontSize(baseFs * 0.78);
+    const footerLines = doc.splitTextToSize(cfg.footerNote, contentWidth);
+    for (const line of footerLines) {
       ensureSpace(4);
       doc.text(line, widthMm / 2, y, { align: 'center' });
       y += 3.5;
