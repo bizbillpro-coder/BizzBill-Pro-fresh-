@@ -33,11 +33,13 @@ export function getReceiptColumnWidths(
     return { total, item: total - amount - 1, qty: 0, rate: 0, amount, separator: 1 };
   }
 
-  const amount = 10;
-  const rate = 10;
-  const qty = 9;
+  // Keep the four 80mm columns visually balanced; the item column receives any remainder.
   const separator = 3;
-  const item = Math.max(12, total - amount - rate - qty - separator);
+  const each = Math.floor((total - separator) / 4);
+  const qty = each;
+  const rate = each;
+  const amount = each;
+  const item = total - separator - qty - rate - amount;
   return { total, item, qty, rate, amount, separator };
 }
 
