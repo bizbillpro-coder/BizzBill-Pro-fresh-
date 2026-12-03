@@ -402,6 +402,9 @@ export async function createInvoiceWithStockUpdate(
   if (isOffline) {
     const offlineInvoice: Invoice = {
       ...invoiceInput,
+      // Offline devices cannot reserve the shared sequential counter. Use a
+      // visibly marked unique temporary number rather than risk duplicate bills.
+      invoiceNumber: `${tenant.invoicePrefix}-OFF-${Date.now().toString(36).toUpperCase()}-${safeKey.slice(-6).toUpperCase()}`,
       id,
       createdAt: now,
       updatedAt: now,
