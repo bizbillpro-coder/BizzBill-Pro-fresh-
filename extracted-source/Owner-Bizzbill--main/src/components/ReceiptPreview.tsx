@@ -671,7 +671,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             <table className="w-full table-fixed border-collapse tabular-nums">
               <thead>
                 <tr className="border-b border-slate-300 text-[0.82em] text-slate-600">
-                  <th className="text-left py-1 font-semibold" style={paperSize === '80mm' ? { width: '34%' } : undefined}>Item</th>
+                  <th className="text-left py-1 font-semibold" style={paperSize === '80mm' ? { width: preview80mmColumns.item } : undefined}>Item</th>
                   {paperSize === '80mm' ? (
                     <>
                       <th className="text-right py-1 font-semibold" style={{ width: preview80mmColumns.qty }}>Qty</th>
