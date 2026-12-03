@@ -596,7 +596,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </div>
             )}
 
-            <div className="my-2 border-t-2 border-black" />
+            <div aria-hidden="true" className="h-[2px] w-full bg-black" />
 
             {/* Item table follows the same 58mm / 80mm row structure as ESC/POS. */}
             <table className="w-full table-fixed border-collapse tabular-nums" style={{ tableLayout: 'fixed' }}>
@@ -679,8 +679,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </tbody>
             </table>
 
-            {/* Totals Block */}
-            <div className="border-t border-black tabular-nums">
+            {/* Totals Block: the solid rule is also emitted by ESC/POS. */}
+            <div aria-hidden="true" className="h-[2px] w-full bg-black" />
+            <div className="tabular-nums">
               {layout.totals.map((line, index) => (
                 <div key={index} className={index === 0 ? 'flex justify-between' : 'flex justify-between text-black'}>
                   <span>{line.label}</span>
@@ -729,7 +730,8 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {/* UPI heading, QR and ID follow the same order as ESC/POS output. */}
             {shouldShowUpiQr && (
-              <div className="border-t border-black flex flex-col items-center">
+              <div className="flex flex-col items-center">
+                <div aria-hidden="true" className="h-[2px] w-full bg-black" />
                 <div className="font-bold">Scan UPI QR - {formatThermalRs(layout.upi.amount)}</div>
                 {upiQrUrl && (
                   <img
@@ -759,7 +761,8 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {/* Invoice note follows the signature, matching ESC/POS output. */}
             {layout.note && (
-              <div className="border-t border-black">
+              <div>
+                <div aria-hidden="true" className="h-[2px] w-full bg-black" />
                 <span className="font-semibold">Note: </span>{layout.note}
               </div>
             )}
