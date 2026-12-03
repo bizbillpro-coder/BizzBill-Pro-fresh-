@@ -50,16 +50,16 @@ const MEASUREMENT_LABELS: Record<string, string> = {
 };
 
 function readSavedPaperSize(tenantId: string, fallback: ReceiptPaperSize): ReceiptPaperSize {
-  if (typeof window === 'undefined') return fallback;
+  const safeFallback: ReceiptPaperSize = fallback === '58mm' ? '58mm' : '80mm';
+  if (typeof window === 'undefined') return safeFallback;
   try {
     const saved = window.localStorage.getItem(`bizbill:receipt-paper-size:${tenantId}`);
-    if (saved && ['58mm', '80mm', 'A4', 'A5', 'custom'].includes(saved)) {
-      return saved as ReceiptPaperSize;
-    }
+    if (saved === '58mm' || saved === '80mm') return saved;
   } catch {
     // Storage may be unavailable in private browsing or restricted WebViews.
   }
-  return fallback;
+  // A4/A5/custom are intentionally paused for this thermal-receipt release.
+  return safeFallback;
 }
 
 export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
@@ -74,7 +74,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   const { info: printerInfo, printInvoice, hasInvoiceBeenPrinted } = useThermalPrinter();
   const cfg = configOverride || tenant.receiptConfig;
   const [paperSize, setPaperSize] = useState<ReceiptPaperSize>(() =>
-    paperSizeOverride || readSavedPaperSize(tenant.id, cfg.defaultPaperSize || '80mm')
+    paperSizeOverride === '58mm' || paperSizeOverride === '80mm'
+      ? paperSizeOverride
+      : readSavedPaperSize(tenant.id, cfg.defaultPaperSize || '80mm')
   );
   const [upiQrUrl, setUpiQrUrl] = useState<string>('');
   const [printing, setPrinting] = useState(false);
@@ -87,7 +89,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   const previousPrintRecord = hasInvoiceBeenPrinted(invoice.id);
 
   useEffect(() => {
-    if (paperSizeOverride) setPaperSize(paperSizeOverride);
+    if (paperSizeOverride === '58mm' || paperSizeOverride === '80mm') {
+      setPaperSize(paperSizeOverride);
+    }
   }, [paperSizeOverride]);
 
   useEffect(() => {
