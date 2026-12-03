@@ -9,7 +9,6 @@ import {
 } from 'lucide-react';
 import { useThermalPrinter } from '../context/ThermalPrinterContext';
 import { formatDateDisplay, formatINR, formatQty } from '../engines/financial';
-import { isAndroidDevice } from '../engines/hardwarePermissions';
 import {
   buildWhatsAppInvoiceUrl,
   generateUpiQrDataUrl,
