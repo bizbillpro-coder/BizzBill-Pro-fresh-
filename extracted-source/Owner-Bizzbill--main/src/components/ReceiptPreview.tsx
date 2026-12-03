@@ -210,7 +210,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   const accent = '#000000';
 
   const renderLogo = () => {
-    if (!layout.header.showLogo) return null;
+    if (!layout.header.showLogo || !printerConfig.printLogoRaster) return null;
     const style: React.CSSProperties = {
       width: `${layout.header.logoWidthPx}px`,
       height: `${layout.header.logoHeightPx}px`,
@@ -250,21 +250,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
         }}
         className="shrink-0 bg-white"
       />
-    );
-  };
-
-  const renderBorderArtwork = () => {
-    if (layout.artwork.border === 'none') return null;
-    const isDouble = layout.artwork.border === 'double-line';
-    return (
-      <div
-        aria-hidden="true"
-        className={isDouble ? 'my-2 space-y-[3px]' : 'my-2'}
-        style={{ width: '100%' }}
-      >
-        <div style={{ width: '100%', height: isDouble ? '2px' : '3px', backgroundColor: '#000000' }} />
-        {isDouble && <div style={{ width: '100%', height: '2px', backgroundColor: '#000000' }} />}
-      </div>
     );
   };
 
@@ -535,7 +520,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </div>
             )}
 
-            {renderBorderArtwork()}
 
             {/* Invoice Meta */}
             <div className="grid grid-cols-2 gap-1 text-[0.86em] tabular-nums">
@@ -728,7 +712,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {layout.artwork.placement === 'footer' && (
               <div className="flex justify-center mb-1.5">{extraArtworkEl}</div>
             )}
-            {renderBorderArtwork()}
 
             {/* Footer */}
             <div className="text-center space-y-1">
