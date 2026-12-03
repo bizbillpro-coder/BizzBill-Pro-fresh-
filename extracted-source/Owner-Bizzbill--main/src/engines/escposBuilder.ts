@@ -15,7 +15,7 @@
 import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
 import { formatDateDisplay, formatQty } from './financial';
-import { createReceiptLayoutModel } from './receiptLayout';
+import { createReceiptLayoutModel, getReceiptColumnWidths } from './receiptLayout';
 import { buildUpiUri } from './receiptPdf';
 import {
   SAMPLE_SHOP_LOGO_URL,
@@ -702,6 +702,7 @@ export async function buildInvoiceEscPosBytes(
 
   // 4. Itemized Table (Tailored cleanly for 58mm vs 80mm so zero clipping/overlapping ever happens)
   if (is58) {
+    const tableCols = getReceiptColumnWidths(printerCfg.paperWidth, printerCfg.characterSize);
     enc.bold(true).leftRight('ITEM / QTY x RATE', 'AMOUNT').bold(false);
     enc.rule('single');
     for (const item of layout.items) {
@@ -712,10 +713,11 @@ export async function buildInvoiceEscPosBytes(
     }
   } else {
     // 80mm wide format (48 or 64 cols)
-    const amtCol = 10;
-    const rateCol = 10;
-    const qtyCol = 9;
-    const nameCol = Math.max(15, enc.cols - amtCol - rateCol - qtyCol - 3);
+    const tableCols = getReceiptColumnWidths(printerCfg.paperWidth, printerCfg.characterSize);
+    const amtCol = tableCols.amount;
+    const rateCol = tableCols.rate;
+    const qtyCol = tableCols.qty;
+    const nameCol = tableCols.item;
 
     const padR = (s: string, len: number) => fitThermalText(s, len, 'left');
     const padL = (s: string, len: number) => fitThermalText(s, len, 'right');
