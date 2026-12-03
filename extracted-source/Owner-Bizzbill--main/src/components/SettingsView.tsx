@@ -34,6 +34,7 @@ import {
 import { PWAInstallButton } from './PWAInstallButton';
 import { ReceiptPreview } from './ReceiptPreview';
 import { ThermalPrinterSettings } from './ThermalPrinterSettings';
+import { useThermalPrinter } from '../context/ThermalPrinterContext';
 import type {
   BarcodeScaleRule,
   BorderArtworkStyle,
@@ -124,6 +125,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   });
 
   const [receiptCfg, setReceiptCfg] = useState<ReceiptConfig>(tenant.receiptConfig);
+  const { config: activePrinterConfig } = useThermalPrinter();
   const [scaleCfg, setScaleCfg] = useState<ScaleConfig>(tenant.scaleConfig);
   const [rules, setRules] = useState<BarcodeScaleRule[]>(tenant.barcodeScaleRules);
   const [regionalCfg, setRegionalCfg] = useState<RegionalConfig>(tenant.regionalConfig);
@@ -468,19 +470,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <h4 className="font-semibold text-sm text-slate-900 dark:text-white border-b border-slate-200 dark:border-slate-800 pb-2">
                 2. Receipt Paper & Printable Heading
               </h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="flex flex-col gap-1 font-medium">
-                  Default Thermal Receipt Width
-                  <select
-                    value={receiptCfg.defaultPaperSize}
-                    onChange={(e) => setReceiptCfg({ ...receiptCfg, defaultPaperSize: e.target.value as ReceiptPaperSize })}
-                    className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
-                  >
-                    <option value="58mm">58mm Thermal Roll</option>
-                    <option value="80mm">80mm Thermal Roll</option>
-                  </select>
-                </label>
-              </div>
+              <p className="text-[11px] text-slate-500">
+                Paper width follows the active setting in Thermal Printer. The preview uses that same 58mm / 80mm width as the physical print.
+              </p>
               <div className="flex flex-wrap items-center gap-4 pt-1">
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={receiptCfg.headerBold}
@@ -686,7 +678,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               invoice={sampleInvoice}
               tenant={{ ...tenant, ...profile, receiptConfig: receiptCfg }}
               configOverride={receiptCfg}
-              paperSizeOverride={receiptCfg.defaultPaperSize}
+              paperSizeOverride={activePrinterConfig.paperWidth}
               onOpenPrinterSettings={() => setSubTab('printer')}
             />
           </div>
