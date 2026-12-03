@@ -604,18 +604,18 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               <thead>
                 {paperSize === '80mm' ? (
                   <tr>
-                    <th className="text-left py-0 font-semibold">Item</th>
+                    <th className="text-left py-0 font-bold">ITEM</th>
                     <th aria-hidden="true" />
-                    <th className="text-right py-0 font-semibold">Qty</th>
+                    <th className="text-right py-0 font-bold">QTY</th>
                     <th aria-hidden="true" />
-                    <th className="text-right py-0 font-semibold">Rate</th>
+                    <th className="text-right py-0 font-bold">RATE</th>
                     <th aria-hidden="true" />
-                    <th className="text-right py-0 font-semibold">Amount</th>
+                    <th className="text-right py-0 font-bold">AMOUNT</th>
                   </tr>
                 ) : (
                   <tr>
-                    <th className="text-left py-0 font-semibold">ITEM / QTY x RATE</th>
-                    <th className="text-right py-0 font-semibold">AMOUNT</th>
+                    <th className="text-left py-0 font-bold">ITEM / QTY x RATE</th>
+                    <th className="text-right py-0 font-bold">AMOUNT</th>
                   </tr>
                 )}
               </thead>
