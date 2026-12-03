@@ -679,6 +679,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   <span>GRAND TOTAL</span>
                   <span style={{ color: accent }}>{formatINR(layout.grandTotal)}</span>
                 </div>
+                {layout.artwork.placement === 'beside-total' && extraArtworkEl && (
+                  <div className="w-full flex justify-end">{extraArtworkEl}</div>
+                )}
                 <div aria-hidden="true" className="flex flex-col gap-[3px] w-full">
                   <div className="h-[2px] w-full bg-black" />
                   <div className="h-[2px] w-full bg-black" />
@@ -699,15 +702,10 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               )}
             </div>
 
-            {/* Extra Artwork Beside Total or Decorative Stamp */}
-            {(layout.stampLabel || (layout.artwork.placement === 'beside-total' && extraArtworkEl)) && (
-              <div className="flex items-center justify-center gap-3">
-                {layout.stampLabel && (
-                  <div className=" font-bold tracking-wide uppercase">
-                    [ {layout.stampLabel} ]
-                  </div>
-                )}
-                {layout.artwork.placement === 'beside-total' && extraArtworkEl}
+            {/* Stamp label follows payment details, matching ESC/POS output. */}
+            {layout.stampLabel && (
+              <div className="text-center font-bold tracking-wide uppercase">
+                [ {layout.stampLabel} ]
               </div>
             )}
 
