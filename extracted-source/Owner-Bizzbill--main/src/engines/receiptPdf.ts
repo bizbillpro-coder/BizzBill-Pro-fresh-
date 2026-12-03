@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
+import JsBarcode from 'jsbarcode';
 import { formatDateDisplay, formatINR, formatQty } from './financial';
 import { getAndroidNativeBridge, isAndroidDevice } from './hardwarePermissions';
 import type { Invoice, ReceiptConfig, ReceiptPaperSize, Tenant } from '../types';
@@ -176,19 +177,28 @@ export async function exportInvoicePdf(
   doc.line(margin, y, widthMm - margin, y);
   y += 4;
 
-  // Invoice Meta
+  // Invoice Meta: bill date and creation timestamp use India Standard Time.
   doc.setFontSize(baseFs * 0.9);
+  const createdAt = new Date(invoice.createdAt);
+  const createdTime = Number.isNaN(createdAt.getTime())
+    ? ''
+    : createdAt.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
   doc.text(`Bill: ${invoice.invoiceNumber}`, margin, y);
-  doc.text(formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat), widthMm - margin, y, {
-    align: 'right',
-  });
+  doc.text(
+    [formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat), createdTime].filter(Boolean).join(' '),
+    widthMm - margin,
+    y,
+    { align: 'right' }
+  );
   y += 4;
 
   if (cfg.showCustomerDetails) {
     doc.text(`Cust: ${invoice.customerName || 'Walk-in'}`, margin, y);
-    if (cfg.showCashierName && invoice.cashierName) {
-      doc.text(`Cashier: ${invoice.cashierName}`, widthMm - margin, y, { align: 'right' });
-    }
     y += 4;
     if (invoice.customerPhone) {
       doc.text(`Ph: ${invoice.customerPhone}`, margin, y);
@@ -198,6 +208,12 @@ export async function exportInvoicePdf(
       doc.text(`Cust GSTIN: ${invoice.customerGstin}`, margin, y);
       y += 3.8;
     }
+  }
+
+  if (cfg.showCashierName && invoice.cashierName) {
+    ensureSpace(4);
+    doc.text(`Cashier: ${invoice.cashierName}`, widthMm - margin, y, { align: 'right' });
+    y += 4;
   }
 
   doc.line(margin, y, widthMm - margin, y);
@@ -288,6 +304,42 @@ export async function exportInvoicePdf(
       doc.setFont(pdfFont, 'normal');
       doc.text(`Scan UPI QR: ${tenant.upiId}`, widthMm / 2, y, { align: 'center' });
       y += 4;
+    }
+  }
+
+  // Invoice barcode is the last bill element immediately before footer text.
+  if (invoice.invoiceNumber?.trim()) {
+    try {
+      const barcodeCanvas = document.createElement('canvas');
+      JsBarcode(barcodeCanvas, invoice.invoiceNumber.trim(), {
+        format: 'CODE128',
+        displayValue: true,
+        width: 2,
+        height: 44,
+        margin: 4,
+        font: 'monospace',
+        fontSize: 12,
+        textMargin: 2,
+        background: '#FFFFFF',
+        lineColor: '#000000',
+      });
+      const barcodeWidth = Math.min(contentWidth * 0.88, isThermal ? 54 : 100);
+      const barcodeHeight = Math.max(10, barcodeWidth * (barcodeCanvas.height / barcodeCanvas.width));
+      ensureSpace(barcodeHeight + 4);
+      doc.setDrawColor(0, 0, 0);
+      doc.line(margin, y, widthMm - margin, y);
+      y += 2;
+      doc.addImage(
+        barcodeCanvas.toDataURL('image/png'),
+        'PNG',
+        (widthMm - barcodeWidth) / 2,
+        y,
+        barcodeWidth,
+        barcodeHeight
+      );
+      y += barcodeHeight + 3;
+    } catch {
+      // A barcode rendering failure must not prevent receipt download.
     }
   }
 
