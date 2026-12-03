@@ -20,6 +20,7 @@ import { addStockDecimal, deductStockDecimal, getTodayIST, roundMoney } from '..
 import {
   buildOfflineInvoiceCustomerUpdate,
   enqueueOfflineSync,
+  enqueueOfflineSyncBatch,
   getOfflineOutbox,
   removeOfflineSyncItem,
   updateOfflineSyncRetry,
@@ -406,19 +407,65 @@ export async function createInvoiceWithStockUpdate(
       offlineCreated: true,
     };
     const { id: _offlineId, ...offlineData } = offlineInvoice;
-    // Never silently discard a sale because IndexedDB could not persist it.
-    await enqueueOfflineSync({
+    const outboxItems = [{
       id: offlineInvoice.idempotencyKey,
       tenantId: tenant.id,
-      collection: 'invoices',
+      collection: 'invoices' as const,
       docId: id,
-      operation: 'set',
+      operation: 'set' as const,
       payload: stripUndefined(offlineData),
       createdAt: now,
       retries: 0,
-    });
-    // Offline stock is a local cache only; it is reconciled from the invoice
-    // during sync. Do not enqueue independent stale absolute stock values.
+    }];
+
+    // Preserve offline stock deductions and movement history. Queue all related
+    // records together so a storage failure cannot leave only part of a sale.
+    if (offlineInvoice.status !== 'held') {
+      const quantities = new Map<string, number>();
+      for (const item of offlineInvoice.items) {
+        quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.baseQty);
+      }
+      for (const [productId, soldQty] of quantities) {
+        const product = products.find((candidate) => candidate.id === productId);
+        if (!product) throw new Error(`Product ${productId} is missing from the offline inventory cache. Refresh inventory before billing.`);
+        const nextStock = deductStockDecimal(product.currentStock, soldQty);
+        const movementId = `offline_sale_${id}_${productId}`.slice(0, 150);
+        outboxItems.push({
+          id: `offline_stock_${id}_${productId}`,
+          tenantId: tenant.id,
+          collection: 'products',
+          docId: productId,
+          operation: 'update',
+          payload: { currentStock: nextStock, updatedAt: now },
+          createdAt: now,
+          retries: 0,
+        });
+        outboxItems.push({
+          id: movementId,
+          tenantId: tenant.id,
+          collection: 'stockMovements',
+          docId: movementId,
+          operation: 'set',
+          payload: {
+            tenantId: tenant.id,
+            productId,
+            productName: product.name,
+            type: 'sale',
+            quantityDelta: -soldQty,
+            unit: product.unit,
+            previousStock: product.currentStock,
+            newStock: nextStock,
+            reference: offlineInvoice.invoiceNumber,
+            note: 'Offline POS sale',
+            createdAt: now,
+          },
+          createdAt: now,
+          retries: 0,
+        });
+      }
+    }
+
+    await enqueueOfflineSyncBatch(outboxItems);
     return offlineInvoice;
   }
 
