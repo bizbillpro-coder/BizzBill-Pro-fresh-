@@ -798,16 +798,19 @@ export async function buildInvoiceEscPosBytes(
 
   if (layout.note) enc.rule('single').align('left').wrapped(`Note: ${layout.note}`);
 
-  // 9. Barcode is the final bill element immediately before the footer.
+  // 9. Footer artwork and separator are emitted before the final barcode.
+  if (layout.artwork.placement === 'footer') {
+    const artwork = await extraArtwork();
+    if (artwork) enc.align('center').rasterImageData(artwork, printerCfg.printDensity).align('left');
+  }
+  enc.rule(layout.artwork.border);
+
+  // Barcode is the final bill element immediately before footer text.
   const invoiceBarcode = await renderInvoiceBarcodeImageData(invoice.invoiceNumber, enc.maxDots);
   if (invoiceBarcode) enc.align('center').rasterImageData(invoiceBarcode, printerCfg.printDensity).align('left');
 
   // 10. Footer (Thank you, Exchange/Terms, Footer Note)
-  if (layout.artwork.placement === 'footer') {
-    const artwork = await extraArtwork();
-    if (artwork) enc.align('center').rasterImageData(artwork, printerCfg.printDensity);
-  }
-  enc.rule(layout.artwork.border).align('center');
+  enc.align('center');
   if (layout.footer.thankYou) enc.bold(true).wrapped(layout.footer.thankYou).bold(false);
   if (layout.footer.terms) enc.wrapped(layout.footer.terms);
   if (layout.footer.note) enc.line(layout.footer.note);
