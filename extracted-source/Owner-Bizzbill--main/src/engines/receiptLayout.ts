@@ -85,6 +85,13 @@ export interface ReceiptLayoutModel {
 
 const money = (value: number): number => Number.isFinite(value) ? value : 0;
 
+const MEASUREMENT_LABELS: Record<string, string> = {
+  manual_weight: 'Manual Wt',
+  direct_scale: 'Live Scale',
+  barcode_weight_label: 'Scale Barcode (Wt)',
+  barcode_price_label: 'Scale Barcode (Price)',
+};
+
 export function createReceiptLayoutModel(
   invoice: Invoice,
   tenant: Tenant,
@@ -180,7 +187,7 @@ export function createReceiptLayoutModel(
         ...(item.gstRate > 0 ? [`GST ${item.gstRate}%`] : []),
         ...(item.discountAmount > 0 ? [`Disc -${money(item.discountAmount).toFixed(2)}`] : []),
         ...(config.showWeightMethodTag && item.measurementMethod !== 'standard'
-          ? [item.measurementMethod]
+          ? [MEASUREMENT_LABELS[item.measurementMethod] || item.measurementMethod]
           : []),
       ],
     })),
