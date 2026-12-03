@@ -595,7 +595,13 @@ export async function buildInvoiceEscPosBytes(
   // 1. Optional Shop Logo Raster Bitmap
   if (cfg.showLogo && printerCfg.printLogoRaster) {
     let logoImg: ImageData | null = null;
-    const targetPx = Math.min(enc.maxDots - 32, Math.max(96, Math.round(cfg.logoWidthPx * 2.2)));
+    // ReceiptPreview renders at 340 CSS px for 80mm and 264 CSS px for 58mm.
+    // Convert its configured artwork width to the printer's actual dot width.
+    const previewWidthPx = is58 ? 264 : 340;
+    const targetPx = Math.min(
+      enc.maxDots - 32,
+      Math.max(48, Math.round(cfg.logoWidthPx * (enc.maxDots / previewWidthPx)))
+    );
     if (cfg.logoMode === 'text_monogram') {
       logoImg = renderMonogramLogoImageData(
         cfg.logoMonogramText || tenant.businessName.slice(0, 2),
@@ -622,7 +628,11 @@ export async function buildInvoiceEscPosBytes(
 
   const extraArtwork = async () => {
     if (!cfg.extraArtworkDataUrl) return null;
-    const targetWidth = Math.min(enc.maxDots - 24, Math.max(40, Math.round((cfg.extraArtworkWidthPx || 56) * 2.2)));
+    const previewWidthPx = is58 ? 264 : 340;
+    const targetWidth = Math.min(
+      enc.maxDots - 24,
+      Math.max(40, Math.round((cfg.extraArtworkWidthPx || 56) * (enc.maxDots / previewWidthPx)))
+    );
     return loadImageToMonochromeImageData(cfg.extraArtworkDataUrl, targetWidth, enc.maxDots);
   };
 
