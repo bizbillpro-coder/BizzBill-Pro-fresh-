@@ -645,7 +645,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   <span className="font-medium">{invoice.customerName || 'Walk-in'}</span>
                 </div>
               )}
-              {cfg.showCashierName && (
+              {cfg.showCashierName && invoice.cashierName && (
                 <div className="text-right truncate">
                   <span className="text-slate-500">Cashier: </span>
                   <span>{invoice.cashierName || 'Staff'}</span>
@@ -668,15 +668,15 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             <div className="my-2 border-t border-dashed border-slate-400" />
 
             {/* Line Items Table: 80mm mirrors the printer's ITEM / QTY / RATE / AMOUNT columns. */}
-            <table className="w-full border-collapse tabular-nums">
+            <table className="w-full table-fixed border-collapse tabular-nums">
               <thead>
                 <tr className="border-b border-slate-300 text-[0.82em] text-slate-600">
-                  <th className="text-left py-1 font-semibold">Item</th>
+                  <th className="text-left py-1 font-semibold" style={paperSize === '80mm' ? { width: '34%' } : undefined}>Item</th>
                   {paperSize === '80mm' ? (
                     <>
-                      <th className="text-right py-1 font-semibold">Qty</th>
-                      <th className="text-right py-1 font-semibold">Rate</th>
-                      <th className="text-right py-1 font-semibold">Amount</th>
+                      <th className="text-right py-1 font-semibold" style={{ width: '19%' }}>Qty</th>
+                      <th className="text-right py-1 font-semibold" style={{ width: '21%' }}>Rate</th>
+                      <th className="text-right py-1 font-semibold" style={{ width: '26%' }}>Amount</th>
                     </>
                   ) : (
                     <>
@@ -830,6 +830,13 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   Scan UPI QR - {formatINR(invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal)}
                 </div>
                 <div className="text-[0.74em] text-slate-500">{tenant.upiId}</div>
+              </div>
+            )}
+
+            {/* Invoice note is also included by the ESC/POS receipt builder. */}
+            {invoice.notes?.trim() && (
+              <div className="mt-2 pt-1.5 border-t border-dashed border-slate-300 text-[0.82em]">
+                <span className="font-semibold">Note: </span>{invoice.notes}
               </div>
             )}
 
