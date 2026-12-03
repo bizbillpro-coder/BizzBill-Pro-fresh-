@@ -621,25 +621,25 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   paperSize === '80mm' ? (
                     <tr key={item.id} className="align-top">
                       <td className="py-0.5 pr-1 text-left break-words">
-                        <div className="font-medium text-black leading-tight">{item.name}</div>
+                        <div className={`${paperSize === '58mm' ? 'font-bold' : 'font-normal'} text-black`}>{item.name}</div>
                         {item.metadata.length > 0 && (
-                          <div className="text-[0.78em] text-black leading-tight">{item.metadata.join(' | ')}</div>
+                          <div className="text-[0.78em] text-black" style={{ paddingLeft: paperSize === '58mm' ? '1ch' : '2ch' }}>{item.metadata.join(' | ')}</div>
                         )}
                       </td>
                       <td className="py-0.5 text-right whitespace-nowrap text-[0.78em] align-top">{item.quantity}</td>
                       <td className="py-0.5 text-right whitespace-nowrap text-[0.78em] align-top">{item.rate.toFixed(2)}</td>
-                      <td className="py-0.5 text-right font-semibold whitespace-nowrap text-[0.78em] align-top">{item.amount.toFixed(2)}</td>
+                      <td className="py-0.5 text-right whitespace-nowrap text-[0.78em] align-top">{item.amount.toFixed(2)}</td>
                     </tr>
                   ) : (
                     <React.Fragment key={item.id}>
                       <tr>
-                        <td colSpan={2} className="pt-0.5 text-left font-medium text-black leading-tight break-words">{item.name}</td>
+                        <td colSpan={2} className="pt-0.5 text-left font-bold text-black break-words">{item.name}</td>
                       </tr>
                       <tr>
                         <td className="py-0.5 text-left text-[0.82em] whitespace-nowrap">
                           {item.quantity} x {item.rate.toFixed(2)}/{item.unit}
                         </td>
-                        <td className="py-0.5 text-right text-[0.82em] font-semibold whitespace-nowrap">{item.amount.toFixed(2)}</td>
+                        <td className="py-0.5 text-right text-[0.82em] whitespace-nowrap">{item.amount.toFixed(2)}</td>
                       </tr>
                       {item.metadata.length > 0 && (
                         <tr>
