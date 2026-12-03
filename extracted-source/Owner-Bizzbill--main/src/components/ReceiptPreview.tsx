@@ -47,12 +47,13 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 }) => {
   const { info: printerInfo, config: printerConfig, updateConfig, saveConfig, printInvoice, hasInvoiceBeenPrinted } = useThermalPrinter();
   const cfg = configOverride || tenant.receiptConfig;
-  const layout = createReceiptLayoutModel(invoice, tenant, cfg, printerConfig.paperWidth);
   const [paperSize, setPaperSize] = useState<ReceiptPaperSize>(() =>
     paperSizeOverride === '58mm' || paperSizeOverride === '80mm'
       ? paperSizeOverride
       : printerConfig.paperWidth
   );
+  // The preview content model must use the visible paper selector, not stale saved config.
+  const layout = createReceiptLayoutModel(invoice, tenant, cfg, paperSize);
   const [upiQrUrl, setUpiQrUrl] = useState<string>('');
   const [invoiceBarcodeUrl, setInvoiceBarcodeUrl] = useState<string>('');
   const [invoiceBarcodeSize, setInvoiceBarcodeSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
@@ -113,7 +114,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
         background: '#FFFFFF',
         lineColor: '#000000',
       });
-      const maxDots = printerConfig.paperWidth === '58mm' ? 384 : 576;
+      const maxDots = paperSize === '58mm' ? 384 : 576;
       const targetWidth = Math.min(maxDots - 24, canvas.width);
       const targetHeight = Math.max(1, Math.round(canvas.height * (targetWidth / canvas.width)));
       setInvoiceBarcodeSize({ width: targetWidth, height: targetHeight });
@@ -122,7 +123,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
       setInvoiceBarcodeUrl('');
       setInvoiceBarcodeSize({ width: 0, height: 0 });
     }
-  }, [invoice.invoiceNumber, printerConfig.paperWidth]);
+  }, [invoice.invoiceNumber, paperSize]);
 
   useEffect(() => {
     let active = true;
