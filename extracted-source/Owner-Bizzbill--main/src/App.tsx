@@ -216,6 +216,20 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [mobileMenuOpen, quickViewInvoice]);
 
+  // Suppress the browser long-press context menu on app surfaces while
+  // preserving normal editing and selection inside form controls.
+  useEffect(() => {
+    const handleContextMenu = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [data-allow-context-menu="true"]')) {
+        return;
+      }
+      event.preventDefault();
+    };
+    document.addEventListener('contextmenu', handleContextMenu);
+    return () => document.removeEventListener('contextmenu', handleContextMenu);
+  }, []);
+
   // Sync dark mode class on <html>
   useEffect(() => {
     const root = document.documentElement;
