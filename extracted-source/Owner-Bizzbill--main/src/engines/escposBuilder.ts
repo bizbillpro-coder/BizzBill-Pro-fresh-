@@ -581,6 +581,100 @@ async function renderQrRasterImageData(
 }
 
 /**
+ * Render the complete 80mm item table as one monochrome bitmap.
+ * A single raster block keeps every vertical rule physically continuous
+ * across row boundaries (text '|' glyphs were broken by line-feed spacing).
+ */
+function render80mmItemTableImageData(
+  items: Array<{ name: string; quantity: string; mrp: number; rate: number; amount: number; metadata: string[] }>,
+  columns: ReturnType<typeof getReceiptColumnWidths>,
+  charSize: ThermalCharSize,
+  maxDots: number
+): ImageData | null {
+  if (typeof document === 'undefined') return null;
+  const cell = maxDots / columns.total;
+  const fontPx = charSize === 'compact' ? 14 : 18;
+  const rowH = charSize === 'compact' ? 20 : 25;
+  const nameRows = items.map((item) => wrapText(item.name, columns.item));
+  const contentRows = items.reduce((sum, item, i) =>
+    sum + Math.max(1, nameRows[i].length) + (item.metadata.length ? 1 : 0), 0);
+  const height = 4 + rowH * (1 + contentRows) + 4;
+  const canvas = document.createElement('canvas');
+  canvas.width = maxDots;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, maxDots, height);
+  ctx.fillStyle = '#000000';
+  ctx.font = `bold ${fontPx}px monospace`;
+  ctx.textBaseline = 'middle';
+
+  const widths = [columns.serial, columns.item, columns.qty, columns.mrp, columns.rate, columns.amount];
+  const starts: number[] = [];
+  let cursor = 0;
+  widths.forEach((width, i) => {
+    starts.push(cursor * cell);
+    cursor += width + (i < widths.length - 1 ? 1 : 0);
+  });
+  const drawCell = (value: string, col: number, y: number, align: 'left' | 'right' = 'left', bold = false) => {
+    const x = starts[col];
+    const w = widths[col] * cell;
+    ctx.font = `${bold ? 'bold ' : ''}${fontPx}px monospace`;
+    ctx.textAlign = align;
+    ctx.fillText(value, align === 'right' ? x + w - 3 : x + 3, y, Math.max(1, w - 6));
+  };
+
+  const line = (y: number, thickness: number) => {
+    ctx.fillRect(0, y, maxDots, thickness);
+  };
+  line(0, 2);
+  const headers = ['NO.', 'ITEM', 'QTY', 'MRP', 'RATE', 'AMOUNT'];
+  headers.forEach((value, i) => drawCell(value, i, 2 + rowH / 2, i === 1 ? 'left' : 'right', true));
+  line(2 + rowH, 2);
+
+  let y = 2 + rowH;
+  items.forEach((item, index) => {
+    const lines = nameRows[index].length ? nameRows[index] : [''];
+    lines.forEach((nameLine, lineIndex) => {
+      const mid = y + rowH / 2;
+      if (lineIndex === 0) {
+        drawCell(String(index + 1), 0, mid, 'right');
+        drawCell(nameLine, 1, mid, 'left');
+        drawCell(item.quantity, 2, mid, 'right');
+        drawCell(formatNum(item.mrp), 3, mid, 'right');
+        drawCell(formatNum(item.rate), 4, mid, 'right');
+        drawCell(formatNum(item.amount), 5, mid, 'right');
+      } else {
+        drawCell(nameLine, 1, mid, 'left');
+      }
+      y += rowH;
+    });
+    if (item.metadata.length) {
+      ctx.font = `${fontPx - 2}px monospace`;
+      ctx.textAlign = 'left';
+      ctx.fillText(item.metadata.join(' | '), 3, y + rowH / 2, maxDots - 6);
+      y += rowH;
+    }
+    line(y, 1);
+  });
+
+  // Draw rules last so they remain solid and uninterrupted over the full table height.
+  const boundaries: number[] = [];
+  let boundaryCells = columns.serial;
+  boundaries.push((boundaryCells + 0.5) * cell);
+  for (const width of [columns.item, columns.qty, columns.mrp, columns.rate]) {
+    boundaryCells += 1 + width;
+    boundaries.push((boundaryCells + 0.5) * cell);
+  }
+  boundaries.forEach((x, i) => {
+    ctx.fillRect(Math.round(x) - (i === 0 ? 1 : 0), 0, i === 0 ? 3 : 1, y + 2);
+  });
+  line(y + 2, 2);
+  return ctx.getImageData(0, 0, maxDots, y + 4);
+}
+
+/**
  * Builds the complete ESC/POS binary buffer for an actual BizBill Pro Invoice.
  */
 export async function buildInvoiceEscPosBytes(
@@ -725,23 +819,23 @@ export async function buildInvoiceEscPosBytes(
     const qtyCol = tableCols.qty;
     const nameCol = tableCols.item;
 
-    const padR = (s: string, len: number) => fitThermalText(s, len, 'left');
-    const padL = (s: string, len: number) => fitThermalText(s, len, 'right');
-    const tableRow = (serial: string, name: string, qty: string, mrp: string, rate: string, amount: string) =>
-      [padL(serial, serialCol), padR(name, nameCol), padL(qty, qtyCol), padL(mrp, mrpCol), padL(rate, rateCol), padL(amount, amtCol)].join('|');
-
-    enc.bold(true).line(tableRow('NO.', 'ITEM', 'QTY', 'MRP', 'RATE', 'AMOUNT')).bold(false);
-    enc.rule('single');
-
-    for (const [index, item] of layout.items.entries()) {
-      const nameLines = wrapText(item.name, nameCol);
-      const qtyStr = item.quantity;
-      const mrpStr = formatNum(item.mrp);
-      const rateStr = formatNum(item.rate);
-      const amtStr = formatNum(item.amount);
-      enc.line(tableRow(String(index + 1), nameLines[0] || item.name, qtyStr, mrpStr, rateStr, amtStr));
-      for (let i = 1; i < nameLines.length; i++) enc.line(`${' '.repeat(serialCol)}|${nameLines[i]}`);
-      if (item.metadata.length > 0) enc.wrapped(`  ${item.metadata.join(' | ')}`);
+    const tableImage = render80mmItemTableImageData(
+      layout.items,
+      tableCols,
+      printerCfg.characterSize,
+      enc.maxDots
+    );
+    if (tableImage) {
+      enc.align('left').rasterImageData(tableImage, printerCfg.printDensity);
+    } else {
+      // Safe fallback: retain a readable text table if canvas rendering is unavailable.
+      const row = (serial: string, name: string, qty: string, mrp: string, rate: string, amount: string) =>
+        [fitThermalText(serial, serialCol, 'right'), fitThermalText(name, nameCol), fitThermalText(qty, qtyCol, 'right'), fitThermalText(mrp, mrpCol, 'right'), fitThermalText(rate, rateCol, 'right'), fitThermalText(amount, amtCol, 'right')].join('|');
+      enc.bold(true).line(row('NO.', 'ITEM', 'QTY', 'MRP', 'RATE', 'AMOUNT')).bold(false);
+      enc.rule('single');
+      for (const [index, item] of layout.items.entries()) {
+        enc.line(row(String(index + 1), item.name, item.quantity, formatNum(item.mrp), formatNum(item.rate), formatNum(item.amount)));
+      }
     }
   }
 
