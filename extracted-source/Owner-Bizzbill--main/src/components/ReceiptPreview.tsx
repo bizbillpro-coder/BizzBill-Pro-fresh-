@@ -694,9 +694,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   <div className="h-[2px] w-full bg-black" />
                   <div className="h-[2px] w-full bg-black" />
                 </div>
-                <div className="flex w-full items-center gap-2 text-[13px] font-black">
+                <div className="flex w-full items-center justify-end gap-2 text-right text-[13px] font-black">
                   <span className="shrink-0">GRAND TOTAL</span>
-                  <span className="ml-auto flex-1 text-right tabular-nums whitespace-nowrap" style={{ color: accent }}>{formatThermalRs(layout.grandTotal)}</span>
+                  <span className="shrink-0 text-right tabular-nums whitespace-nowrap" style={{ color: accent }}>{formatThermalRs(layout.grandTotal)}</span>
                 </div>
                 {layout.artwork.placement === 'beside-total' && extraArtworkEl && (
                   <div className="w-full flex justify-end">{extraArtworkEl}</div>
