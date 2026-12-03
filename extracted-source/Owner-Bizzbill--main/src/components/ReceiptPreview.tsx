@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import JsBarcode from 'jsbarcode';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -79,6 +80,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
       : readSavedPaperSize(tenant.id, cfg.defaultPaperSize || '80mm')
   );
   const [upiQrUrl, setUpiQrUrl] = useState<string>('');
+  const [invoiceBarcodeUrl, setInvoiceBarcodeUrl] = useState<string>('');
   const [printing, setPrinting] = useState(false);
   const [confirmingReprint, setConfirmingReprint] = useState(false);
   const [printStatus, setPrintStatus] = useState<{
@@ -113,6 +115,37 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
       }
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!invoice.invoiceNumber?.trim()) {
+      setInvoiceBarcodeUrl('');
+      return () => {
+        active = false;
+      };
+    }
+    try {
+      const canvas = document.createElement('canvas');
+      JsBarcode(canvas, invoice.invoiceNumber.trim(), {
+        format: 'CODE128',
+        displayValue: true,
+        width: 2,
+        height: 44,
+        margin: 4,
+        font: 'monospace',
+        fontSize: 12,
+        textMargin: 2,
+        background: '#FFFFFF',
+        lineColor: '#000000',
+      });
+      setInvoiceBarcodeUrl(canvas.toDataURL('image/png'));
+    } catch {
+      setInvoiceBarcodeUrl('');
+    }
+    return () => {
+      active = false;
+    };
+  }, [invoice.invoiceNumber]);
 
   useEffect(() => {
     let active = true;
@@ -668,6 +701,18 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 </div>
               )}
             </div>
+
+            {invoiceBarcodeUrl && (
+              <div className="mt-2 mb-1 flex flex-col items-center gap-0.5">
+                <img
+                  src={invoiceBarcodeUrl}
+                  alt={`Invoice barcode ${invoice.invoiceNumber}`}
+                  className="block h-auto max-w-full"
+                  style={{ maxHeight: '58px', imageRendering: 'pixelated' }}
+                />
+                <span className="text-[0.68em] tracking-wide text-slate-500">INVOICE LOOKUP · CODE 128</span>
+              </div>
+            )}
 
             <div className="my-2 border-t border-dashed border-slate-400" />
 
