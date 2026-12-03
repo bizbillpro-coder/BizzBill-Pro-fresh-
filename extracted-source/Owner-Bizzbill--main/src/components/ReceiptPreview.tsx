@@ -32,19 +32,6 @@ interface ReceiptPreviewProps {
   onOpenPrinterSettings?: () => void;
 }
 
-function readSavedPaperSize(tenantId: string, fallback: ReceiptPaperSize): ReceiptPaperSize {
-  const safeFallback: ReceiptPaperSize = fallback === '58mm' ? '58mm' : '80mm';
-  if (typeof window === 'undefined') return safeFallback;
-  try {
-    const saved = window.localStorage.getItem(`bizbill:receipt-paper-size:${tenantId}`);
-    if (saved === '58mm' || saved === '80mm') return saved;
-  } catch {
-    // Storage may be unavailable in private browsing or restricted WebViews.
-  }
-  // A4/A5/custom are intentionally paused for this thermal-receipt release.
-  return safeFallback;
-}
-
 export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   invoice,
   tenant,
@@ -155,13 +142,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     });
     setPrintStatus(null);
     setConfirmingReprint(false);
-    if (!paperSizeOverride && typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(`bizbill:receipt-paper-size:${tenant.id}`, sz);
-      } catch {
-        // Keep the current selection for this session if storage is unavailable.
-      }
-    }
     onPaperSizeChange?.(sz);
   };
 
