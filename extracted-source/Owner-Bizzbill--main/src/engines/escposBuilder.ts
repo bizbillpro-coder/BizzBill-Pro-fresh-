@@ -32,13 +32,6 @@ const ESC = 0x1b;
 const GS = 0x1d;
 const LF = 0x0a;
 
-const MEASUREMENT_SHORT: Record<string, string> = {
-  manual_weight: 'Manual Wt',
-  direct_scale: 'Live Scale',
-  barcode_weight_label: 'Scale Label(Wt)',
-  barcode_price_label: 'Scale Label(Amt)',
-};
-
 export function getPaperColumnWidth(
   paperWidth: ThermalPaperWidth,
   charSize: ThermalCharSize
@@ -751,8 +744,6 @@ export async function buildInvoiceEscPosBytes(
   enc.rule('single');
 
   // 5. Totals, Discounts & GST Breakup
-  enc.leftRight(`Subtotal (${invoice.items.length} items)`, formatRs(invoice.subtotal));
-
   for (const total of layout.totals) {
     const amount = total.amount < 0 ? `-${formatRs(Math.abs(total.amount))}` : formatRs(total.amount);
     enc.leftRight(total.label, amount);
