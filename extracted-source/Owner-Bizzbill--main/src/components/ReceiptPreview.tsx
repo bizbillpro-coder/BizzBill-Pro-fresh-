@@ -458,7 +458,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
           {/* Header Block */}
           <div className="relative z-10">
             {layout.header.logoPlacement === 'header-split' ? (
-              <div className="flex flex-col items-center text-center mb-2">
+              <div className="flex flex-col items-center text-center">
                 <div
                   className={`w-full flex ${
                     layout.header.logoPlacement === 'top-left'
@@ -497,10 +497,10 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </div>
             ) : (
               <div
-                className="flex flex-col items-center text-center mb-1.5"
+                className="flex flex-col items-center text-center"
               >
                 {(layout.header.showLogo || layout.artwork.placement === 'header-right') && (
-                  <div className="mb-2 flex flex-col w-full">
+                  <div className="flex flex-col w-full">
                     <div
                       className={`w-full flex ${
                         layout.header.logoPlacement === 'top-left'
@@ -581,7 +581,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             </div>
 
             {invoiceBarcodeUrl && (
-              <div className="mt-2 mb-1 flex flex-col items-center gap-0.5">
+              <div className="flex flex-col items-center">
                 <img
                   src={invoiceBarcodeUrl}
                   alt={`Invoice barcode ${invoice.invoiceNumber}`}
@@ -777,7 +777,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 <div className="font-semibold ">{layout.footer.thankYou}</div>
               )}
               {layout.footer.terms && (
-                <div className=" text-black leading-tight">{layout.footer.terms}</div>
+                <div className="text-black">{layout.footer.terms}</div>
               )}
               {layout.footer.note && (
                 <div className="">{layout.footer.note}</div>
