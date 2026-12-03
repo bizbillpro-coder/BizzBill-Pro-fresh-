@@ -642,8 +642,8 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                         <td className="py-0 text-right whitespace-nowrap border-r-2 border-b border-black">{index + 1}</td>
                         <td className="py-0 text-left break-words border-r border-b border-black">{item.name}</td>
                         <td className="py-0 text-right whitespace-nowrap border-r border-b border-black">{item.quantity}</td>
-                        <td className="py-0 text-right whitespace-nowrap border-r border-black">{item.mrp.toFixed(2)}</td>
-                        <td className="py-0 text-right whitespace-nowrap border-r border-black">{item.rate.toFixed(2)}</td>
+                        <td className="py-0 text-right whitespace-nowrap border-r border-b border-black">{item.mrp.toFixed(2)}</td>
+                        <td className="py-0 text-right whitespace-nowrap border-r border-b border-black">{item.rate.toFixed(2)}</td>
                         <td className="py-0 text-right whitespace-nowrap border-b border-black">{item.amount.toFixed(2)}</td>
                       </tr>
                       {item.metadata.length > 0 && (
