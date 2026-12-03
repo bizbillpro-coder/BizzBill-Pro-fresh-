@@ -464,7 +464,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             width: `${widthPx}px`,
             fontFamily: previewFontFamily,
             fontSize: `${baseFontPx}px`,
-            lineHeight: Math.max(8, Math.min(120, Math.round(printerConfig.lineSpacingDots || 30))) / 24,
+            lineHeight: printerConfig.printFontMode === 'raster_font' || printerConfig.printFontMode === 'raster_monospace'
+              ? Math.max(1, Math.min(1.8, Number(printerConfig.rasterLineHeight) || 1.25))
+              : Math.max(8, Math.min(120, Math.round(printerConfig.lineSpacingDots || 30))) / 24,
             borderColor: layout.artwork.border === 'classic-frame' ? accent : undefined,
           }}
           className="relative bg-white text-black shrink-0"
