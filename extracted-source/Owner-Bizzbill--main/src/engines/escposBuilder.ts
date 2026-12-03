@@ -711,20 +711,11 @@ export async function buildInvoiceEscPosBytes(
   if (is58) {
     enc.bold(true).leftRight('ITEM / QTY x RATE', 'AMOUNT').bold(false);
     enc.rule('single');
-    for (const item of invoice.items) {
-      enc.bold(true).wrapped(item.productName).bold(false);
-      const qtyRate = `${formatQty(item.enteredQty, item.enteredUnit)} x ${formatNum(item.unitPrice)}/${item.baseUnit.toUpperCase()}`;
-      enc.leftRight(` ${qtyRate}`, formatNum(item.lineTotal));
-      const metaBits: string[] = [];
-      if (cfg.showHsn && item.hsn) metaBits.push(`HSN:${item.hsn}`);
-      if (item.gstRate > 0) metaBits.push(`GST ${item.gstRate}%`);
-      if (item.discountAmount > 0) metaBits.push(`Disc -${formatNum(item.discountAmount)}`);
-      if (cfg.showWeightMethodTag && item.measurementMethod !== 'standard') {
-        metaBits.push(MEASUREMENT_SHORT[item.measurementMethod] || item.measurementMethod);
-      }
-      if (metaBits.length > 0) {
-        enc.wrapped(` ${metaBits.join(' | ')}`);
-      }
+    for (const item of layout.items) {
+      enc.bold(true).wrapped(item.name).bold(false);
+      const qtyRate = `${item.quantity} x ${formatNum(item.rate)}/${item.unit}`;
+      enc.leftRight(` ${qtyRate}`, formatNum(item.amount));
+      if (item.metadata.length > 0) enc.wrapped(` ${item.metadata.join(' | ')}`);
     }
   } else {
     // 80mm wide format (48 or 64 cols)
@@ -744,31 +735,16 @@ export async function buildInvoiceEscPosBytes(
       .bold(false);
     enc.rule('single');
 
-    for (const item of invoice.items) {
-      const nameLines = wrapText(item.productName, nameCol);
-      const qtyStr = formatQty(item.enteredQty, item.enteredUnit);
-      const rateStr = formatNum(item.unitPrice);
-      const amtStr = formatNum(item.lineTotal);
-
-      // First line carries item name line 1 + Qty + Rate + Amount
+    for (const item of layout.items) {
+      const nameLines = wrapText(item.name, nameCol);
+      const qtyStr = item.quantity;
+      const rateStr = formatNum(item.rate);
+      const amtStr = formatNum(item.amount);
       enc.line(
-        `${padR(nameLines[0] || item.productName, nameCol)} ${padL(qtyStr, qtyCol)} ${padL(rateStr, rateCol)} ${padL(amtStr, amtCol)}`
+        `${padR(nameLines[0] || item.name, nameCol)} ${padL(qtyStr, qtyCol)} ${padL(rateStr, rateCol)} ${padL(amtStr, amtCol)}`
       );
-      // Additional wrapped product name lines
-      for (let i = 1; i < nameLines.length; i++) {
-        enc.line(nameLines[i]);
-      }
-
-      const metaBits: string[] = [];
-      if (cfg.showHsn && item.hsn) metaBits.push(`HSN:${item.hsn}`);
-      if (item.gstRate > 0) metaBits.push(`GST ${item.gstRate}%`);
-      if (item.discountAmount > 0) metaBits.push(`Disc -${formatNum(item.discountAmount)}`);
-      if (cfg.showWeightMethodTag && item.measurementMethod !== 'standard') {
-        metaBits.push(MEASUREMENT_SHORT[item.measurementMethod] || item.measurementMethod);
-      }
-      if (metaBits.length > 0) {
-        enc.wrapped(`  ${metaBits.join(' | ')}`);
-      }
+      for (let i = 1; i < nameLines.length; i++) enc.line(nameLines[i]);
+      if (item.metadata.length > 0) enc.wrapped(`  ${item.metadata.join(' | ')}`);
     }
   }
 
