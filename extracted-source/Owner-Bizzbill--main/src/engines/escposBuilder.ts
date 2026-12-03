@@ -597,41 +597,41 @@ export async function buildInvoiceEscPosBytes(
   enc.initialize().applyDensity(printerCfg.printDensity).applyBaseFont().lineSpacing(printerCfg.lineSpacingDots || 30);
 
   // 1. Optional Shop Logo Raster Bitmap
-  if (cfg.showLogo && printerCfg.printLogoRaster) {
+  if (layout.header.showLogo && printerCfg.printLogoRaster) {
     let logoImg: ImageData | null = null;
     // ReceiptPreview renders at 340 CSS px for 80mm and 264 CSS px for 58mm.
     // Convert its configured artwork width to the printer's actual dot width.
     const previewWidthPx = is58 ? 264 : 340;
     const targetPx = Math.min(
       enc.maxDots - 32,
-      Math.max(48, Math.round(cfg.logoWidthPx * (enc.maxDots / previewWidthPx)))
+      Math.max(48, Math.round(layout.header.logoWidthPx * (enc.maxDots / previewWidthPx)))
     );
-    if (cfg.logoMode === 'text_monogram') {
+    if (layout.header.logoMode === 'text_monogram') {
       const previewWidthPx = is58 ? 264 : 340;
       const dotScale = enc.maxDots / previewWidthPx;
       logoImg = renderMonogramLogoImageData(
-        cfg.logoMonogramText || tenant.businessName.slice(0, 2),
-        cfg.logoWidthPx * dotScale,
-        cfg.logoHeightPx * dotScale,
+        layout.header.logoMonogramText || tenant.businessName.slice(0, 2),
+        layout.header.logoWidthPx * dotScale,
+        layout.header.logoHeightPx * dotScale,
         enc.maxDots
       );
     } else {
       const src =
-        cfg.logoMode === 'uploaded_png' && cfg.logoDataUrl
-          ? cfg.logoDataUrl
+        layout.header.logoMode === 'uploaded_png' && layout.header.logoDataUrl
+          ? layout.header.logoDataUrl
           : SAMPLE_SHOP_LOGO_URL;
       logoImg = await loadImageToMonochromeImageData(
         src,
         targetPx,
         enc.maxDots,
-        cfg.logoHeightPx * (enc.maxDots / previewWidthPx)
+        layout.header.logoHeightPx * (enc.maxDots / previewWidthPx)
       );
     }
     if (logoImg) {
       enc.align(
-        cfg.logoPlacement === 'top-left'
+        layout.header.logoPlacement === 'top-left'
           ? 'left'
-          : cfg.logoPlacement === 'top-right'
+          : layout.header.logoPlacement === 'top-right'
           ? 'right'
           : 'center'
       );
@@ -640,16 +640,16 @@ export async function buildInvoiceEscPosBytes(
   }
 
   const extraArtwork = async () => {
-    if (!cfg.extraArtworkDataUrl) return null;
+    if (!layout.artwork.dataUrl) return null;
     const previewWidthPx = is58 ? 264 : 340;
     const targetWidth = Math.min(
       enc.maxDots - 24,
-      Math.max(40, Math.round((cfg.extraArtworkWidthPx || 56) * (enc.maxDots / previewWidthPx)))
+      Math.max(40, Math.round((layout.artwork.widthPx || 56) * (enc.maxDots / previewWidthPx)))
     );
-    return loadImageToMonochromeImageData(cfg.extraArtworkDataUrl, targetWidth, enc.maxDots);
+    return loadImageToMonochromeImageData(layout.artwork.dataUrl, targetWidth, enc.maxDots);
   };
 
-  if (cfg.extraArtworkPlacement === 'header-right') {
+  if (layout.artwork.placement === 'header-right') {
     const artwork = await extraArtwork();
     if (artwork) enc.align('right').rasterImageData(artwork, printerCfg.printDensity);
   }
@@ -680,7 +680,7 @@ export async function buildInvoiceEscPosBytes(
     enc.rule('single').bold(true).wrapped(layout.header.promoBanner).bold(false);
   }
 
-  enc.align('left').rule(cfg.borderArtwork);
+  enc.align('left').rule(layout.artwork.border);
 
   // 3. Invoice Meta & Customer Details
   enc.bold(true).leftRight(`Bill: ${layout.invoiceMeta.number}`, layout.invoiceMeta.date).bold(false);
@@ -753,7 +753,7 @@ export async function buildInvoiceEscPosBytes(
   enc.bold(true).scale(1, 2);
   enc.leftRight('GRAND TOTAL', formatRs(layout.grandTotal));
   enc.applyBaseFont().bold(false);
-  if (cfg.extraArtworkPlacement === 'beside-total') {
+  if (layout.artwork.placement === 'beside-total') {
     const artwork = await extraArtwork();
     if (artwork) enc.align('right').rasterImageData(artwork, printerCfg.printDensity).align('left');
   }
@@ -806,11 +806,11 @@ export async function buildInvoiceEscPosBytes(
   if (layout.note) enc.rule('single').align('left').wrapped(`Note: ${layout.note}`);
 
   // 9. Footer (Thank you, Exchange/Terms, Footer Note)
-  if (cfg.extraArtworkPlacement === 'footer') {
+  if (layout.artwork.placement === 'footer') {
     const artwork = await extraArtwork();
     if (artwork) enc.align('center').rasterImageData(artwork, printerCfg.printDensity);
   }
-  enc.rule(cfg.borderArtwork).align('center');
+  enc.rule(layout.artwork.border).align('center');
   if (layout.footer.thankYou) enc.bold(true).wrapped(layout.footer.thankYou).bold(false);
   if (layout.footer.terms) enc.wrapped(layout.footer.terms);
   if (layout.footer.note) enc.line(layout.footer.note);
