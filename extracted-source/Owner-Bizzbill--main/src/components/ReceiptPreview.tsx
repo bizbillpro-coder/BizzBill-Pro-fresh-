@@ -459,7 +459,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
           ref={receiptRef}
           style={{
             width: `${widthPx}px`,
-            fontFamily: 'monospace',
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
             fontSize: `${baseFontPx}px`,
             lineHeight: Math.max(8, Math.min(120, Math.round(printerConfig.lineSpacingDots || 30))) / 24,
             borderColor: layout.artwork.border === 'classic-frame' ? accent : undefined,
