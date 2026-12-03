@@ -423,7 +423,7 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                           type="number"
                           min={0}
                           max={2000}
-                          value={queueCopiesDrafts[item.product.id] ?? String(item.copies)}
+                          value={queueCopiesDrafts[item.product.id] ?? (item.copies === 0 ? '' : String(item.copies))}
                           onChange={(e) => setQueueCopiesDrafts((prev) => ({ ...prev, [item.product.id]: e.target.value }))}
                           onBlur={() => {
                             const raw = queueCopiesDrafts[item.product.id];
