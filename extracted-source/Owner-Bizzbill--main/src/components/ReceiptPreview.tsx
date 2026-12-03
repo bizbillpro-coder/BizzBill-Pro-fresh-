@@ -551,20 +551,17 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </div>
             )}
 
-            <div className="text-center text-[0.82em] text-black space-x-2">
-              {tenant.phone && <span>Ph: {tenant.phone}</span>}
-              {cfg.showGstin && tenant.gstin && <span>GSTIN: {tenant.gstin}</span>}
+            <div className="text-center text-[0.82em] text-black">
+              {tenant.phone && <div>Ph: {tenant.phone}</div>}
+              {cfg.showGstin && tenant.gstin && <div>GSTIN: {tenant.gstin}</div>}
             </div>
 
             {cfg.promoBannerText && (
-              <div
-                style={{
-                  borderColor: accent,
-                  color: accent,
-                }}
-                className="mt-2 py-1 text-center text-[0.85em] font-semibold"
-              >
-                {cfg.promoBannerText}
+              <div className="mt-2 text-center">
+                <div className="h-[2px] w-full bg-black" />
+                <div style={{ color: accent }} className="py-1 text-[0.85em] font-semibold">
+                  {cfg.promoBannerText}
+                </div>
               </div>
             )}
 
