@@ -675,14 +675,14 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </div>
             )}
 
-            {/* Dynamic UPI QR */}
-            {shouldShowUpiQr && upiQrUrl && (
+            {/* UPI heading, QR and ID follow the same order as ESC/POS output. */}
+            {shouldShowUpiQr && (
               <div className="border-t border-black flex flex-col items-center">
-                <img src={upiQrUrl} alt="Dynamic UPI Payment QR" className="w-28 h-28" />
-                <div className=" font-medium text-black mt-1">
-                  Scan UPI QR - {formatINR(layout.upi.amount)}
-                </div>
-                <div className="">{layout.upi.id}</div>
+                <div className="font-bold">Scan UPI QR - {formatINR(layout.upi.amount)}</div>
+                {upiQrUrl && (
+                  <img src={upiQrUrl} alt="Dynamic UPI Payment QR" className="w-28 h-28" />
+                )}
+                <div>{layout.upi.id}</div>
               </div>
             )}
 
