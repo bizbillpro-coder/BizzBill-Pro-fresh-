@@ -449,7 +449,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {layout.header.invoiceTitle && (
               <div
                 style={{ color: accent }}
-                className={`text-center mb-1 font-bold ${cfg.headerUppercase ? 'uppercase' : ''}`}
+                className={`text-center font-bold ${cfg.headerUppercase ? 'uppercase' : ''}`}
               >
                 {layout.header.invoiceTitle}
               </div>
@@ -497,7 +497,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 )}
                 <div
                   className={`w-full text-center text-[2em] leading-tight ${
-                    cfg.headerBold ? 'font-bold' : 'font-semibold'
+                    cfg.headerBold !== false ? 'font-bold' : 'font-normal'
                   } ${cfg.headerUppercase ? 'uppercase' : ''}`}
                 >
                   {layout.header.businessName}
@@ -703,12 +703,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </div>
             )}
 
-            {renderBorderArtwork()}
-
             {/* Footer artwork is printed before the footer separator. */}
             {layout.artwork.placement === 'footer' && (
               <div className="flex justify-center">{extraArtworkEl}</div>
             )}
+
+            {renderBorderArtwork()}
 
             {/* Footer */}
             <div className="text-center">
