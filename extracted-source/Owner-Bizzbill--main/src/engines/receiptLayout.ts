@@ -38,11 +38,11 @@ export function getReceiptColumnWidths(
   // Six fixed columns (including item number) separated by five vertical rules.
   // Widths plus the five one-character rules exactly fill the 80mm print line.
   const separator = 5;
-  const serial = characterSize === 'compact' ? 3 : 2;
+  const serial = 3;
   const item = characterSize === 'compact' ? 21 : 13;
   const qty = characterSize === 'compact' ? 7 : 5;
   const mrp = characterSize === 'compact' ? 9 : 7;
-  const rate = characterSize === 'compact' ? 9 : 8;
+  const rate = 9;
   const amount = total - separator - serial - item - qty - mrp - rate;
   return { total, item, serial, qty, mrp, rate, amount, separator };
 }
