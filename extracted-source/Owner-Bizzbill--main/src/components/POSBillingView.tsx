@@ -88,6 +88,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [cart, setCart] = useState<InvoiceLineItem[]>([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
+  const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>({});
   const [billCustomerName, setBillCustomerName] = useState('');
   const [billCustomerPhone, setBillCustomerPhone] = useState('');
   const [billCustomerGstin, setBillCustomerGstin] = useState('');
@@ -1072,10 +1073,22 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                         type="number"
                         step={item.baseUnit === 'kg' || item.baseUnit === 'l' ? '0.05' : '1'}
                         min="0.001"
-                        value={item.enteredQty}
-                        onChange={(e) =>
-                          updateCartItem(item.id, { qty: parseFloat(e.target.value) || 0.001 })
-                        }
+                        value={quantityDrafts[item.id] ?? String(item.enteredQty)}
+                        onChange={(e) => setQuantityDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                        onBlur={() => {
+                          const raw = quantityDrafts[item.id];
+                          if (raw !== undefined) {
+                            const parsed = Number.parseFloat(raw);
+                            if (Number.isFinite(parsed) && parsed >= 0.001) {
+                              updateCartItem(item.id, { qty: parsed });
+                            }
+                            setQuantityDrafts((prev) => {
+                              const next = { ...prev };
+                              delete next[item.id];
+                              return next;
+                            });
+                          }
+                        }}
                         className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono-tabular text-slate-900 dark:text-white"
                       />
                     </label>
