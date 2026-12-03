@@ -731,9 +731,13 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 </>
               )}
 
-              <div className="flex items-center justify-between pt-1.5 mt-1 border-t border-slate-900 font-bold text-[1.2em]">
-                <span>GRAND TOTAL</span>
-                <span style={{ color: accent }}>{formatINR(invoice.grandTotal)}</span>
+              <div className="pt-1.5 mt-1 font-bold text-[1.2em]">
+                <div aria-hidden="true" className="h-[2px] w-full bg-black mb-1.5" />
+                <div className="flex items-center justify-between">
+                  <span>GRAND TOTAL</span>
+                  <span style={{ color: accent }}>{formatINR(invoice.grandTotal)}</span>
+                </div>
+                <div aria-hidden="true" className="h-[2px] w-full bg-black mt-1.5" />
               </div>
 
               <div className="flex justify-between text-[0.88em]">
