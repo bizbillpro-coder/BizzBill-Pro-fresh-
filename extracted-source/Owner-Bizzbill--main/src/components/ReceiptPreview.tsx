@@ -659,18 +659,24 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               ))}
 
               <div className="font-bold text-[1.2em]">
-                <div aria-hidden="true" className="h-[2px] w-full bg-black" />
+                <div aria-hidden="true" className="flex flex-col gap-[3px] w-full">
+                  <div className="h-[2px] w-full bg-black" />
+                  <div className="h-[2px] w-full bg-black" />
+                </div>
                 <div className="flex items-center justify-between">
                   <span>GRAND TOTAL</span>
                   <span style={{ color: accent }}>{formatINR(layout.grandTotal)}</span>
                 </div>
-                <div aria-hidden="true" className="h-[2px] w-full bg-black" />
+                <div aria-hidden="true" className="flex flex-col gap-[3px] w-full">
+                  <div className="h-[2px] w-full bg-black" />
+                  <div className="h-[2px] w-full bg-black" />
+                </div>
               </div>
 
               {layout.payments.map((line, index) => (
                 <div key={index} className={line.emphasized ? 'flex justify-between text-black font-semibold' : 'flex justify-between '}>
                   <span>{line.label}</span>
-                  <span>{formatINR(line.amount)}</span>
+                  <span>{line.amount < 0 ? '-' : ''}{formatINR(Math.abs(line.amount))}</span>
                 </div>
               ))}
 
@@ -698,18 +704,22 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               <div className="border-t border-black flex flex-col items-center">
                 <div className="font-bold">Scan UPI QR - {formatINR(layout.upi.amount)}</div>
                 {upiQrUrl && (
-                  <img src={upiQrUrl} alt="Dynamic UPI Payment QR" className="w-28 h-28" />
+                  <img
+                    src={upiQrUrl}
+                    alt="Dynamic UPI Payment QR"
+                    style={{ width: '140px', height: '140px', objectFit: 'contain', imageRendering: 'pixelated' }}
+                  />
                 )}
-                <div>{layout.upi.id}</div>
+                <div className="w-full self-start text-left">{layout.upi.id}</div>
               </div>
             )}
 
             {/* Signature appears before the invoice note, matching ESC/POS output. */}
             {layout.signature.visible && (
-              <div className="flex justify-end">
+              <div className="flex justify-end" style={{ paddingTop: '2.5em' }}>
                 <div className="text-center">
-                  <div className="w-32 border-b border-black mb-1" />
-                  <div className="">{layout.signature.label}</div>
+                  <div className="border-b border-black" style={{ width: '20ch' }} />
+                  <div>{layout.signature.label}</div>
                 </div>
               </div>
             )}
