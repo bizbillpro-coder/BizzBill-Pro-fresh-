@@ -500,11 +500,11 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             )}
 
             {cfg.logoPlacement === 'header-split' ? (
-              <div className="flex items-center gap-3 mb-2">
+              <div className="flex flex-col items-center text-center mb-2">
                 {renderLogo()}
-                <div className="flex-1 min-w-0">
+                <div className="w-full min-w-0 text-center">
                   <div
-                    className={`text-[1.25em] leading-tight ${
+                    className={`text-[2em] leading-tight ${
                       cfg.headerBold ? 'font-bold' : 'font-semibold'
                     } ${cfg.headerUppercase ? 'uppercase' : ''}`}
                   >
@@ -546,7 +546,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   </div>
                 )}
                 <div
-                  className={`w-full text-[1.3em] leading-tight ${
+                  className={`w-full text-[2em] leading-tight ${
                     cfg.headerBold ? 'font-bold' : 'font-semibold'
                   } ${cfg.headerUppercase ? 'uppercase' : ''} ${
                     cfg.logoPlacement === 'top-left'
