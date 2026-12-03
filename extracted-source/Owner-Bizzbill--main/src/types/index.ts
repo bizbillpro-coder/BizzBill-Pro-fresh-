@@ -164,6 +164,8 @@ export interface ThermalPrinterConfig {
   feedLinesAfter: number;
   lineSpacingDots: number;
   printLogoRaster: boolean;
+  /** Bold weight for item names, quantity, MRP, rate, amount and item metadata. Serial numbers stay bold. */
+  boldItemDetails: boolean;
   qrMode: ThermalQrMode;
   baudRate: number;
   bleChunkSize: number;
@@ -642,6 +644,7 @@ export const DEFAULT_THERMAL_PRINTER_CONFIG: ThermalPrinterConfig = {
   feedLinesAfter: 4,
   lineSpacingDots: 30,
   printLogoRaster: true,
+  boldItemDetails: true,
   qrMode: 'native_escpos',
   baudRate: 9600,
   bleChunkSize: 100,
