@@ -215,6 +215,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     paperSize === '58mm'
       ? printerConfig.characterSize === 'compact' ? 42 : 32
       : printerConfig.characterSize === 'compact' ? 64 : 48;
+  const shopNameDoubleWidth = layout.header.businessName.length <= Math.floor(previewColumnCount / 2);
 
   // Preview typography and artwork stay in the printer's plain monochrome text style.
   const accent = '#000000';
@@ -479,7 +480,8 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 )}
                 <div className="w-full min-w-0 text-center">
                   <div
-                    className={`text-[2em] leading-tight ${
+                    style={{ fontSize: shopNameDoubleWidth ? '2em' : '1em', lineHeight: shopNameDoubleWidth ? 1 : 2 }}
+                    className={`${
                       cfg.headerBold !== false ? 'font-bold' : 'font-normal'
                     } ${cfg.headerUppercase ? 'uppercase' : ''}`}
                   >
@@ -521,7 +523,8 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   </div>
                 )}
                 <div
-                  className={`w-full text-center text-[2em] leading-tight ${
+                  style={{ fontSize: shopNameDoubleWidth ? '2em' : '1em', lineHeight: shopNameDoubleWidth ? 1 : 2 }}
+                  className={`w-full text-center ${
                     cfg.headerBold !== false ? 'font-bold' : 'font-normal'
                   } ${cfg.headerUppercase ? 'uppercase' : ''}`}
                 >
