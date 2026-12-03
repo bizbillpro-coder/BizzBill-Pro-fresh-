@@ -599,15 +599,15 @@ export async function buildInvoiceEscPosBytes(
   // 1. Optional Shop Logo Raster Bitmap
   if (layout.header.showLogo && printerCfg.printLogoRaster) {
     let logoImg: ImageData | null = null;
-    // ReceiptPreview renders at 340 CSS px for 80mm and 264 CSS px for 58mm.
+    // ReceiptPreview uses the same 3:2 printable-dot ratio for both paper widths.
     // Convert its configured artwork width to the printer's actual dot width.
-    const previewWidthPx = is58 ? 264 : 340;
+    const previewWidthPx = is58 ? (340 * 384) / 576 : 340;
     const targetPx = Math.min(
       enc.maxDots - 32,
       Math.max(48, Math.round(layout.header.logoWidthPx * (enc.maxDots / previewWidthPx)))
     );
     if (layout.header.logoMode === 'text_monogram') {
-      const previewWidthPx = is58 ? 264 : 340;
+      const previewWidthPx = is58 ? (340 * 384) / 576 : 340;
       const dotScale = enc.maxDots / previewWidthPx;
       logoImg = renderMonogramLogoImageData(
         layout.header.logoMonogramText || tenant.businessName.slice(0, 2),
@@ -641,7 +641,7 @@ export async function buildInvoiceEscPosBytes(
 
   const extraArtwork = async () => {
     if (!layout.artwork.dataUrl) return null;
-    const previewWidthPx = is58 ? 264 : 340;
+    const previewWidthPx = is58 ? (340 * 384) / 576 : 340;
     const targetWidth = Math.min(
       enc.maxDots - 24,
       Math.max(40, Math.round((layout.artwork.widthPx || 56) * (enc.maxDots / previewWidthPx)))
