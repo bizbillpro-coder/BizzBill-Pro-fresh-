@@ -751,7 +751,14 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </div>
             )}
 
-            {/* Barcode is positioned at the bottom, immediately before footer content. */}
+            {/* Footer artwork and separator precede the final barcode. */}
+            {layout.artwork.placement === 'footer' && (
+              <div className="flex justify-center">{extraArtworkEl}</div>
+            )}
+
+            {renderBorderArtwork()}
+
+            {/* Barcode is the final bill element immediately before footer text. */}
             {invoiceBarcodeUrl && (
               <div className="flex justify-center">
                 <img
@@ -766,13 +773,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 />
               </div>
             )}
-
-            {/* Footer artwork is printed before the footer separator. */}
-            {layout.artwork.placement === 'footer' && (
-              <div className="flex justify-center">{extraArtworkEl}</div>
-            )}
-
-            {renderBorderArtwork()}
 
             {/* Footer */}
             <div className="text-center">
