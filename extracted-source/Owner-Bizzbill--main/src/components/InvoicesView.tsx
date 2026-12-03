@@ -314,7 +314,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                   step="0.01"
                   min="0.01"
                   max={collectTarget.balanceDue}
-                  value={collectAmount}
+                  value={collectAmount === 0 ? '' : collectAmount}
                   onChange={(e) => setCollectAmount(parseFloat(e.target.value) || 0)}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono-tabular"
                 />
