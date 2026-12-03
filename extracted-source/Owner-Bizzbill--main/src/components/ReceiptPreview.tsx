@@ -638,12 +638,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 {layout.items.map((item, index) => (
                   paperSize === '80mm' ? (
                     <React.Fragment key={item.id}>
-                      <tr className="align-top font-semibold" style={{ fontSize: printerConfig.characterSize === 'compact' ? '10px' : '12px', lineHeight: 1.25 }}>
-                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap border-r-2 border-b border-black">{index + 1}</td>
+                      <tr className={`align-top ${printerConfig.boldItemDetails !== false ? 'font-black' : 'font-normal'}`} style={{ fontSize: printerConfig.characterSize === 'compact' ? '10px' : '12px', lineHeight: 1.25 }}>
+                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap border-r-2 border-b border-black font-black">{index + 1}</td>
                         <td className="px-[3px] py-[2px] text-left break-words border-r border-b border-black">
                           <div>{item.name}</div>
                           {item.metadata.length > 0 && (
-                            <div className="font-normal whitespace-normal break-words text-[10px] leading-tight">
+                            <div className={`${printerConfig.boldItemDetails !== false ? 'font-bold' : 'font-normal'} whitespace-normal break-words text-[10px] leading-tight`}>
                               {item.metadata.join(' | ')}
                             </div>
                           )}
@@ -657,20 +657,20 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   ) : (
                     <React.Fragment key={item.id}>
                       <tr>
-                        <td className="pt-0 text-right font-bold text-black align-top">{index + 1}.</td>
-                        <td colSpan={2} className="pt-0 text-left font-bold text-black break-words">{item.name}</td>
+                        <td className="pt-0 text-right font-black text-black align-top">{index + 1}.</td>
+                        <td colSpan={2} className={`pt-0 text-left text-black break-words ${printerConfig.boldItemDetails !== false ? 'font-bold' : 'font-normal'}`}>{item.name}</td>
                       </tr>
                       <tr>
                         <td />
-                        <td className="py-0 text-left whitespace-nowrap">
+                        <td className={`py-0 text-left whitespace-nowrap ${printerConfig.boldItemDetails !== false ? 'font-bold' : 'font-normal'}`}>
                           {item.quantity} x {item.rate.toFixed(2)}/{item.unit}
                         </td>
-                        <td className="py-0 text-right whitespace-nowrap">{item.amount.toFixed(2)}</td>
+                        <td className={`py-0 text-right whitespace-nowrap ${printerConfig.boldItemDetails !== false ? 'font-bold' : 'font-normal'}`}>{item.amount.toFixed(2)}</td>
                       </tr>
                       {item.metadata.length > 0 && (
                         <tr>
                           <td />
-                          <td colSpan={2} className="pb-0 text-left" style={{ paddingLeft: '1ch' }}>{item.metadata.join(' | ')}</td>
+                          <td colSpan={2} className={`pb-0 text-left ${printerConfig.boldItemDetails !== false ? 'font-bold' : 'font-normal'}`} style={{ paddingLeft: '1ch' }}>{item.metadata.join(' | ')}</td>
                         </tr>
                       )}
                     </React.Fragment>
