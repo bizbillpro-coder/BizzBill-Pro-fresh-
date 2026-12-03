@@ -257,7 +257,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     if (layout.artwork.border === 'none') return null;
     const isDouble = layout.artwork.border === 'double-line';
     return (
-      <div className={isDouble ? 'my-2 space-y-[3px]' : 'my-2'} style={{ width: '100%' }}>
+      <div className={isDouble ? 'my-0 space-y-[3px]' : 'my-0'} style={{ width: '100%' }}>
         <div style={{ width: '100%', height: isDouble ? '2px' : '3px', backgroundColor: '#000000' }} />
         {isDouble && <div style={{ width: '100%', height: '2px', backgroundColor: '#000000' }} />}
       </div>
@@ -442,7 +442,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             lineHeight: Math.max(8, Math.min(120, Math.round(printerConfig.lineSpacingDots || 30))) / 24,
             borderColor: layout.artwork.border === 'classic-frame' ? accent : undefined,
           }}
-          className="relative bg-white text-black shadow-sm p-4 shrink-0"
+          className="relative bg-white text-black shrink-0"
         >
           {/* Header Block */}
           <div className="relative z-10">
@@ -521,7 +521,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             </div>
 
             {layout.header.promoBanner && (
-              <div className="mt-2 text-center">
+              <div className="text-center">
                 <div className="h-[2px] w-full bg-black" />
                 <div style={{ color: accent }} className="font-bold">
                   {layout.header.promoBanner}
@@ -583,15 +583,15 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               <thead>
                 {paperSize === '80mm' ? (
                   <tr className="border-b border-black ">
-                    <th className="text-left py-0.5 font-semibold">Item</th>
-                    <th className="text-right py-0.5 font-semibold">Qty</th>
-                    <th className="text-right py-0.5 font-semibold">Rate</th>
-                    <th className="text-right py-0.5 font-semibold">Amount</th>
+                    <th className="text-left py-0 font-semibold">Item</th>
+                    <th className="text-right py-0 font-semibold">Qty</th>
+                    <th className="text-right py-0 font-semibold">Rate</th>
+                    <th className="text-right py-0 font-semibold">Amount</th>
                   </tr>
                 ) : (
                   <tr className="border-b border-black ">
-                    <th className="text-left py-0.5 font-semibold">ITEM / QTY x RATE</th>
-                    <th className="text-right py-0.5 font-semibold">AMOUNT</th>
+                    <th className="text-left py-0 font-semibold">ITEM / QTY x RATE</th>
+                    <th className="text-right py-0 font-semibold">AMOUNT</th>
                   </tr>
                 )}
               </thead>
@@ -599,30 +599,30 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 {layout.items.map((item) => (
                   paperSize === '80mm' ? (
                     <tr key={item.id} className="align-top">
-                      <td className="py-0.5 pr-1 text-left break-words">
+                      <td className="py-0 pr-1 text-left break-words">
                         <div className={`${paperSize === '58mm' ? 'font-bold' : 'font-normal'} text-black`}>{item.name}</div>
                         {item.metadata.length > 0 && (
                           <div className="" style={{ paddingLeft: paperSize === '58mm' ? '1ch' : '2ch' }}>{item.metadata.join(' | ')}</div>
                         )}
                       </td>
-                      <td className="py-0.5 text-right whitespace-nowrap  align-top">{item.quantity}</td>
-                      <td className="py-0.5 text-right whitespace-nowrap  align-top">{item.rate.toFixed(2)}</td>
-                      <td className="py-0.5 text-right whitespace-nowrap  align-top">{item.amount.toFixed(2)}</td>
+                      <td className="py-0 text-right whitespace-nowrap  align-top">{item.quantity}</td>
+                      <td className="py-0 text-right whitespace-nowrap  align-top">{item.rate.toFixed(2)}</td>
+                      <td className="py-0 text-right whitespace-nowrap  align-top">{item.amount.toFixed(2)}</td>
                     </tr>
                   ) : (
                     <React.Fragment key={item.id}>
                       <tr>
-                        <td colSpan={2} className="pt-0.5 text-left font-bold text-black break-words">{item.name}</td>
+                        <td colSpan={2} className="pt-0 text-left font-bold text-black break-words">{item.name}</td>
                       </tr>
                       <tr>
-                        <td className="py-0.5 text-left  whitespace-nowrap">
+                        <td className="py-0 text-left  whitespace-nowrap">
                           {item.quantity} x {item.rate.toFixed(2)}/{item.unit}
                         </td>
-                        <td className="py-0.5 text-right  whitespace-nowrap">{item.amount.toFixed(2)}</td>
+                        <td className="py-0 text-right  whitespace-nowrap">{item.amount.toFixed(2)}</td>
                       </tr>
                       {item.metadata.length > 0 && (
                         <tr>
-                          <td colSpan={2} className="pb-0.5 text-left ">{item.metadata.join(' | ')}</td>
+                          <td colSpan={2} className="pb-0 text-left ">{item.metadata.join(' | ')}</td>
                         </tr>
                       )}
                     </React.Fragment>
@@ -632,7 +632,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             </table>
 
             {/* Totals Block */}
-            <div className="mt-2 pt-1.5 border-t border-black space-y-1  tabular-nums">
+            <div className="border-t border-black tabular-nums">
               {layout.totals.map((line, index) => (
                 <div key={index} className={index === 0 ? 'flex justify-between' : 'flex justify-between text-black'}>
                   <span>{line.label}</span>
@@ -640,13 +640,13 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 </div>
               ))}
 
-              <div className="pt-1.5 mt-1 font-bold text-[1.2em]">
-                <div aria-hidden="true" className="h-[2px] w-full bg-black mb-1.5" />
+              <div className="font-bold text-[1.2em]">
+                <div aria-hidden="true" className="h-[2px] w-full bg-black" />
                 <div className="flex items-center justify-between">
                   <span>GRAND TOTAL</span>
                   <span style={{ color: accent }}>{formatINR(layout.grandTotal)}</span>
                 </div>
-                <div aria-hidden="true" className="h-[2px] w-full bg-black mt-1.5" />
+                <div aria-hidden="true" className="h-[2px] w-full bg-black" />
               </div>
 
               {layout.payments.map((line, index) => (
@@ -657,7 +657,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               ))}
 
               {layout.savings > 0 && (
-                <div className="mt-1.5 py-1 text-center  font-semibold">
+                <div className="text-center font-semibold">
                   You Saved {formatINR(layout.savings)} on MRP!
                 </div>
               )}
@@ -665,7 +665,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {/* Extra Artwork Beside Total or Decorative Stamp */}
             {(layout.stampLabel || (layout.artwork.placement === 'beside-total' && extraArtworkEl)) && (
-              <div className="mt-2.5 flex items-center justify-center gap-3">
+              <div className="flex items-center justify-center gap-3">
                 {layout.stampLabel && (
                   <div className=" font-bold tracking-wide uppercase">
                     [ {layout.stampLabel} ]
@@ -677,7 +677,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {/* Dynamic UPI QR */}
             {shouldShowUpiQr && upiQrUrl && (
-              <div className="mt-3 pt-2 border-t-2 border-black flex flex-col items-center">
+              <div className="border-t border-black flex flex-col items-center">
                 <img src={upiQrUrl} alt="Dynamic UPI Payment QR" className="w-28 h-28" />
                 <div className=" font-medium text-black mt-1">
                   Scan UPI QR - {formatINR(layout.upi.amount)}
@@ -688,7 +688,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {/* Signature appears before the invoice note, matching ESC/POS output. */}
             {layout.signature.visible && (
-              <div className="mt-5 pt-2 flex justify-end">
+              <div className="flex justify-end">
                 <div className="text-center">
                   <div className="w-32 border-b border-black mb-1" />
                   <div className="">{layout.signature.label}</div>
@@ -698,7 +698,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {/* Invoice note follows the signature, matching ESC/POS output. */}
             {layout.note && (
-              <div className="mt-2 pt-1.5 border-t-2 border-black ">
+              <div className="border-t border-black">
                 <span className="font-semibold">Note: </span>{layout.note}
               </div>
             )}
@@ -707,7 +707,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {/* Footer artwork is printed before the footer separator. */}
             {layout.artwork.placement === 'footer' && (
-              <div className="flex justify-center mb-1.5">{extraArtworkEl}</div>
+              <div className="flex justify-center">{extraArtworkEl}</div>
             )}
 
             {/* Footer */}
