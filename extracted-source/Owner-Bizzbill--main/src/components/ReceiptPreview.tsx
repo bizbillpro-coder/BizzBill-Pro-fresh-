@@ -177,7 +177,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     setConfirmingReprint(false);
     setPrinting(true);
     try {
-      const res = await printInvoice(invoice, cfg, allowReprint);
+      const res = await printInvoice(
+        invoice,
+        cfg,
+        allowReprint,
+        { ...printerConfig, paperWidth: paperSize }
+      );
       if (res.ok) {
         setPrintStatus({
           kind: 'transmitted',
