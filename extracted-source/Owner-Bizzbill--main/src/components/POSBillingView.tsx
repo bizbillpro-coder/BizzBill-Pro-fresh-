@@ -929,42 +929,28 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
           </div>
 
           {/* Product Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[calc(100vh-250px)] overflow-y-auto pr-1">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 max-h-[calc(100vh-250px)] overflow-y-auto pr-1">
             {filteredProducts.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => handleProductClick(p)}
-                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 hover:border-emerald-500 dark:hover:border-emerald-500 transition group flex flex-col justify-between min-h-[116px]"
+                className="text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 hover:border-emerald-500 dark:hover:border-emerald-500 transition flex flex-col justify-between min-h-[88px]"
               >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white leading-snug line-clamp-2">
-                      {p.name}
+                <div className="min-w-0 w-full">
+                  <span className="block text-xs font-semibold text-slate-900 dark:text-white leading-snug line-clamp-2">
+                    {p.name}
+                  </span>
+                  {p.brand?.trim() && (
+                    <span className="block mt-0.5 text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                      {p.brand}
                     </span>
-                    {p.isWeightBased && (
-                      <Scale className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                    )}
-                  </div>
-                  <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    SKU {p.sku} · GST {p.gstRate}%
-                  </div>
+                  )}
                 </div>
-                <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-baseline justify-between gap-1 font-mono-tabular">
+                <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 font-mono-tabular">
                   <span className="text-sm font-bold text-slate-900 dark:text-white">
                     {formatINR(p.sellingPrice)}
-                    <span className="text-[11px] font-normal text-slate-500">/{p.unit}</span>
-                  </span>
-                  <span
-                    className={`text-[11px] font-medium ${
-                      p.currentStock <= 0
-                        ? 'text-rose-600 dark:text-rose-400'
-                        : p.currentStock <= p.minStock
-                        ? 'text-amber-600 dark:text-amber-400'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    {p.currentStock.toFixed(p.isWeightBased ? 2 : 0)} {p.unit}
+                    <span className="text-[10px] font-normal text-slate-500">/{p.unit}</span>
                   </span>
                 </div>
               </button>
