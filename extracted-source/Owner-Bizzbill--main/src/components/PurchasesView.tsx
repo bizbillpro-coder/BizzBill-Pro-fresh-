@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { formatDateDisplay, formatINR, getTodayIST, roundMoney } from '../engines/financial';
 import { createPurchaseWithStockUpdate } from '../services/firestoreService';
@@ -22,6 +22,16 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
   actorName,
 }) => {
   const [showModal, setShowModal] = useState(false);
+
+  useEffect(() => {
+    const handleNestedBack = (event: Event) => {
+      if (!showModal) return;
+      event.preventDefault();
+      setShowModal(false);
+    };
+    window.addEventListener('bizbill:back', handleNestedBack);
+    return () => window.removeEventListener('bizbill:back', handleNestedBack);
+  }, [showModal]);
   const [type, setType] = useState<'purchase' | 'return'>('purchase');
   const [supplierId, setSupplierId] = useState('');
   const [date, setDate] = useState(getTodayIST());
