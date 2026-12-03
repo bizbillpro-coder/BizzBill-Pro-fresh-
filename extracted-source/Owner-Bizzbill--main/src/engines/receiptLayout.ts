@@ -14,6 +14,7 @@ export interface ReceiptColumnWidths {
   total: number;
   item: number;
   qty: number;
+  mrp: number;
   rate: number;
   amount: number;
   serial: number;
@@ -34,15 +35,16 @@ export function getReceiptColumnWidths(
     return { total, item: total - amount - 3, serial: 2, qty: 0, rate: 0, amount, separator: 1 };
   }
 
-  // Five columns with compact numeric fields and a generous product-name field.
-  // Widths include four single-character gaps and exactly fill the print line.
-  const separator = 4;
-  const serial = characterSize === 'compact' ? 4 : 3;
-  const item = characterSize === 'compact' ? 28 : 19;
+  // Six fixed columns (including item number) separated by five vertical rules.
+  // Widths plus the five one-character rules exactly fill the 80mm print line.
+  const separator = 5;
+  const serial = characterSize === 'compact' ? 3 : 2;
+  const item = characterSize === 'compact' ? 21 : 13;
   const qty = characterSize === 'compact' ? 7 : 5;
-  const rate = characterSize === 'compact' ? 10 : 8;
-  const amount = total - separator - serial - item - qty - rate;
-  return { total, item, serial, qty, rate, amount, separator };
+  const mrp = characterSize === 'compact' ? 9 : 7;
+  const rate = characterSize === 'compact' ? 9 : 8;
+  const amount = total - separator - serial - item - qty - mrp - rate;
+  return { total, item, serial, qty, mrp, rate, amount, separator };
 }
 
 export interface ReceiptLayoutItem {
@@ -223,6 +225,7 @@ export function createReceiptLayoutModel(
       name: item.productName || '',
       quantity: formatQty(item.enteredQty, item.enteredUnit),
       unit: item.baseUnit.toUpperCase(),
+      mrp: money(item.mrp),
       rate: money(item.unitPrice),
       amount: money(item.lineTotal),
       metadata: [
