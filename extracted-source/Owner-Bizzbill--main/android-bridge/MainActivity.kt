@@ -14,6 +14,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -68,6 +69,22 @@ class MainActivity : AppCompatActivity() {
 
         webView = WebView(this)
         setContentView(webView)
+
+        // Route Android hardware Back into the web app's navigation stack.
+        // App.tsx handles popstate, closes nested views first, then returns to
+        // the previous module and shows its exit confirmation at the root.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (!::webView.isInitialized) {
+                    finish()
+                    return
+                }
+                webView.evaluateJavascript(
+                    "if (window.history && window.history.state && window.history.state.bizBillPro) { window.history.back(); } else { window.dispatchEvent(new PopStateEvent('popstate')); }",
+                    null
+                )
+            }
+        })
 
         webView.settings.apply {
             javaScriptEnabled = true
