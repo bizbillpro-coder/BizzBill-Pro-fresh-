@@ -222,6 +222,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     separator: `${(receiptColumns.separator / receiptColumns.total) * 100}%`,
   };
   const baseFontPx = printerConfig.characterSize === 'compact' ? 9 : 11.5;
+  const previewFontFamily = printerConfig.printFontMode === 'raster_font'
+    ? '"' + (printerConfig.rasterFontFamily || 'DejaVu Sans Mono') + '", sans-serif'
+    : '"DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
   const previewColumnCount =
     paperSize === '58mm'
       ? printerConfig.characterSize === 'compact' ? 42 : 32
@@ -459,7 +462,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
           ref={receiptRef}
           style={{
             width: `${widthPx}px`,
-            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+            fontFamily: previewFontFamily,
             fontSize: `${baseFontPx}px`,
             lineHeight: Math.max(8, Math.min(120, Math.round(printerConfig.lineSpacingDots || 30))) / 24,
             borderColor: layout.artwork.border === 'classic-frame' ? accent : undefined,
