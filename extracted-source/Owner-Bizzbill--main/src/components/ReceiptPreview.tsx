@@ -70,7 +70,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   onPaperSizeChange,
   onOpenPrinterSettings,
 }) => {
-  const { info: printerInfo, printInvoice, hasInvoiceBeenPrinted } = useThermalPrinter();
+  const { info: printerInfo, config: printerConfig, printInvoice, hasInvoiceBeenPrinted } = useThermalPrinter();
   const cfg = configOverride || tenant.receiptConfig;
   const [paperSize, setPaperSize] = useState<ReceiptPaperSize>(() =>
     paperSizeOverride === '58mm' || paperSizeOverride === '80mm'
@@ -220,6 +220,11 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
   const widthPx = paperSize === '58mm' ? 264 : 340;
   const isCompactPaper = paperSize === '58mm';
+  // Match the exact ESC/POS character-column proportions for the active printer font.
+  const preview80mmColumns =
+    printerConfig.characterSize === 'compact'
+      ? { item: '50%', qty: '14.0625%', rate: '15.625%', amount: '15.625%' }
+      : { item: '35.5556%', qty: '20%', rate: '22.2222%', amount: '22.2222%' };
   const baseFontPx =
     (isCompactPaper ? 10 : 11.5) *
     (cfg.fontSizeScale === 'compact' ? 0.9 : cfg.fontSizeScale === 'large' ? 1.12 : 1);
@@ -669,9 +674,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   <th className="text-left py-1 font-semibold" style={paperSize === '80mm' ? { width: '34%' } : undefined}>Item</th>
                   {paperSize === '80mm' ? (
                     <>
-                      <th className="text-right py-1 font-semibold" style={{ width: '20%' }}>Qty</th>
-                      <th className="text-right py-1 font-semibold" style={{ width: '22%' }}>Rate</th>
-                      <th className="text-right py-1 font-semibold" style={{ width: '22%' }}>Amount</th>
+                      <th className="text-right py-1 font-semibold" style={{ width: preview80mmColumns.qty }}>Qty</th>
+                      <th className="text-right py-1 font-semibold" style={{ width: preview80mmColumns.rate }}>Rate</th>
+                      <th className="text-right py-1 font-semibold" style={{ width: preview80mmColumns.amount }}>Amount</th>
                     </>
                   ) : (
                     <>
