@@ -683,20 +683,12 @@ export async function buildInvoiceEscPosBytes(
   enc.align('left').rule(layout.artwork.border);
 
   // 3. Invoice Meta & Customer Details
-  enc.bold(true).leftRight(`Bill: ${layout.invoiceMeta.number}`, layout.invoiceMeta.date).bold(false);
+  const billDateTime = [layout.invoiceMeta.date, layout.invoiceMeta.time].filter(Boolean).join(' ');
+  enc.bold(true).leftRight(`Bill: ${layout.invoiceMeta.number}`, billDateTime).bold(false);
   if (layout.invoiceMeta.customerName) enc.wrapped(`Cust: ${layout.invoiceMeta.customerName}`);
   if (layout.invoiceMeta.customerPhone) enc.line(`Phone: ${layout.invoiceMeta.customerPhone}`);
   if (layout.invoiceMeta.customerGstin) enc.line(`Cust GSTIN: ${layout.invoiceMeta.customerGstin}`);
-  if (layout.invoiceMeta.cashierName) enc.line(`Cashier: ${layout.invoiceMeta.cashierName}`);
-
-  // Invoice lookup barcode: Code 128 encodes only the bill number, not customer data.
-  const invoiceBarcode = await renderInvoiceBarcodeImageData(invoice.invoiceNumber, enc.maxDots);
-  if (invoiceBarcode) {
-    enc.align('center')
-      .rasterImageData(invoiceBarcode, printerCfg.printDensity)
-      .line('INVOICE LOOKUP - CODE 128')
-      .align('left');
-  }
+  if (layout.invoiceMeta.cashierName) enc.leftRight('Cashier:', layout.invoiceMeta.cashierName);
 
   enc.rule('single');
 
@@ -806,7 +798,11 @@ export async function buildInvoiceEscPosBytes(
 
   if (layout.note) enc.rule('single').align('left').wrapped(`Note: ${layout.note}`);
 
-  // 9. Footer (Thank you, Exchange/Terms, Footer Note)
+  // 9. Barcode is the final bill element immediately before the footer.
+  const invoiceBarcode = await renderInvoiceBarcodeImageData(invoice.invoiceNumber, enc.maxDots);
+  if (invoiceBarcode) enc.align('center').rasterImageData(invoiceBarcode, printerCfg.printDensity).align('left');
+
+  // 10. Footer (Thank you, Exchange/Terms, Footer Note)
   if (layout.artwork.placement === 'footer') {
     const artwork = await extraArtwork();
     if (artwork) enc.align('center').rasterImageData(artwork, printerCfg.printDensity);
