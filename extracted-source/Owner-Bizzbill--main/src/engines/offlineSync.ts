@@ -107,9 +107,8 @@ export async function loadOfflineCache<T>(tenantId: string, name: string): Promi
   }
 }
 
-export async function enqueueOfflineSync(item: OfflineSyncItem): Promise<void> {
-  // A failed durable write must reach the caller. Silently swallowing this error
-  // could make POS report a sale as saved when no offline copy exists.
+export async function enqueueOfflineSyncBatch(items: OfflineSyncItem[]): Promise<void> {
+  if (items.length === 0) return;
   let db: IDBDatabase;
   try {
     db = await openOfflineDB();
@@ -120,8 +119,9 @@ export async function enqueueOfflineSync(item: OfflineSyncItem): Promise<void> {
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction('outbox', 'readwrite');
-      // Uses idempotency key as primary key so retries cannot queue duplicates.
-      tx.objectStore('outbox').put(item);
+      const store = tx.objectStore('outbox');
+      // All invoice, stock and movement records are persisted in one IDB transaction.
+      items.forEach((item) => store.put(item));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error || new Error('Offline queue write failed.'));
       tx.onabort = () => reject(tx.error || new Error('Offline queue write was aborted.'));
@@ -131,6 +131,10 @@ export async function enqueueOfflineSync(item: OfflineSyncItem): Promise<void> {
   } finally {
     db.close();
   }
+}
+
+export async function enqueueOfflineSync(item: OfflineSyncItem): Promise<void> {
+  return enqueueOfflineSyncBatch([item]);
 }
 
 export async function getOfflineOutbox(tenantId: string): Promise<OfflineSyncItem[]> {
