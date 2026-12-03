@@ -227,6 +227,10 @@ jobs:
                   super.onCreate(savedInstanceState)
 
                   val webView = bridge?.webView ?: return
+                  webView.settings.setSupportZoom(false)
+                  webView.settings.builtInZoomControls = false
+                  webView.settings.displayZoomControls = false
+                  webView.settings.textZoom = 100
 
                   // Transparent system bars with safe-area padding for app content.
                   WindowCompat.setDecorFitsSystemWindows(window, false)
