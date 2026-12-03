@@ -338,6 +338,11 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     (acc, it) => acc + Math.max(0, (it.mrp - it.unitPrice) * it.baseQty),
     0
   );
+  const usesUpi =
+    invoice.paymentMethod === 'upi' ||
+    (invoice.paymentSplits || []).some((split) => split.method === 'upi' && split.amount > 0);
+  const shouldShowUpiQr =
+    cfg.showUpiQr && Boolean(tenant.upiId) && (usesUpi || invoice.balanceDue > 0);
 
   return (
     <div className="flex flex-col gap-3">
@@ -662,39 +667,66 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             <div className="my-2 border-t border-dashed border-slate-400" />
 
-            {/* Line Items Table */}
+            {/* Line Items Table: 80mm mirrors the printer's ITEM / QTY / RATE / AMOUNT columns. */}
             <table className="w-full border-collapse tabular-nums">
               <thead>
                 <tr className="border-b border-slate-300 text-[0.82em] text-slate-600">
                   <th className="text-left py-1 font-semibold">Item</th>
-                  <th className="text-right py-1 font-semibold">Qty × Rate</th>
-                  <th className="text-right py-1 font-semibold">Total</th>
+                  {paperSize === '80mm' ? (
+                    <>
+                      <th className="text-right py-1 font-semibold">Qty</th>
+                      <th className="text-right py-1 font-semibold">Rate</th>
+                      <th className="text-right py-1 font-semibold">Amount</th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="text-right py-1 font-semibold">Qty × Rate</th>
+                      <th className="text-right py-1 font-semibold">Total</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {invoice.items.map((item) => (
                   <tr key={item.id} className="border-b border-dotted border-slate-200 align-top">
-                    <td className="py-1.5 pr-2">
+                    <td className="py-1.5 pr-1">
                       <div className="font-medium text-slate-900 leading-snug">
                         {item.productName}
                       </div>
                       <div className="text-[0.78em] text-slate-500 flex flex-wrap gap-x-2">
-                        {cfg.showHsn && item.hsn && <span>HSN {item.hsn}</span>}
+                        {cfg.showHsn && item.hsn && <span>HSN:{item.hsn}</span>}
                         {item.gstRate > 0 && <span>GST {item.gstRate}%</span>}
+                        {item.discountAmount > 0 && <span>Disc -{item.discountAmount.toFixed(2)}</span>}
                         {cfg.showWeightMethodTag && item.measurementMethod !== 'standard' && (
-                          <span>· {MEASUREMENT_LABELS[item.measurementMethod] || item.measurementMethod}</span>
+                          <span>{MEASUREMENT_LABELS[item.measurementMethod] || item.measurementMethod}</span>
                         )}
                       </div>
                     </td>
-                    <td className="py-1.5 text-right whitespace-nowrap text-[0.88em]">
-                      <div>{formatQty(item.enteredQty, item.enteredUnit)}</div>
-                      <div className="text-[0.82em] text-slate-500">
-                        × ₹{item.unitPrice.toFixed(2)}/{item.baseUnit.toUpperCase()}
-                      </div>
-                    </td>
-                    <td className="py-1.5 text-right font-semibold whitespace-nowrap">
-                      ₹{item.lineTotal.toFixed(2)}
-                    </td>
+                    {paperSize === '80mm' ? (
+                      <>
+                        <td className="py-1.5 text-right whitespace-nowrap text-[0.78em]">
+                          {formatQty(item.enteredQty, item.enteredUnit)}
+                        </td>
+                        <td className="py-1.5 text-right whitespace-nowrap text-[0.78em]">
+                          {item.unitPrice.toFixed(2)}
+                        </td>
+                        <td className="py-1.5 text-right font-semibold whitespace-nowrap text-[0.78em]">
+                          {item.lineTotal.toFixed(2)}
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="py-1.5 text-right whitespace-nowrap text-[0.88em]">
+                          <div>{formatQty(item.enteredQty, item.enteredUnit)}</div>
+                          <div className="text-[0.82em] text-slate-500">
+                            × ₹{item.unitPrice.toFixed(2)}/{item.baseUnit.toUpperCase()}
+                          </div>
+                        </td>
+                        <td className="py-1.5 text-right font-semibold whitespace-nowrap">
+                          ₹{item.lineTotal.toFixed(2)}
+                        </td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -703,7 +735,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {/* Totals Block */}
             <div className="mt-2 pt-1.5 border-t border-slate-300 space-y-1 text-[0.9em] tabular-nums">
               <div className="flex justify-between">
-                <span className="text-slate-600">Subtotal</span>
+                <span className="text-slate-600">Subtotal ({invoice.items.length} items)</span>
                 <span>{formatINR(invoice.subtotal)}</span>
               </div>
               {invoice.itemDiscountTotal + invoice.billDiscount > 0 && (
@@ -791,11 +823,11 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             )}
 
             {/* Dynamic UPI QR */}
-            {cfg.showUpiQr && upiQrUrl && (
+            {shouldShowUpiQr && upiQrUrl && (
               <div className="mt-3 pt-2 border-t border-dashed border-slate-300 flex flex-col items-center">
                 <img src={upiQrUrl} alt="Dynamic UPI Payment QR" className="w-28 h-28" />
                 <div className="text-[0.78em] font-medium text-slate-700 mt-1">
-                  Scan to Pay {formatINR(invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal)}
+                  Scan UPI QR - {formatINR(invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal)}
                 </div>
                 <div className="text-[0.74em] text-slate-500">{tenant.upiId}</div>
               </div>
