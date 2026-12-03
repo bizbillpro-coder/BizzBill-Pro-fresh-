@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Bluetooth,
@@ -104,6 +104,29 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
   } | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
+  const [bleChunkSizeDraft, setBleChunkSizeDraft] = useState(String(config.bleChunkSize));
+  const [bleChunkDelayDraft, setBleChunkDelayDraft] = useState(String(config.bleChunkDelayMs));
+  const [printerPortDraft, setPrinterPortDraft] = useState(String(config.printerPort));
+
+  useEffect(() => {
+    setBleChunkSizeDraft(String(config.bleChunkSize));
+    setBleChunkDelayDraft(String(config.bleChunkDelayMs));
+    setPrinterPortDraft(String(config.printerPort));
+  }, [config.bleChunkSize, config.bleChunkDelayMs, config.printerPort]);
+
+  const commitBoundedInteger = (
+    raw: string,
+    min: number,
+    max: number,
+    fallback: number,
+    update: (value: number) => void,
+    setDraft: (value: string) => void
+  ) => {
+    const parsed = raw.trim() === '' ? fallback : Number.parseInt(raw, 10);
+    const safe = Number.isFinite(parsed) ? Math.max(min, Math.min(max, parsed)) : fallback;
+    update(safe);
+    setDraft(String(safe));
+  };
 
   const isConnected = info.status === 'connected';
   const isBusy = info.status === 'connecting' || info.status === 'printing';
@@ -478,12 +501,9 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                       type="number"
                       min={20}
                       max={512}
-                      value={config.bleChunkSize}
-                      onChange={(e) =>
-                        updateConfig({
-                          bleChunkSize: Math.max(20, Math.min(512, parseInt(e.target.value, 10) || 100)),
-                        })
-                      }
+                      value={bleChunkSizeDraft}
+                      onChange={(e) => setBleChunkSizeDraft(e.target.value)}
+                      onBlur={() => commitBoundedInteger(bleChunkSizeDraft, 20, 512, 100, (value) => updateConfig({ bleChunkSize: value }), setBleChunkSizeDraft)}
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                     />
                   </label>
@@ -493,15 +513,9 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                       type="number"
                       min={5}
                       max={150}
-                      value={config.bleChunkDelayMs}
-                      onChange={(e) =>
-                        updateConfig({
-                          bleChunkDelayMs: Math.max(
-                            5,
-                            Math.min(150, parseInt(e.target.value, 10) || 25)
-                          ),
-                        })
-                      }
+                      value={bleChunkDelayDraft}
+                      onChange={(e) => setBleChunkDelayDraft(e.target.value)}
+                      onBlur={() => commitBoundedInteger(bleChunkDelayDraft, 5, 150, 25, (value) => updateConfig({ bleChunkDelayMs: value }), setBleChunkDelayDraft)}
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                     />
                   </label>
@@ -558,10 +572,9 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                     ESC/POS TCP Port
                     <input
                       type="number"
-                      value={config.printerPort}
-                      onChange={(e) =>
-                        updateConfig({ printerPort: parseInt(e.target.value, 10) || 9100 })
-                      }
+                      value={printerPortDraft}
+                      onChange={(e) => setPrinterPortDraft(e.target.value)}
+                      onBlur={() => commitBoundedInteger(printerPortDraft, 1, 65535, 9100, (value) => updateConfig({ printerPort: value }), setPrinterPortDraft)}
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                     />
                   </label>
