@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Ban, CheckCircle2, Eye, Search, X } from 'lucide-react';
 import { formatDateDisplay, formatINR } from '../engines/financial';
 import {
@@ -32,6 +32,16 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+
+  useEffect(() => {
+    const handleNestedBack = (event: Event) => {
+      if (!selectedInvoice) return;
+      event.preventDefault();
+      setSelectedInvoice(null);
+    };
+    window.addEventListener('bizbill:back', handleNestedBack);
+    return () => window.removeEventListener('bizbill:back', handleNestedBack);
+  }, [selectedInvoice]);
   const [cancelTarget, setCancelTarget] = useState<Invoice | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [collectTarget, setCollectTarget] = useState<Invoice | null>(null);
