@@ -657,7 +657,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   void persistPatch(
                     { receiptConfig: receiptCfg },
                     'RECEIPT_DESIGN_UPDATED',
-                    `Updated printable receipt content, logo (${receiptCfg.showLogo ? receiptCfg.logoPlacement : 'off'}), paper (${receiptCfg.defaultPaperSize})`
+                    `Updated printable receipt content, logo (${receiptCfg.showLogo ? receiptCfg.logoPlacement : 'off'}), active printer paper (${activePrinterConfig.paperWidth})`
                   )
                 }
                 className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 inline-flex items-center justify-center gap-1.5"
