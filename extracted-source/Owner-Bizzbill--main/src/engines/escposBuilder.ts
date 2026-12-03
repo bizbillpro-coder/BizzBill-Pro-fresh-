@@ -294,6 +294,8 @@ export class EscPosEncoder {
       (metrics.actualBoundingBoxDescent || fontSize * 0.2);
     const height = Math.max(1, Math.ceil(glyphHeight + 2), Math.ceil(fontSize * this.rasterLineHeight));
     canvas.height = height;
+    // Setting canvas height resets its 2D context, so restore the selected font.
+    ctx.font = (this.activeBold ? '700 ' : '400 ') + fontSize + 'px ' + family;
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#000000';
