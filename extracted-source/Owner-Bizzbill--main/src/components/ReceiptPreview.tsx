@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useThermalPrinter } from '../context/ThermalPrinterContext';
 import { formatINR } from '../engines/financial';
-import { createReceiptLayoutModel } from '../engines/receiptLayout';
+import { createReceiptLayoutModel, getReceiptColumnWidths } from '../engines/receiptLayout';
 import {
   buildWhatsAppInvoiceUrl,
   generateUpiQrDataUrl,
@@ -190,11 +190,16 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
   const widthPx = paperSize === '58mm' ? 264 : 340;
   const isCompactPaper = paperSize === '58mm';
-  // Match the exact ESC/POS character-column proportions for the active printer font.
-  const preview80mmColumns =
-    printerConfig.characterSize === 'compact'
-      ? { item: '50%', qty: '14.0625%', rate: '15.625%', amount: '15.625%' }
-      : { item: '35.5556%', qty: '20%', rate: '22.2222%', amount: '22.2222%' };
+  // Both renderers use the same character-cell column geometry.
+  const receiptColumns = getReceiptColumnWidths(paperSize, printerConfig.characterSize);
+  const receiptColumnContentWidth =
+    receiptColumns.item + receiptColumns.qty + receiptColumns.rate + receiptColumns.amount;
+  const previewColumns = {
+    item: `${(receiptColumns.item / receiptColumnContentWidth) * 100}%`,
+    qty: `${(receiptColumns.qty / receiptColumnContentWidth) * 100}%`,
+    rate: `${(receiptColumns.rate / receiptColumnContentWidth) * 100}%`,
+    amount: `${(receiptColumns.amount / receiptColumnContentWidth) * 100}%`,
+  };
   const baseFontPx = printerConfig.characterSize === 'compact' ? 9 : 11.5;
   const previewColumnCount =
     paperSize === '58mm'
@@ -582,62 +587,67 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             <div className="my-2 border-t-2 border-black" />
 
-            {/* Line Items Table: 80mm mirrors the printer's ITEM / QTY / RATE / AMOUNT columns. */}
-            <table className="w-full table-fixed border-collapse tabular-nums">
+            {/* Item table follows the same 58mm / 80mm row structure as ESC/POS. */}
+            <table className="w-full table-fixed border-collapse tabular-nums" style={{ tableLayout: 'fixed' }}>
+              <colgroup>
+                <col style={{ width: paperSize === '80mm' ? previewColumns.item : '70%' }} />
+                {paperSize === '80mm' ? (
+                  <>
+                    <col style={{ width: previewColumns.qty }} />
+                    <col style={{ width: previewColumns.rate }} />
+                    <col style={{ width: previewColumns.amount }} />
+                  </>
+                ) : (
+                  <col style={{ width: '30%' }} />
+                )}
+              </colgroup>
               <thead>
-                <tr className="border-b border-black text-[0.82em] text-black">
-                  <th className="text-left py-1 font-semibold" style={paperSize === '80mm' ? { width: preview80mmColumns.item } : undefined}>Item</th>
-                  {paperSize === '80mm' ? (
-                    <>
-                      <th className="text-right py-1 font-semibold" style={{ width: preview80mmColumns.qty }}>Qty</th>
-                      <th className="text-right py-1 font-semibold" style={{ width: preview80mmColumns.rate }}>Rate</th>
-                      <th className="text-right py-1 font-semibold" style={{ width: preview80mmColumns.amount }}>Amount</th>
-                    </>
-                  ) : (
-                    <>
-                      <th className="text-right py-1 font-semibold">Qty × Rate</th>
-                      <th className="text-right py-1 font-semibold">Total</th>
-                    </>
-                  )}
-                </tr>
+                {paperSize === '80mm' ? (
+                  <tr className="border-b border-black text-[0.82em] text-black">
+                    <th className="text-left py-0.5 font-semibold">Item</th>
+                    <th className="text-right py-0.5 font-semibold">Qty</th>
+                    <th className="text-right py-0.5 font-semibold">Rate</th>
+                    <th className="text-right py-0.5 font-semibold">Amount</th>
+                  </tr>
+                ) : (
+                  <tr className="border-b border-black text-[0.82em] text-black">
+                    <th className="text-left py-0.5 font-semibold">ITEM / QTY x RATE</th>
+                    <th className="text-right py-0.5 font-semibold">AMOUNT</th>
+                  </tr>
+                )}
               </thead>
               <tbody>
                 {layout.items.map((item) => (
-                  <tr key={item.id} className="align-top">
-                    <td className="py-1.5 pr-1">
-                      <div className="font-medium text-black leading-snug">
-                        {item.name}
-                      </div>
-                      <div className="text-[0.78em] text-black flex flex-wrap gap-x-2">
-                        {item.metadata.map((meta, index) => <span key={index}>{meta}</span>)}
-                      </div>
-                    </td>
-                    {paperSize === '80mm' ? (
-                      <>
-                        <td className="py-1.5 text-right whitespace-nowrap text-[0.78em]">
-                          {item.quantity}
+                  paperSize === '80mm' ? (
+                    <tr key={item.id} className="align-top">
+                      <td className="py-0.5 pr-1 text-left break-words">
+                        <div className="font-medium text-black leading-tight">{item.name}</div>
+                        {item.metadata.length > 0 && (
+                          <div className="text-[0.78em] text-black leading-tight">{item.metadata.join(' | ')}</div>
+                        )}
+                      </td>
+                      <td className="py-0.5 text-right whitespace-nowrap text-[0.78em] align-top">{item.quantity}</td>
+                      <td className="py-0.5 text-right whitespace-nowrap text-[0.78em] align-top">{item.rate.toFixed(2)}</td>
+                      <td className="py-0.5 text-right font-semibold whitespace-nowrap text-[0.78em] align-top">{item.amount.toFixed(2)}</td>
+                    </tr>
+                  ) : (
+                    <React.Fragment key={item.id}>
+                      <tr>
+                        <td colSpan={2} className="pt-0.5 text-left font-medium text-black leading-tight break-words">{item.name}</td>
+                      </tr>
+                      <tr className="border-b border-black/20">
+                        <td className="py-0.5 text-left text-[0.82em] whitespace-nowrap">
+                          {item.quantity} x {item.rate.toFixed(2)}/{item.unit}
                         </td>
-                        <td className="py-1.5 text-right whitespace-nowrap text-[0.78em]">
-                          {item.rate.toFixed(2)}
-                        </td>
-                        <td className="py-1.5 text-right font-semibold whitespace-nowrap text-[0.78em]">
-                          {item.amount.toFixed(2)}
-                        </td>
-                      </>
-                    ) : (
-                      <>
-                        <td className="py-1.5 text-right whitespace-nowrap text-[0.88em]">
-                          <div>{item.quantity}</div>
-                          <div className="text-[0.82em] text-black">
-                            × ₹{item.rate.toFixed(2)}/{item.unit}
-                          </div>
-                        </td>
-                        <td className="py-1.5 text-right font-semibold whitespace-nowrap">
-                          ₹{item.amount.toFixed(2)}
-                        </td>
-                      </>
-                    )}
-                  </tr>
+                        <td className="py-0.5 text-right text-[0.82em] font-semibold whitespace-nowrap">{item.amount.toFixed(2)}</td>
+                      </tr>
+                      {item.metadata.length > 0 && (
+                        <tr>
+                          <td colSpan={2} className="pb-0.5 text-left text-[0.75em] leading-tight">{item.metadata.join(' | ')}</td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  )
                 ))}
               </tbody>
             </table>
