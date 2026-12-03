@@ -126,7 +126,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
   useEffect(() => {
     let active = true;
-    const qrAmount = invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal;
     if (layout.upi.visible) {
       generateUpiQrDataUrl(
         layout.upi.id,
@@ -278,13 +277,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     );
   };
 
-  const stampLabel =
-    cfg.stampPreset === 'none'
-      ? ''
-      : cfg.stampPreset === 'CUSTOM'
-      ? cfg.customStampText
-      : cfg.stampPreset;
-
   const extraArtworkEl =
     cfg.extraArtworkPlacement !== 'none' && cfg.extraArtworkDataUrl ? (
       <img
@@ -299,13 +291,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
       />
     ) : null;
 
-  const mrpSavings = invoice.items.reduce(
-    (acc, it) => acc + Math.max(0, (it.mrp - it.unitPrice) * it.baseQty),
-    0
-  );
-  const usesUpi =
-    invoice.paymentMethod === 'upi' ||
-    (invoice.paymentSplits || []).some((split) => split.method === 'upi' && split.amount > 0);
   const shouldShowUpiQr = layout.upi.visible;
 
   return (
@@ -565,7 +550,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             <div className="grid grid-cols-2 gap-1 text-[0.86em] tabular-nums">
               <div>
                 <span className="text-black">Bill: </span>
-                <span className="font-semibold">{invoice.invoiceNumber}</span>
+                <span className="font-semibold">{layout.invoiceMeta.number}</span>
               </div>
               <div className="text-right">
                 <span className="text-black">Date: </span>
