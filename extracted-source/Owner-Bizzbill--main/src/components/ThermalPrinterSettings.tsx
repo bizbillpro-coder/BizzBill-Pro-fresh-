@@ -29,6 +29,8 @@ import type {
   ThermalPaperWidth,
   ThermalPrintDensity,
   ThermalQrMode,
+  ThermalFontMode,
+  ThermalRasterFontFamily,
 } from '../types';
 
 interface ThermalPrinterSettingsProps {
@@ -683,6 +685,43 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                   <option value="extra_dark">Extra Dark (Low-sensitivity paper rolls)</option>
                 </select>
               </label>
+
+              <label className="flex flex-col gap-1 font-medium">
+                Physical Receipt Font Mode
+                <select
+                  value={config.printFontMode || 'native_escpos'}
+                  onChange={(e) => updateConfig({ printFontMode: e.target.value as ThermalFontMode })}
+                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
+                >
+                  <option value="native_escpos">Native ESC/POS Fonts (fastest)</option>
+                  <option value="raster_font">Raster Font — choose font family</option>
+                  <option value="raster_monospace">Fully Monospace Raster (consistent)</option>
+                </select>
+              </label>
+
+              {config.printFontMode === 'raster_font' && (
+                <label className="flex flex-col gap-1 font-medium">
+                  Raster Font Family
+                  <select
+                    value={config.rasterFontFamily || 'DejaVu Sans Mono'}
+                    onChange={(e) => updateConfig({ rasterFontFamily: e.target.value as ThermalRasterFontFamily })}
+                    className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
+                  >
+                    <option value="DejaVu Sans Mono">DejaVu Sans Mono</option>
+                    <option value="Liberation Mono">Liberation Mono</option>
+                    <option value="Courier New">Courier New</option>
+                    <option value="Arial">Arial</option>
+                  </select>
+                </label>
+              )}
+
+              <div className="sm:col-span-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-3 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                <strong>Native ESC/POS</strong> uses the printer's built-in font and is usually fastest.
+                <strong> Raster Font</strong> prints using the selected app font. <strong>Fully Monospace Raster</strong>
+                converts every receipt text line to bitmap dots for a consistent fixed-width appearance.
+                Raster modes can take longer and send more data. Font availability depends on the Android WebView;
+                unavailable families fall back to a generic font.
+              </div>
 
               <label className="flex flex-col gap-1 font-medium">
                 Character Size (ESC/POS Font)
