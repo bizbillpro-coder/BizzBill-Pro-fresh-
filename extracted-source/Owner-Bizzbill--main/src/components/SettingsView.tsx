@@ -877,7 +877,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
-                              i === idx ? { ...x, productCodeLength: parseInt(e.target.value, 10) || 1 } : x
+                              i === idx ? { ...x, productCodeLength: parseInt(e.target.value, 10) || 0 } : x
                             )
                           )
                         }
@@ -906,7 +906,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
-                              i === idx ? { ...x, valueLength: parseInt(e.target.value, 10) || 1 } : x
+                              i === idx ? { ...x, valueLength: parseInt(e.target.value, 10) || 0 } : x
                             )
                           )
                         }
