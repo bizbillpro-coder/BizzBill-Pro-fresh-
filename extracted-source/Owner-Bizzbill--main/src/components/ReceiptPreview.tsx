@@ -32,13 +32,6 @@ interface ReceiptPreviewProps {
   onOpenPrinterSettings?: () => void;
 }
 
-const MEASUREMENT_LABELS: Record<string, string> = {
-  manual_weight: 'Manual Wt',
-  direct_scale: 'Live Scale',
-  barcode_weight_label: 'Scale Barcode (Wt)',
-  barcode_price_label: 'Scale Barcode (Price)',
-};
-
 function readSavedPaperSize(tenantId: string, fallback: ReceiptPaperSize): ReceiptPaperSize {
   const safeFallback: ReceiptPaperSize = fallback === '58mm' ? '58mm' : '80mm';
   if (typeof window === 'undefined') return safeFallback;
@@ -134,11 +127,11 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   useEffect(() => {
     let active = true;
     const qrAmount = invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal;
-    if (cfg.showUpiQr && tenant.upiId && qrAmount > 0) {
+    if (layout.upi.visible) {
       generateUpiQrDataUrl(
-        tenant.upiId,
-        tenant.upiMerchantName || tenant.businessName,
-        qrAmount,
+        layout.upi.id,
+        layout.upi.merchantName,
+        layout.upi.amount,
         invoice.invoiceNumber
       )
         .then((url) => {
@@ -153,7 +146,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     return () => {
       active = false;
     };
-  }, [cfg.showUpiQr, tenant.upiId, tenant.upiMerchantName, tenant.businessName, invoice.balanceDue, invoice.grandTotal, invoice.invoiceNumber]);
+  }, [layout.upi.visible, layout.upi.id, layout.upi.merchantName, layout.upi.amount, invoice.invoiceNumber]);
 
   const handleSizeSelect = (sz: ReceiptPaperSize) => {
     setPaperSize(sz);
@@ -680,79 +673,32 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {/* Totals Block */}
             <div className="mt-2 pt-1.5 border-t border-black space-y-1 text-[0.9em] tabular-nums">
-              <div className="flex justify-between">
-                <span className="text-black">Subtotal ({invoice.items.length} items)</span>
-                <span>{formatINR(invoice.subtotal)}</span>
-              </div>
-              {invoice.itemDiscountTotal + invoice.billDiscount > 0 && (
-                <div className="flex justify-between text-black">
-                  <span>Total Discount</span>
-                  <span>-{formatINR(invoice.itemDiscountTotal + invoice.billDiscount)}</span>
+              {layout.totals.map((line, index) => (
+                <div key={index} className={index === 0 ? 'flex justify-between' : 'flex justify-between text-black'}>
+                  <span>{line.label}</span>
+                  <span>{line.amount < 0 ? '-' : ''}{formatINR(Math.abs(line.amount))}</span>
                 </div>
-              )}
-              {cfg.showGstBreakup && invoice.taxTotal > 0 && (
-                <>
-                  <div className="flex justify-between text-[0.85em] text-black">
-                    <span>Taxable Value</span>
-                    <span>{formatINR(invoice.taxableTotal)}</span>
-                  </div>
-                  {invoice.isInterState ? (
-                    <div className="flex justify-between text-[0.85em] text-black">
-                      <span>IGST</span>
-                      <span>{formatINR(invoice.igstTotal)}</span>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="flex justify-between text-[0.85em] text-black">
-                        <span>CGST</span>
-                        <span>{formatINR(invoice.cgstTotal)}</span>
-                      </div>
-                      <div className="flex justify-between text-[0.85em] text-black">
-                        <span>SGST</span>
-                        <span>{formatINR(invoice.sgstTotal)}</span>
-                      </div>
-                    </>
-                  )}
-                </>
-              )}
+              ))}
 
               <div className="pt-1.5 mt-1 font-bold text-[1.2em]">
                 <div aria-hidden="true" className="h-[2px] w-full bg-black mb-1.5" />
                 <div className="flex items-center justify-between">
                   <span>GRAND TOTAL</span>
-                  <span style={{ color: accent }}>{formatINR(invoice.grandTotal)}</span>
+                  <span style={{ color: accent }}>{formatINR(layout.grandTotal)}</span>
                 </div>
                 <div aria-hidden="true" className="h-[2px] w-full bg-black mt-1.5" />
               </div>
 
-              <div className="flex justify-between text-[0.88em]">
-                <span className="text-black">
-                  Paid ({invoice.paymentMethod.replace('_', ' ').toUpperCase()})
-                </span>
-                <span className="font-medium">{formatINR(invoice.amountPaid)}</span>
-              </div>
-
-              {invoice.paymentSplits && invoice.paymentSplits.length > 1 && (
-                <div className="text-[0.78em] text-black pl-2 space-y-0.5">
-                  {invoice.paymentSplits.map((sp, i) => (
-                    <div key={i} className="flex justify-between">
-                      <span>· {sp.method.replace('_', ' ').toUpperCase()}</span>
-                      <span>{formatINR(sp.amount)}</span>
-                    </div>
-                  ))}
+              {layout.payments.map((line, index) => (
+                <div key={index} className={line.emphasized ? 'flex justify-between text-black font-semibold' : 'flex justify-between text-[0.88em]'}>
+                  <span>{line.label}</span>
+                  <span>{formatINR(line.amount)}</span>
                 </div>
-              )}
+              ))}
 
-              {invoice.balanceDue > 0 && (
-                <div className="flex justify-between text-black font-semibold">
-                  <span>Balance Due</span>
-                  <span>{formatINR(invoice.balanceDue)}</span>
-                </div>
-              )}
-
-              {cfg.showSavingsSummary && mrpSavings > 0.5 && (
+              {layout.savings > 0 && (
                 <div className="mt-1.5 py-1 text-center text-[0.84em] font-semibold">
-                  You Saved {formatINR(mrpSavings)} on MRP!
+                  You Saved {formatINR(layout.savings)} on MRP!
                 </div>
               )}
             </div>
@@ -760,9 +706,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {/* Extra Artwork Beside Total or Decorative Stamp */}
             {(stampLabel || (cfg.extraArtworkPlacement === 'beside-total' && extraArtworkEl)) && (
               <div className="mt-2.5 flex items-center justify-center gap-3">
-                {stampLabel && (
+                {layout.stampLabel && (
                   <div className="text-[0.78em] font-bold tracking-wide uppercase">
-                    [ {stampLabel} ]
+                    [ {layout.stampLabel} ]
                   </div>
                 )}
                 {cfg.extraArtworkPlacement === 'beside-total' && extraArtworkEl}
@@ -774,24 +720,24 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               <div className="mt-3 pt-2 border-t-2 border-black flex flex-col items-center">
                 <img src={upiQrUrl} alt="Dynamic UPI Payment QR" className="w-28 h-28" />
                 <div className="text-[0.78em] font-medium text-black mt-1">
-                  Scan UPI QR - {formatINR(invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal)}
+                  Scan UPI QR - {formatINR(layout.upi.amount)}
                 </div>
-                <div className="text-[0.74em] text-black">{tenant.upiId}</div>
+                <div className="text-[0.74em] text-black">{layout.upi.id}</div>
               </div>
             )}
 
             {/* Signature appears before the invoice note, matching ESC/POS output. */}
-            {cfg.showSignatureBox && (
+            {layout.signature.visible && (
               <div className="mt-5 pt-2 flex justify-end">
                 <div className="text-center">
                   <div className="w-32 border-b border-black mb-1" />
-                  <div className="text-[0.78em] text-black">{cfg.signatureLabel}</div>
+                  <div className="text-[0.78em] text-black">{layout.signature.label}</div>
                 </div>
               </div>
             )}
 
             {/* Invoice note follows the signature, matching ESC/POS output. */}
-            {invoice.notes?.trim() && (
+            {layout.note && (
               <div className="mt-2 pt-1.5 border-t-2 border-black text-[0.82em]">
                 <span className="font-semibold">Note: </span>{invoice.notes}
               </div>
@@ -805,14 +751,14 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {/* Footer */}
             <div className="text-center space-y-1">
-              {cfg.thankYouMessage && (
-                <div className="font-semibold text-[0.9em]">{cfg.thankYouMessage}</div>
+              {layout.footer.thankYou && (
+                <div className="font-semibold text-[0.9em]">{layout.footer.thankYou}</div>
               )}
-              {cfg.termsText && (
-                <div className="text-[0.75em] text-black leading-tight">{cfg.termsText}</div>
+              {layout.footer.terms && (
+                <div className="text-[0.75em] text-black leading-tight">{layout.footer.terms}</div>
               )}
-              {cfg.footerNote && (
-                <div className="text-[0.72em] text-black pt-0.5">{cfg.footerNote}</div>
+              {layout.footer.note && (
+                <div className="text-[0.72em] text-black pt-0.5">{layout.footer.note}</div>
               )}
             </div>
           </div>
