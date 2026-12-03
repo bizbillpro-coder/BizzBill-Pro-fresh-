@@ -875,8 +875,20 @@ export async function buildInvoiceEscPosBytes(
   enc.align('left').rule(layout.artwork.border);
 
   // 3. Invoice Meta & Customer Details
-  const billDateTime = [layout.invoiceMeta.date, layout.invoiceMeta.time].filter(Boolean).join(' ');
-  enc.bold(true).leftRight(`Bill: ${layout.invoiceMeta.number}`, billDateTime).bold(false);
+  const billLabel = `Bill: ${layout.invoiceMeta.number}`;
+  const billDate = layout.invoiceMeta.date || '';
+  const billTime = layout.invoiceMeta.time || '';
+  const billDateTime = [billDate, billTime].filter(Boolean).join(' ');
+  // Keep the date/time on the right. If the bill label leaves insufficient room,
+  // place the date and time on separate right-aligned lines instead of squeezing them.
+  if (thermalTextWidth(billLabel) + thermalTextWidth(billDateTime) + 1 <= enc.cols) {
+    enc.bold(true).leftRight(billLabel, billDateTime).bold(false);
+  } else {
+    enc.bold(true).line(billLabel).bold(false);
+    if (billDate) enc.align('right').line(billDate);
+    if (billTime) enc.align('right').line(billTime);
+    enc.align('left');
+  }
   if (layout.invoiceMeta.customerName) enc.wrapped(`Cust: ${layout.invoiceMeta.customerName}`);
   if (layout.invoiceMeta.customerPhone) enc.line(`Phone: ${layout.invoiceMeta.customerPhone}`);
   if (layout.invoiceMeta.customerGstin) enc.line(`Cust GSTIN: ${layout.invoiceMeta.customerGstin}`);
