@@ -721,29 +721,26 @@ export async function buildInvoiceEscPosBytes(
     const serialCol = tableCols.serial;
     const amtCol = tableCols.amount;
     const rateCol = tableCols.rate;
+    const mrpCol = tableCols.mrp;
     const qtyCol = tableCols.qty;
     const nameCol = tableCols.item;
 
     const padR = (s: string, len: number) => fitThermalText(s, len, 'left');
     const padL = (s: string, len: number) => fitThermalText(s, len, 'right');
+    const tableRow = (serial: string, name: string, qty: string, mrp: string, rate: string, amount: string) =>
+      [padL(serial, serialCol), padR(name, nameCol), padL(qty, qtyCol), padL(mrp, mrpCol), padL(rate, rateCol), padL(amount, amtCol)].join('|');
 
-    enc
-      .bold(true)
-      .line(
-        `${padL('NO.', serialCol)} ${padR('ITEM', nameCol)} ${padL('QTY', qtyCol)} ${padL('RATE', rateCol)} ${padL('AMOUNT', amtCol)}`
-      )
-      .bold(false);
+    enc.bold(true).line(tableRow('NO.', 'ITEM', 'QTY', 'MRP', 'RATE', 'AMOUNT')).bold(false);
     enc.rule('single');
 
     for (const [index, item] of layout.items.entries()) {
       const nameLines = wrapText(item.name, nameCol);
       const qtyStr = item.quantity;
+      const mrpStr = formatNum(item.mrp);
       const rateStr = formatNum(item.rate);
       const amtStr = formatNum(item.amount);
-      enc.line(
-        `${padL(String(index + 1), serialCol)} ${padR(nameLines[0] || item.name, nameCol)} ${padL(qtyStr, qtyCol)} ${padL(rateStr, rateCol)} ${padL(amtStr, amtCol)}`
-      );
-      for (let i = 1; i < nameLines.length; i++) enc.line(`${' '.repeat(serialCol + 1)}${nameLines[i]}`);
+      enc.line(tableRow(String(index + 1), nameLines[0] || item.name, qtyStr, mrpStr, rateStr, amtStr));
+      for (let i = 1; i < nameLines.length; i++) enc.line(`${' '.repeat(serialCol)}|${nameLines[i]}`);
       if (item.metadata.length > 0) enc.wrapped(`  ${item.metadata.join(' | ')}`);
     }
   }
