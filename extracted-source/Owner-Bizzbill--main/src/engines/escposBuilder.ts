@@ -189,7 +189,8 @@ export class EscPosEncoder {
     public readonly paperWidth: ThermalPaperWidth,
     public readonly charSize: ThermalCharSize,
     private readonly fontMode: 'native_escpos' | 'raster_font' | 'raster_monospace' = 'native_escpos',
-    private readonly rasterFontFamily: string = 'DejaVu Sans Mono'
+    private readonly rasterFontFamily: string = 'DejaVu Sans Mono',
+    private readonly rasterLineHeight: number = 1.25
   ) {
     this.cols = getPaperColumnWidth(paperWidth, charSize);
     this.maxDots = getPaperMaxDots(paperWidth);
@@ -280,19 +281,22 @@ export class EscPosEncoder {
     if (typeof document === 'undefined') return this;
     const baseSize = this.charSize === 'compact' ? 17 : this.charSize === 'large' ? 22 : 19;
     const fontSize = baseSize * this.activeScaleHeight;
-    const height = Math.max(20, Math.ceil(fontSize * 1.55 + 6));
     const canvas = document.createElement('canvas');
     canvas.width = this.maxDots;
-    canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) return this;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#000000';
     const family = this.fontMode === 'raster_monospace'
       ? '"DejaVu Sans Mono", "Noto Sans Kannada", monospace'
       : '"' + this.rasterFontFamily + '", "Noto Sans Kannada", sans-serif';
     ctx.font = (this.activeBold ? '700 ' : '400 ') + fontSize + 'px ' + family;
+    const metrics = ctx.measureText(text || ' ');
+    const glyphHeight = (metrics.actualBoundingBoxAscent || fontSize * 0.8) +
+      (metrics.actualBoundingBoxDescent || fontSize * 0.2);
+    const height = Math.max(1, Math.ceil(glyphHeight + 2), Math.ceil(fontSize * this.rasterLineHeight));
+    canvas.height = height;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000000';
     ctx.textAlign = this.activeAlign;
     ctx.textBaseline = 'middle';
     const widthScale = this.activeScaleWidth;
@@ -764,7 +768,8 @@ export async function buildInvoiceEscPosBytes(
     printerCfg.paperWidth,
     printerCfg.characterSize,
     printerCfg.printFontMode || 'native_escpos',
-    rasterFontFamily
+    rasterFontFamily,
+    Math.max(1, Math.min(1.8, Number(printerCfg.rasterLineHeight) || 1.25))
   );
   const is58 = printerCfg.paperWidth === '58mm';
 
