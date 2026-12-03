@@ -13,6 +13,7 @@
  */
 
 import QRCode from 'qrcode';
+import JsBarcode from 'jsbarcode';
 import { formatDateDisplay, formatQty } from './financial';
 import { buildUpiUri } from './receiptPdf';
 import {
@@ -498,6 +499,44 @@ function renderMonogramLogoImageData(text: string, maxDots: number): ImageData |
   return ctx.getImageData(0, 0, size, size);
 }
 
+async function renderInvoiceBarcodeImageData(
+  invoiceNumber: string,
+  maxDots: number
+): Promise<ImageData | null> {
+  if (typeof document === 'undefined' || !invoiceNumber.trim()) return null;
+  try {
+    const source = document.createElement('canvas');
+    JsBarcode(source, invoiceNumber.trim(), {
+      format: 'CODE128',
+      displayValue: true,
+      width: 2,
+      height: 44,
+      margin: 4,
+      font: 'monospace',
+      fontSize: 12,
+      textMargin: 2,
+      background: '#FFFFFF',
+      lineColor: '#000000',
+    });
+    const targetWidth = Math.min(maxDots - 24, source.width);
+    if (targetWidth < 80) return null;
+    const targetHeight = Math.max(1, Math.round(source.height * (targetWidth / source.width)));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, targetWidth, targetHeight);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(source, 0, 0, targetWidth, targetHeight);
+    return ctx.getImageData(0, 0, targetWidth, targetHeight);
+  } catch {
+    // An invalid/unsupported invoice number must never prevent bill printing.
+    return null;
+  }
+}
+
 async function renderQrRasterImageData(
   content: string,
   paperWidth: ThermalPaperWidth
@@ -625,6 +664,12 @@ export async function buildInvoiceEscPosBytes(
   }
   if (cfg.showCashierName && invoice.cashierName) {
     enc.line(`Cashier: ${invoice.cashierName}`);
+  }
+
+  // Invoice lookup barcode: Code 128 encodes only the bill number, not customer data.
+  const invoiceBarcode = await renderInvoiceBarcodeImageData(invoice.invoiceNumber, enc.maxDots);
+  if (invoiceBarcode) {
+    enc.align('center').rasterImageData(invoiceBarcode, printerCfg.printDensity).align('left');
   }
 
   enc.rule('single');
