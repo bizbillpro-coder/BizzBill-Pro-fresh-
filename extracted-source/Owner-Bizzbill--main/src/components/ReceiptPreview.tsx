@@ -31,16 +31,6 @@ interface ReceiptPreviewProps {
   onOpenPrinterSettings?: () => void;
 }
 
-const FONT_CSS_MAP: Record<ReceiptConfig['fontFamily'], string> = {
-  'JetBrains Mono': "'JetBrains Mono', monospace",
-  'IBM Plex Mono': "'IBM Plex Mono', monospace",
-  'Plus Jakarta Sans': "'Plus Jakarta Sans', 'Noto Sans Kannada', sans-serif",
-  'DM Sans': "'DM Sans', 'Noto Sans Kannada', sans-serif",
-  Manrope: "'Manrope', 'Noto Sans Kannada', sans-serif",
-  'Playfair Display': "'Playfair Display', Georgia, serif",
-  'Noto Sans Kannada': "'Noto Sans Kannada', 'DM Sans', sans-serif",
-};
-
 const MEASUREMENT_LABELS: Record<string, string> = {
   manual_weight: 'Manual Wt',
   direct_scale: 'Live Scale',
@@ -225,11 +215,14 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     printerConfig.characterSize === 'compact'
       ? { item: '50%', qty: '14.0625%', rate: '15.625%', amount: '15.625%' }
       : { item: '35.5556%', qty: '20%', rate: '22.2222%', amount: '22.2222%' };
-  const baseFontPx =
-    (isCompactPaper ? 10 : 11.5) *
-    (cfg.fontSizeScale === 'compact' ? 0.9 : cfg.fontSizeScale === 'large' ? 1.12 : 1);
+  const baseFontPx = printerConfig.characterSize === 'compact' ? 9 : 11.5;
+  const previewColumnCount =
+    paperSize === '58mm'
+      ? printerConfig.characterSize === 'compact' ? 42 : 32
+      : printerConfig.characterSize === 'compact' ? 64 : 48;
 
-  const accent = cfg.monochromeThermal ? '#0F172A' : cfg.accentColor || '#059669';
+  // Preview typography and artwork stay in the printer's plain monochrome text style.
+  const accent = '#000000';
 
   const renderLogo = () => {
     if (!cfg.showLogo) return null;
@@ -279,32 +272,32 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   const renderBorderArtwork = () => {
     if (cfg.borderArtwork === 'none') return null;
     if (cfg.borderArtwork === 'double-line') {
-      return <div className="my-2 border-y-[3px] border-double" style={{ borderColor: accent }} />;
+      return <div className="my-2 overflow-hidden whitespace-nowrap text-[9px] leading-none tracking-normal">{'='.repeat(previewColumnCount)}</div>;
     }
     if (cfg.borderArtwork === 'geometric') {
       return (
         <div
-          className="my-2 text-center tracking-[0.25em] text-[9px] select-none overflow-hidden whitespace-nowrap"
+          className="my-2 text-[9px] leading-none tracking-normal select-none overflow-hidden whitespace-nowrap"
           style={{ color: accent }}
         >
-          ◆ ◇ ◆ ◇ ◆ ◇ ◆ ◇ ◆ ◇ ◆ ◇ ◆ ◇ ◆ ◇
+          {'<>'.repeat(Math.ceil(previewColumnCount / 2)).slice(0, previewColumnCount)}
         </div>
       );
     }
     if (cfg.borderArtwork === 'scalloped') {
       return (
         <div
-          className="my-2 text-center tracking-[0.15em] text-[10px] select-none overflow-hidden whitespace-nowrap"
+          className="my-2 text-[9px] leading-none tracking-normal select-none overflow-hidden whitespace-nowrap"
           style={{ color: accent }}
         >
-          • ✦ • ✦ • ✦ • ✦ • ✦ • ✦ • ✦ • ✦ •
+          {'* '.repeat(Math.ceil(previewColumnCount / 2)).slice(0, previewColumnCount)}
         </div>
       );
     }
     if (cfg.borderArtwork === 'classic-frame') {
-      return <div className="my-2 h-[2px] w-full" style={{ backgroundColor: accent }} />;
+      return <div className="my-2 overflow-hidden whitespace-nowrap text-[9px] leading-none tracking-normal">{'-'.repeat(previewColumnCount)}</div>;
     }
-    return <div className="my-2 border-t border-dashed border-slate-400" />;
+    return <div className="my-2 overflow-hidden whitespace-nowrap text-[9px] leading-none tracking-normal">{'-'.repeat(previewColumnCount)}</div>;
   };
 
   const stampLabel =
@@ -495,7 +488,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
           ref={receiptRef}
           style={{
             width: `${widthPx}px`,
-            fontFamily: FONT_CSS_MAP[cfg.fontFamily] || FONT_CSS_MAP['JetBrains Mono'],
+            fontFamily: 'monospace',
             fontSize: `${baseFontPx}px`,
             lineHeight: cfg.lineHeight || 1.4,
             borderColor: cfg.borderArtwork === 'classic-frame' ? accent : undefined,
