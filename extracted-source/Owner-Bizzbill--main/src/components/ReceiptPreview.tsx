@@ -446,18 +446,14 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
         >
           {/* Header Block */}
           <div className="relative z-10">
-            {layout.header.invoiceTitle && (
-              <div
-                style={{ color: accent }}
-                className={`text-center font-bold ${cfg.headerUppercase ? 'uppercase' : ''}`}
-              >
-                {layout.header.invoiceTitle}
-              </div>
-            )}
-
             {layout.header.logoPlacement === 'header-split' ? (
               <div className="flex flex-col items-center text-center mb-2">
                 {renderLogo()}
+                {layout.header.invoiceTitle && (
+                  <div className={`text-center font-bold ${cfg.headerUppercase ? 'uppercase' : ''}`}>
+                    {layout.header.invoiceTitle}
+                  </div>
+                )}
                 <div className="w-full min-w-0 text-center">
                   <div
                     className={`text-[2em] leading-tight ${
@@ -493,6 +489,11 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                       {renderLogo()}
                     </div>
                     {layout.artwork.placement === 'header-right' && extraArtworkEl}
+                  </div>
+                )}
+                {layout.header.invoiceTitle && (
+                  <div className={`text-center font-bold ${cfg.headerUppercase ? 'uppercase' : ''}`}>
+                    {layout.header.invoiceTitle}
                   </div>
                 )}
                 <div
