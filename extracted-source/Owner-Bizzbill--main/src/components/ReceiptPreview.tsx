@@ -627,6 +627,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   </tr>
                 ) : (
                   <tr>
+                    <th className="text-right py-0 font-bold">NO.</th>
                     <th className="text-left py-0 font-bold">ITEM / QTY x RATE</th>
                     <th className="text-right py-0 font-bold">AMOUNT</th>
                   </tr>
