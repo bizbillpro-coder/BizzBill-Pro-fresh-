@@ -8,7 +8,6 @@ import {
   Settings2,
 } from 'lucide-react';
 import { useThermalPrinter } from '../context/ThermalPrinterContext';
-import { formatINR } from '../engines/financial';
 import { createReceiptLayoutModel, getReceiptColumnWidths } from '../engines/receiptLayout';
 import {
   buildWhatsAppInvoiceUrl,
@@ -31,6 +30,11 @@ interface ReceiptPreviewProps {
   onPaperSizeChange?: (size: ReceiptPaperSize) => void;
   onOpenPrinterSettings?: () => void;
 }
+
+const formatThermalRs = (amount: number): string => {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return `Rs.${safe.toFixed(2)}`;
+};
 
 export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   invoice,
@@ -666,7 +670,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               {layout.totals.map((line, index) => (
                 <div key={index} className={index === 0 ? 'flex justify-between' : 'flex justify-between text-black'}>
                   <span>{line.label}</span>
-                  <span>{line.amount < 0 ? '-' : ''}{formatINR(Math.abs(line.amount))}</span>
+                  <span>{line.amount < 0 ? '-' : ''}{formatThermalRs(Math.abs(line.amount))}</span>
                 </div>
               ))}
 
@@ -677,7 +681,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 </div>
                 <div className="flex items-center justify-between">
                   <span>GRAND TOTAL</span>
-                  <span style={{ color: accent }}>{formatINR(layout.grandTotal)}</span>
+                  <span style={{ color: accent }}>{formatThermalRs(layout.grandTotal)}</span>
                 </div>
                 {layout.artwork.placement === 'beside-total' && extraArtworkEl && (
                   <div className="w-full flex justify-end">{extraArtworkEl}</div>
@@ -691,13 +695,13 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               {layout.payments.map((line, index) => (
                 <div key={index} className={line.emphasized ? 'flex justify-between text-black font-semibold' : 'flex justify-between '}>
                   <span>{line.label}</span>
-                  <span>{line.amount < 0 ? '-' : ''}{formatINR(Math.abs(line.amount))}</span>
+                  <span>{line.amount < 0 ? '-' : ''}{formatThermalRs(Math.abs(line.amount))}</span>
                 </div>
               ))}
 
               {layout.savings > 0 && (
                 <div className="text-center font-semibold">
-                  You Saved {formatINR(layout.savings)} on MRP!
+                  You Saved {formatThermalRs(layout.savings)} on MRP!
                 </div>
               )}
             </div>
@@ -712,7 +716,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {/* UPI heading, QR and ID follow the same order as ESC/POS output. */}
             {shouldShowUpiQr && (
               <div className="border-t border-black flex flex-col items-center">
-                <div className="font-bold">Scan UPI QR - {formatINR(layout.upi.amount)}</div>
+                <div className="font-bold">Scan UPI QR - {formatThermalRs(layout.upi.amount)}</div>
                 {upiQrUrl && (
                   <img
                     src={upiQrUrl}
