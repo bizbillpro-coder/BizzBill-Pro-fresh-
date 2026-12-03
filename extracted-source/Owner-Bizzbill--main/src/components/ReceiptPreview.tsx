@@ -576,11 +576,13 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {renderBorderArtwork()}
 
-            {/* Bill date and creation timestamp share the bill header line. */}
+            {/* Bill date and timestamp stay right-aligned; the timestamp can wrap when needed. */}
             <div className="tabular-nums">
-              <div className="flex justify-between font-bold">
-                <span>Bill: {layout.invoiceMeta.number}</span>
-                <span>{[layout.invoiceMeta.date, layout.invoiceMeta.time].filter(Boolean).join(' ')}</span>
+              <div className="flex flex-wrap items-start gap-x-2 font-bold">
+                <span className="shrink-0">Bill: {layout.invoiceMeta.number}</span>
+                <span className="ml-auto max-w-full text-right whitespace-normal break-words">
+                  {[layout.invoiceMeta.date, layout.invoiceMeta.time].filter(Boolean).join(' ')}
+                </span>
               </div>
               {layout.invoiceMeta.customerName && (
                 <div>Cust: {layout.invoiceMeta.customerName}</div>
