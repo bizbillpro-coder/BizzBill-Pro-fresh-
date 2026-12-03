@@ -12,7 +12,6 @@ import { formatDateDisplay, formatINR, formatQty } from '../engines/financial';
 import { isAndroidDevice } from '../engines/hardwarePermissions';
 import {
   buildWhatsAppInvoiceUrl,
-  exportInvoicePdf,
   generateUpiQrDataUrl,
 } from '../engines/receiptPdf';
 import {
@@ -181,35 +180,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
   const handlePrintInvoice = async (allowReprint = false) => {
     setPrintStatus(null);
-    const isDocumentPaper = paperSize === 'A4' || paperSize === 'A5';
-
-    if (isDocumentPaper) {
-      setConfirmingReprint(false);
-      setPrinting(true);
-      try {
-        await exportInvoicePdf(
-          invoice,
-          { ...tenant, receiptConfig: cfg },
-          paperSize,
-          'print'
-        );
-        setPrintStatus({
-          kind: 'transmitted',
-          message: isAndroidDevice()
-            ? 'Android system print dialog opened. Select your Canon G3012 (or another configured printer) and confirm.'
-            : 'Browser print dialog requested for the document invoice.',
-        });
-      } catch (err) {
-        setPrintStatus({
-          kind: 'error',
-          message: err instanceof Error ? err.message : 'Document print job failed.',
-        });
-      } finally {
-        setPrinting(false);
-      }
-      return;
-    }
-
     if (printerInfo.status !== 'connected') {
       setPrintStatus({
         kind: 'error',
@@ -249,21 +219,10 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     }
   };
 
-  const widthPx =
-    paperSize === '58mm'
-      ? 264
-      : paperSize === '80mm'
-      ? 340
-      : paperSize === 'A5'
-      ? 480
-      : paperSize === 'A4'
-      ? 620
-      : Math.max(240, Math.min(640, Math.round((cfg.customWidthMm || 80) * 4.2)));
-
+  const widthPx = paperSize === '58mm' ? 264 : 340;
   const isCompactPaper = paperSize === '58mm';
-  const isDocumentPaper = paperSize === 'A4' || paperSize === 'A5';
   const baseFontPx =
-    (isCompactPaper ? 10 : paperSize === '80mm' ? 11.5 : 12.5) *
+    (isCompactPaper ? 10 : 11.5) *
     (cfg.fontSizeScale === 'compact' ? 0.9 : cfg.fontSizeScale === 'large' ? 1.12 : 1);
 
   const accent = cfg.monochromeThermal ? '#0F172A' : cfg.accentColor || '#059669';
@@ -402,16 +361,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               disabled={printing}
               onClick={() => void handlePrintInvoice(false)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50 transition whitespace-nowrap ${
-                isDocumentPaper || printerInfo.status === 'connected'
+                printerInfo.status === 'connected'
                   ? 'bg-emerald-600'
                   : 'bg-slate-800 dark:bg-slate-700'
               }`}
               title={
-                isDocumentPaper
-                  ? isAndroidDevice()
-                    ? `Open Android system print dialog for ${paperSize}`
-                    : `Open browser print dialog for ${paperSize}`
-                  : printerInfo.status === 'connected'
+                printerInfo.status === 'connected'
                   ? `Send ESC/POS receipt to ${printerInfo.printerName}`
                   : 'Thermal printer disconnected — click to view connection error'
               }
@@ -419,8 +374,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               <Printer className="w-3.5 h-3.5" />
               {printing
                 ? 'Sending to Printer...'
-                : isDocumentPaper
-                ? `Print ${paperSize}`
                 : previousPrintRecord
                 ? 'Reprint Invoice'
                 : 'Print Invoice'}
