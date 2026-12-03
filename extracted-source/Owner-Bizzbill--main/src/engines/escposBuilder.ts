@@ -589,7 +589,8 @@ function render80mmItemTableImageData(
   items: Array<{ name: string; quantity: string; mrp: number; rate: number; amount: number; metadata: string[] }>,
   columns: ReturnType<typeof getReceiptColumnWidths>,
   charSize: ThermalCharSize,
-  maxDots: number
+  maxDots: number,
+  boldItemDetails: boolean
 ): ImageData | null {
   if (typeof document === 'undefined') return null;
   const cell = maxDots / columns.total;
@@ -623,7 +624,7 @@ function render80mmItemTableImageData(
   const drawCell = (value: string, col: number, y: number, align: 'left' | 'right' = 'left', bold = false, size = fontPx) => {
     const x = starts[col];
     const w = widths[col] * cell;
-    ctx.font = `${bold ? '900 ' : '700 '}${size}px monospace`;
+    ctx.font = `${bold ? '900 ' : '400 '}${size}px monospace`;
     ctx.textAlign = align;
     ctx.fillText(value, align === 'right' ? x + w - 3 : x + 3, y, Math.max(1, w - 6));
   };
@@ -642,19 +643,19 @@ function render80mmItemTableImageData(
     lines.forEach((nameLine, lineIndex) => {
       const mid = y + rowH / 2;
       if (lineIndex === 0) {
-        drawCell(String(index + 1), 0, mid, 'right');
-        drawCell(nameLine, 1, mid, 'left');
-        drawCell(item.quantity, 2, mid, 'right');
-        drawCell(formatNum(item.mrp), 3, mid, 'right');
-        drawCell(formatNum(item.rate), 4, mid, 'right');
-        drawCell(formatNum(item.amount), 5, mid, 'right');
+        drawCell(String(index + 1), 0, mid, 'right', true);
+        drawCell(nameLine, 1, mid, 'left', boldItemDetails);
+        drawCell(item.quantity, 2, mid, 'right', boldItemDetails);
+        drawCell(formatNum(item.mrp), 3, mid, 'right', boldItemDetails);
+        drawCell(formatNum(item.rate), 4, mid, 'right', boldItemDetails);
+        drawCell(formatNum(item.amount), 5, mid, 'right', boldItemDetails);
       } else {
         drawCell(nameLine, 1, mid, 'left');
       }
       y += rowH;
     });
     metadataRows[index].forEach((metadataLine) => {
-      drawCell(metadataLine, 1, y + rowH / 2, 'left', false, fontPx - 2);
+      drawCell(metadataLine, 1, y + rowH / 2, 'left', boldItemDetails, fontPx - 2);
       y += rowH;
     });
     line(y, 2);
@@ -830,8 +831,8 @@ export async function buildInvoiceEscPosBytes(
       // to the item name so the narrow paper remains readable.
       enc.bold(true).wrapped(`${index + 1}. ${item.name}`).bold(false);
       const qtyRate = `${item.quantity} x ${formatNum(item.rate)}/${item.unit}`;
-      enc.leftRight(` ${qtyRate}`, formatNum(item.amount));
-      if (item.metadata.length > 0) enc.wrapped(` ${item.metadata.join(' | ')}`);
+      enc.bold(printerCfg.boldItemDetails !== false).leftRight(` ${qtyRate}`, formatNum(item.amount)).bold(false);
+      if (item.metadata.length > 0) enc.bold(printerCfg.boldItemDetails !== false).wrapped(` ${item.metadata.join(' | ')}`).bold(false);
     }
   } else {
     // 80mm wide format (48 or 64 cols)
@@ -847,7 +848,8 @@ export async function buildInvoiceEscPosBytes(
       layout.items,
       tableCols,
       printerCfg.characterSize,
-      enc.maxDots
+      enc.maxDots,
+      printerCfg.boldItemDetails !== false
     );
     if (tableImage) {
       enc.align('left').rasterImageData(tableImage, printerCfg.printDensity);
