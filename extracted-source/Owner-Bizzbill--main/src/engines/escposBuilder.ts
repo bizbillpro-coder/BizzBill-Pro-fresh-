@@ -290,8 +290,8 @@ export class EscPosEncoder {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#000000';
     const family = this.fontMode === 'raster_monospace'
-      ? '"DejaVu Sans Mono", monospace'
-      : '"' + this.rasterFontFamily + '", sans-serif';
+      ? '"DejaVu Sans Mono", "Noto Sans Kannada", monospace'
+      : '"' + this.rasterFontFamily + '", "Noto Sans Kannada", sans-serif';
     ctx.font = (this.activeBold ? '700 ' : '400 ') + fontSize + 'px ' + family;
     ctx.textAlign = this.activeAlign;
     ctx.textBaseline = 'middle';
