@@ -8,7 +8,8 @@ import {
   Settings2,
 } from 'lucide-react';
 import { useThermalPrinter } from '../context/ThermalPrinterContext';
-import { formatDateDisplay, formatINR, formatQty } from '../engines/financial';
+import { formatINR } from '../engines/financial';
+import { createReceiptLayoutModel } from '../engines/receiptLayout';
 import {
   buildWhatsAppInvoiceUrl,
   generateUpiQrDataUrl,
@@ -62,6 +63,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 }) => {
   const { info: printerInfo, config: printerConfig, printInvoice, hasInvoiceBeenPrinted } = useThermalPrinter();
   const cfg = configOverride || tenant.receiptConfig;
+  const layout = createReceiptLayoutModel(invoice, tenant, cfg, printerConfig.paperWidth);
   const [paperSize, setPaperSize] = useState<ReceiptPaperSize>(() =>
     paperSizeOverride === '58mm' || paperSizeOverride === '80mm'
       ? paperSizeOverride
@@ -256,7 +258,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     return (
       <img
         src={src}
-        alt={`${tenant.businessName} logo`}
+        alt={`${layout.header.businessName} logo`}
         referrerPolicy="no-referrer"
         style={{
           ...style,
@@ -311,8 +313,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   const usesUpi =
     invoice.paymentMethod === 'upi' ||
     (invoice.paymentSplits || []).some((split) => split.method === 'upi' && split.amount > 0);
-  const shouldShowUpiQr =
-    cfg.showUpiQr && Boolean(tenant.upiId) && (usesUpi || invoice.balanceDue > 0);
+  const shouldShowUpiQr = layout.upi.visible;
 
   return (
     <div className="flex flex-col gap-3">
@@ -412,7 +413,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
       {showActions && confirmingReprint && previousPrintRecord && (
         <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
           <span>
-            <strong>Duplicate print guard:</strong> Invoice {invoice.invoiceNumber} was already sent
+            <strong>Duplicate print guard:</strong> Invoice {layout.invoiceMeta.number} was already sent
             to <strong>{previousPrintRecord.printerName}</strong> ({previousPrintRecord.printCount}×).
             Print another copy?
           </span>
@@ -480,14 +481,14 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
         >
           {/* Header Block */}
           <div className="relative z-10">
-            {cfg.invoiceTitle && (
+            {layout.header.invoiceTitle && (
               <div
                 style={{ color: accent }}
                 className={`text-center tracking-wider mb-1 ${
                   cfg.headerBold ? 'font-bold' : 'font-medium'
                 } ${cfg.headerUppercase ? 'uppercase' : ''}`}
               >
-                {cfg.invoiceTitle}
+                {layout.header.invoiceTitle}
               </div>
             )}
 
@@ -502,11 +503,11 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   >
                     {tenant.businessName}
                   </div>
-                  {cfg.businessTagline && (
-                    <div className="text-[0.85em] text-black">{cfg.businessTagline}</div>
+                  {layout.header.tagline && (
+                    <div className="text-[0.85em] text-black">{layout.header.tagline}</div>
                   )}
-                  {tenant.address && (
-                    <div className="text-[0.82em] text-black">{tenant.address}</div>
+                  {layout.header.address && (
+                    <div className="text-[0.82em] text-black">{layout.header.address}</div>
                   )}
                 </div>
                 {cfg.extraArtworkPlacement === 'header-right' && extraArtworkEl}
@@ -552,15 +553,15 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             )}
 
             <div className="text-center text-[0.82em] text-black">
-              {tenant.phone && <div>Ph: {tenant.phone}</div>}
-              {cfg.showGstin && tenant.gstin && <div>GSTIN: {tenant.gstin}</div>}
+              {layout.header.phone && <div>Ph: {layout.header.phone}</div>}
+              {layout.header.gstin && <div>GSTIN: {layout.header.gstin}</div>}
             </div>
 
-            {cfg.promoBannerText && (
+            {layout.header.promoBanner && (
               <div className="mt-2 text-center">
                 <div className="h-[2px] w-full bg-black" />
                 <div style={{ color: accent }} className="py-1 text-[0.85em] font-semibold">
-                  {cfg.promoBannerText}
+                  {layout.header.promoBanner}
                 </div>
               </div>
             )}
@@ -575,30 +576,30 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </div>
               <div className="text-right">
                 <span className="text-black">Date: </span>
-                <span>{formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat)}</span>
+                <span>{layout.invoiceMeta.date}</span>
               </div>
               {cfg.showCustomerDetails && (
                 <div className="truncate">
                   <span className="text-black">Cust: </span>
-                  <span className="font-medium">{invoice.customerName || 'Walk-in'}</span>
+                  <span className="font-medium">{layout.invoiceMeta.customerName}</span>
                 </div>
               )}
-              {cfg.showCashierName && invoice.cashierName && (
+              {layout.invoiceMeta.cashierName && (
                 <div className="text-right truncate">
                   <span className="text-black">Cashier: </span>
-                  <span>{invoice.cashierName || 'Staff'}</span>
+                  <span>{layout.invoiceMeta.cashierName}</span>
                 </div>
               )}
-              {cfg.showCustomerDetails && invoice.customerPhone && (
+              {layout.invoiceMeta.customerPhone && (
                 <div className="col-span-2 text-[0.85em]">
                   <span className="text-black">Phone: </span>
-                  <span>{invoice.customerPhone}</span>
+                  <span>{layout.invoiceMeta.customerPhone}</span>
                 </div>
               )}
-              {cfg.showCustomerDetails && invoice.customerGstin && (
+              {layout.invoiceMeta.customerGstin && (
                 <div className="col-span-2 text-[0.85em]">
                   <span className="text-black">Cust GSTIN: </span>
-                  <span>{invoice.customerGstin}</span>
+                  <span>{layout.invoiceMeta.customerGstin}</span>
                 </div>
               )}
             </div>
@@ -637,43 +638,38 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {invoice.items.map((item) => (
+                {layout.items.map((item) => (
                   <tr key={item.id} className="align-top">
                     <td className="py-1.5 pr-1">
                       <div className="font-medium text-black leading-snug">
-                        {item.productName}
+                        {item.name}
                       </div>
                       <div className="text-[0.78em] text-black flex flex-wrap gap-x-2">
-                        {cfg.showHsn && item.hsn && <span>HSN:{item.hsn}</span>}
-                        {item.gstRate > 0 && <span>GST {item.gstRate}%</span>}
-                        {item.discountAmount > 0 && <span>Disc -{item.discountAmount.toFixed(2)}</span>}
-                        {cfg.showWeightMethodTag && item.measurementMethod !== 'standard' && (
-                          <span>{MEASUREMENT_LABELS[item.measurementMethod] || item.measurementMethod}</span>
-                        )}
+                        {item.metadata.map((meta, index) => <span key={index}>{meta}</span>)}
                       </div>
                     </td>
                     {paperSize === '80mm' ? (
                       <>
                         <td className="py-1.5 text-right whitespace-nowrap text-[0.78em]">
-                          {formatQty(item.enteredQty, item.enteredUnit)}
+                          {item.quantity}
                         </td>
                         <td className="py-1.5 text-right whitespace-nowrap text-[0.78em]">
-                          {item.unitPrice.toFixed(2)}
+                          {item.rate.toFixed(2)}
                         </td>
                         <td className="py-1.5 text-right font-semibold whitespace-nowrap text-[0.78em]">
-                          {item.lineTotal.toFixed(2)}
+                          {item.amount.toFixed(2)}
                         </td>
                       </>
                     ) : (
                       <>
                         <td className="py-1.5 text-right whitespace-nowrap text-[0.88em]">
-                          <div>{formatQty(item.enteredQty, item.enteredUnit)}</div>
+                          <div>{item.quantity}</div>
                           <div className="text-[0.82em] text-black">
-                            × ₹{item.unitPrice.toFixed(2)}/{item.baseUnit.toUpperCase()}
+                            × ₹{item.rate.toFixed(2)}/{item.unit}
                           </div>
                         </td>
                         <td className="py-1.5 text-right font-semibold whitespace-nowrap">
-                          ₹{item.lineTotal.toFixed(2)}
+                          ₹{item.amount.toFixed(2)}
                         </td>
                       </>
                     )}
