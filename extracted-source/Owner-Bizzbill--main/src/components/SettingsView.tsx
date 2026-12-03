@@ -43,7 +43,6 @@ import type {
   LogoPlacement,
   Product,
   ReceiptConfig,
-  ReceiptPaperSize,
   RegionalConfig,
   ScaleConfig,
   StampPreset,
