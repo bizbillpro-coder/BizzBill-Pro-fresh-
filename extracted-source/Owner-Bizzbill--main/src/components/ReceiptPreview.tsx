@@ -638,7 +638,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </div>
             )}
 
-            <div className="my-2 border-t border-dashed border-black" />
+            <div className="my-2 border-t-2 border-black" />
 
             {/* Line Items Table: 80mm mirrors the printer's ITEM / QTY / RATE / AMOUNT columns. */}
             <table className="w-full table-fixed border-collapse tabular-nums">
@@ -767,7 +767,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               )}
 
               {invoice.balanceDue > 0 && (
-                <div className="flex justify-between text-rose-700 font-semibold">
+                <div className="flex justify-between text-black font-semibold">
                   <span>Balance Due</span>
                   <span>{formatINR(invoice.balanceDue)}</span>
                 </div>
