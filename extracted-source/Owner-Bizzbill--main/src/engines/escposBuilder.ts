@@ -702,7 +702,6 @@ export async function buildInvoiceEscPosBytes(
 
   // 4. Itemized Table (Tailored cleanly for 58mm vs 80mm so zero clipping/overlapping ever happens)
   if (is58) {
-    const tableCols = getReceiptColumnWidths(printerCfg.paperWidth, printerCfg.characterSize);
     enc.bold(true).leftRight('ITEM / QTY x RATE', 'AMOUNT').bold(false);
     enc.rule('single');
     for (const item of layout.items) {
