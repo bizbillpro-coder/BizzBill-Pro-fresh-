@@ -15,6 +15,7 @@
 import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
 import { formatDateDisplay, formatQty } from './financial';
+import { createReceiptLayoutModel } from './receiptLayout';
 import { buildUpiUri } from './receiptPdf';
 import {
   SAMPLE_SHOP_LOGO_URL,
@@ -596,6 +597,7 @@ export async function buildInvoiceEscPosBytes(
   receiptCfgOverride?: ReceiptConfig
 ): Promise<Uint8Array> {
   const cfg = receiptCfgOverride || tenant.receiptConfig;
+  const layout = createReceiptLayoutModel(invoice, tenant, cfg, printerCfg.paperWidth);
   const enc = new EscPosEncoder(printerCfg.paperWidth, printerCfg.characterSize);
   const is58 = printerCfg.paperWidth === '58mm';
 
@@ -661,13 +663,13 @@ export async function buildInvoiceEscPosBytes(
 
   // 2. Header Block (Invoice Title, Business Name, Tagline, Address, Phone, GSTIN)
   enc.align('center');
-  if (cfg.invoiceTitle) {
-    enc.bold(true).line(cfg.headerUppercase ? cfg.invoiceTitle.toUpperCase() : cfg.invoiceTitle).bold(false);
+  if (layout.header.invoiceTitle) {
+    enc.bold(true).line(cfg.headerUppercase ? layout.header.invoiceTitle.toUpperCase() : layout.header.invoiceTitle).bold(false);
   }
 
   const shopName = cfg.headerUppercase
-    ? tenant.businessName.toUpperCase()
-    : tenant.businessName;
+    ? layout.header.businessName.toUpperCase()
+    : layout.header.businessName;
   enc.bold(cfg.headerBold !== false);
   // Double height + double width if it fits cleanly, otherwise double height
   if (shopName.length <= Math.floor(enc.cols / 2)) {
@@ -677,40 +679,22 @@ export async function buildInvoiceEscPosBytes(
   }
   enc.applyBaseFont().bold(false);
 
-  if (cfg.businessTagline) {
-    enc.wrapped(cfg.businessTagline);
-  }
-  if (tenant.address) {
-    enc.wrapped(tenant.address);
-  }
-  if (tenant.phone) {
-    enc.line(`Ph: ${tenant.phone}`);
-  }
-  if (cfg.showGstin && tenant.gstin) {
-    enc.bold(true).line(`GSTIN: ${tenant.gstin}`).bold(false);
-  }
-  if (cfg.promoBannerText) {
-    enc.rule('single').bold(true).wrapped(cfg.promoBannerText).bold(false);
+  if (layout.header.tagline) enc.wrapped(layout.header.tagline);
+  if (layout.header.address) enc.wrapped(layout.header.address);
+  if (layout.header.phone) enc.line(`Ph: ${layout.header.phone}`);
+  if (layout.header.gstin) enc.bold(true).line(`GSTIN: ${layout.header.gstin}`).bold(false);
+  if (layout.header.promoBanner) {
+    enc.rule('single').bold(true).wrapped(layout.header.promoBanner).bold(false);
   }
 
   enc.align('left').rule(cfg.borderArtwork);
 
   // 3. Invoice Meta & Customer Details
-  const formattedDate = formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat);
-  enc.bold(true).leftRight(`Bill: ${invoice.invoiceNumber}`, formattedDate).bold(false);
-
-  if (cfg.showCustomerDetails) {
-    enc.wrapped(`Cust: ${invoice.customerName || 'Walk-in Customer'}`);
-    if (invoice.customerPhone) {
-      enc.line(`Phone: ${invoice.customerPhone}`);
-    }
-    if (invoice.customerGstin) {
-      enc.line(`Cust GSTIN: ${invoice.customerGstin}`);
-    }
-  }
-  if (cfg.showCashierName && invoice.cashierName) {
-    enc.line(`Cashier: ${invoice.cashierName}`);
-  }
+  enc.bold(true).leftRight(`Bill: ${layout.invoiceMeta.number}`, layout.invoiceMeta.date).bold(false);
+  if (layout.invoiceMeta.customerName) enc.wrapped(`Cust: ${layout.invoiceMeta.customerName}`);
+  if (layout.invoiceMeta.customerPhone) enc.line(`Phone: ${layout.invoiceMeta.customerPhone}`);
+  if (layout.invoiceMeta.customerGstin) enc.line(`Cust GSTIN: ${layout.invoiceMeta.customerGstin}`);
+  if (layout.invoiceMeta.cashierName) enc.line(`Cashier: ${layout.invoiceMeta.cashierName}`);
 
   // Invoice lookup barcode: Code 128 encodes only the bill number, not customer data.
   const invoiceBarcode = await renderInvoiceBarcodeImageData(invoice.invoiceNumber, enc.maxDots);
@@ -793,24 +777,14 @@ export async function buildInvoiceEscPosBytes(
   // 5. Totals, Discounts & GST Breakup
   enc.leftRight(`Subtotal (${invoice.items.length} items)`, formatRs(invoice.subtotal));
 
-  const totalDiscount = (invoice.itemDiscountTotal || 0) + (invoice.billDiscount || 0);
-  if (totalDiscount > 0) {
-    enc.leftRight('Total Discount', `-${formatRs(totalDiscount)}`);
-  }
-
-  if (cfg.showGstBreakup && invoice.taxTotal > 0) {
-    enc.leftRight('Taxable Value', formatRs(invoice.taxableTotal));
-    if (invoice.isInterState) {
-      enc.leftRight('IGST', formatRs(invoice.igstTotal));
-    } else {
-      enc.leftRight('CGST', formatRs(invoice.cgstTotal));
-      enc.leftRight('SGST', formatRs(invoice.sgstTotal));
-    }
+  for (const total of layout.totals) {
+    const amount = total.amount < 0 ? `-${formatRs(Math.abs(total.amount))}` : formatRs(total.amount);
+    enc.leftRight(total.label, amount);
   }
 
   enc.rule('double');
   enc.bold(true).scale(1, 2);
-  enc.leftRight('GRAND TOTAL', formatRs(invoice.grandTotal));
+  enc.leftRight('GRAND TOTAL', formatRs(layout.grandTotal));
   enc.applyBaseFont().bold(false);
   if (cfg.extraArtworkPlacement === 'beside-total') {
     const artwork = await extraArtwork();
@@ -819,51 +793,30 @@ export async function buildInvoiceEscPosBytes(
   enc.rule('double');
 
   // 6. Payment Method & Split Breakdown
-  const methodLabel = invoice.paymentMethod.replace(/_/g, ' ').toUpperCase();
-  enc.leftRight(`Paid (${methodLabel})`, formatRs(invoice.amountPaid));
-
-  if (invoice.paymentSplits && invoice.paymentSplits.length > 1) {
-    for (const sp of invoice.paymentSplits) {
-      enc.leftRight(`  - ${sp.method.replace(/_/g, ' ').toUpperCase()}`, formatRs(sp.amount));
-    }
+  for (const payment of layout.payments) {
+    const line = payment.amount < 0 ? `-${formatRs(Math.abs(payment.amount))}` : formatRs(payment.amount);
+    if (payment.emphasized) enc.bold(true).leftRight(payment.label, line).bold(false);
+    else enc.leftRight(payment.label, line);
   }
 
-  if (invoice.balanceDue > 0) {
-    enc.bold(true).leftRight('Balance Due', formatRs(invoice.balanceDue)).bold(false);
-  }
-
-  const mrpSavings = invoice.items.reduce(
-    (acc, it) => acc + Math.max(0, (it.mrp - it.unitPrice) * it.baseQty),
-    0
-  );
-  if (cfg.showSavingsSummary && mrpSavings > 0.5) {
-    enc.align('center').bold(true).line(`You Saved ${formatRs(mrpSavings)} on MRP!`).bold(false).align('left');
+  if (layout.savings > 0) {
+    enc.align('center').bold(true).line(`You Saved ${formatRs(layout.savings)} on MRP!`).bold(false).align('left');
   }
 
   // Optional Stamp Label
-  const stampLabel =
-    cfg.stampPreset === 'none'
-      ? ''
-      : cfg.stampPreset === 'CUSTOM'
-      ? cfg.customStampText
-      : cfg.stampPreset;
-  if (stampLabel) {
-    enc.align('center').bold(true).line(`[ ${stampLabel.toUpperCase()} ]`).bold(false).align('left');
+  if (layout.stampLabel) {
+    enc.align('center').bold(true).line(`[ ${layout.stampLabel.toUpperCase()} ]`).bold(false).align('left');
   }
 
   // 7. UPI QR Code (when UPI is selected or UPI split/balance QR is enabled)
-  const usesUpi =
-    invoice.paymentMethod === 'upi' ||
-    (invoice.paymentSplits || []).some((s) => s.method === 'upi' && s.amount > 0);
-  const qrAmount = invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal;
-  if (cfg.showUpiQr && tenant.upiId && qrAmount > 0 && (usesUpi || invoice.balanceDue > 0)) {
+  if (layout.upi.visible) {
     const upiUri = buildUpiUri(
-      tenant.upiId,
-      tenant.upiMerchantName || tenant.businessName,
-      qrAmount,
-      invoice.invoiceNumber
+      layout.upi.id,
+      layout.upi.merchantName,
+      layout.upi.amount,
+      layout.invoiceMeta.number
     );
-    enc.rule('single').align('center').bold(true).line(`Scan UPI QR - ${formatRs(qrAmount)}`).bold(false);
+    enc.rule('single').align('center').bold(true).line(`Scan UPI QR - ${formatRs(layout.upi.amount)}`).bold(false);
 
     if (printerCfg.qrMode === 'raster_bitmap') {
       const qrImg = await renderQrRasterImageData(upiUri, printerCfg.paperWidth);
@@ -875,17 +828,15 @@ export async function buildInvoiceEscPosBytes(
     } else {
       enc.qrCodeNative(upiUri);
     }
-    enc.line(tenant.upiId).align('left');
+    enc.line(layout.upi.id).align('left');
   }
 
   // 8. Signature Box
-  if (cfg.showSignatureBox) {
-    enc.line('').line('').align('right').line('____________________').line(cfg.signatureLabel || 'Authorized Signatory').align('left');
+  if (layout.signature.visible) {
+    enc.line('').line('').align('right').line('____________________').line(layout.signature.label).align('left');
   }
 
-  if (invoice.notes?.trim()) {
-    enc.rule('single').align('left').wrapped(`Note: ${invoice.notes}`);
-  }
+  if (layout.note) enc.rule('single').align('left').wrapped(`Note: ${layout.note}`);
 
   // 9. Footer (Thank you, Exchange/Terms, Footer Note)
   if (cfg.extraArtworkPlacement === 'footer') {
@@ -893,15 +844,9 @@ export async function buildInvoiceEscPosBytes(
     if (artwork) enc.align('center').rasterImageData(artwork, printerCfg.printDensity);
   }
   enc.rule(cfg.borderArtwork).align('center');
-  if (cfg.thankYouMessage) {
-    enc.bold(true).wrapped(cfg.thankYouMessage).bold(false);
-  }
-  if (cfg.termsText) {
-    enc.wrapped(cfg.termsText);
-  }
-  if (cfg.footerNote) {
-    enc.line(cfg.footerNote);
-  }
+  if (layout.footer.thankYou) enc.bold(true).wrapped(layout.footer.thankYou).bold(false);
+  if (layout.footer.terms) enc.wrapped(layout.footer.terms);
+  if (layout.footer.note) enc.line(layout.footer.note);
 
   enc.raw(ESC, 0x32);
   enc.feed(printerCfg.feedLinesAfter || 4);
