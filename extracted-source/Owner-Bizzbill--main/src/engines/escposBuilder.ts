@@ -675,6 +675,30 @@ function render80mmItemTableImageData(
   return ctx.getImageData(0, 0, maxDots, y + 6);
 }
 
+
+/**
+ * Full-width 80mm GRAND TOTAL row. Raster text gives the amount a true
+ * right edge independent of printer character-width/scale quirks.
+ */
+function render80mmGrandTotalImageData(label: string, amount: string, maxDots: number): ImageData | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = maxDots;
+  canvas.height = 48;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, maxDots, canvas.height);
+  ctx.fillStyle = '#000000';
+  ctx.font = '900 30px monospace';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText(label, 5, 24, Math.floor(maxDots * 0.48));
+  ctx.textAlign = 'right';
+  ctx.fillText(amount, maxDots - 5, 24, Math.floor(maxDots * 0.48));
+  return ctx.getImageData(0, 0, maxDots, canvas.height);
+}
+
 /**
  * Builds the complete ESC/POS binary buffer for an actual BizBill Pro Invoice.
  */
@@ -849,9 +873,18 @@ export async function buildInvoiceEscPosBytes(
   }
 
   enc.rule('double');
-  enc.bold(true).scale(1, 2);
-  enc.leftRight('GRAND TOTAL', formatRs(layout.grandTotal));
-  enc.applyBaseFont().bold(false);
+  const grandTotalText = formatRs(layout.grandTotal);
+  if (!is58) {
+    const grandTotalImage = render80mmGrandTotalImageData('GRAND TOTAL', grandTotalText, enc.maxDots);
+    if (grandTotalImage) {
+      enc.align('left').rasterImageData(grandTotalImage, printerCfg.printDensity);
+    } else {
+      enc.bold(true).leftRight('GRAND TOTAL', grandTotalText).bold(false);
+    }
+  } else {
+    enc.bold(true).scale(1, 2).leftRight('GRAND TOTAL', grandTotalText);
+    enc.applyBaseFont().bold(false);
+  }
   if (layout.artwork.placement === 'beside-total') {
     const artwork = await extraArtwork();
     if (artwork) enc.align('right').rasterImageData(artwork, printerCfg.printDensity).align('left');
