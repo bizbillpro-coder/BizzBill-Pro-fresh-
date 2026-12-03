@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { History, Plus, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import {
   deleteStaffMember,
@@ -57,6 +57,16 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<'staff' | 'roles' | 'audit'>('staff');
   const [showStaffModal, setShowStaffModal] = useState(false);
+
+  useEffect(() => {
+    const handleNestedBack = (event: Event) => {
+      if (!showStaffModal) return;
+      event.preventDefault();
+      setShowStaffModal(false);
+    };
+    window.addEventListener('bizbill:back', handleNestedBack);
+    return () => window.removeEventListener('bizbill:back', handleNestedBack);
+  }, [showStaffModal]);
   const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
   const [staffForm, setStaffForm] = useState({ name: '', email: '', phone: '', role: 'cashier', active: true });
 
