@@ -55,6 +55,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   );
   const [upiQrUrl, setUpiQrUrl] = useState<string>('');
   const [invoiceBarcodeUrl, setInvoiceBarcodeUrl] = useState<string>('');
+  const [invoiceBarcodeSize, setInvoiceBarcodeSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const [printing, setPrinting] = useState(false);
   const [confirmingReprint, setConfirmingReprint] = useState(false);
   const [printStatus, setPrintStatus] = useState<{
@@ -95,6 +96,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   useEffect(() => {
     if (!invoice.invoiceNumber?.trim()) {
       setInvoiceBarcodeUrl('');
+      setInvoiceBarcodeSize({ width: 0, height: 0 });
       return;
     }
     try {
@@ -111,11 +113,16 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
         background: '#FFFFFF',
         lineColor: '#000000',
       });
+      const maxDots = printerConfig.paperWidth === '58mm' ? 384 : 576;
+      const targetWidth = Math.min(maxDots - 24, canvas.width);
+      const targetHeight = Math.max(1, Math.round(canvas.height * (targetWidth / canvas.width)));
+      setInvoiceBarcodeSize({ width: targetWidth, height: targetHeight });
       setInvoiceBarcodeUrl(canvas.toDataURL('image/png'));
     } catch {
       setInvoiceBarcodeUrl('');
+      setInvoiceBarcodeSize({ width: 0, height: 0 });
     }
-  }, [invoice.invoiceNumber]);
+  }, [invoice.invoiceNumber, printerConfig.paperWidth]);
 
   useEffect(() => {
     let active = true;
@@ -576,7 +583,11 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   src={invoiceBarcodeUrl}
                   alt={`Invoice barcode ${invoice.invoiceNumber}`}
                   className="block h-auto max-w-full"
-                  style={{ maxHeight: '58px', imageRendering: 'pixelated' }}
+                  style={{
+                    width: `${invoiceBarcodeSize.width * widthPx / (paperSize === '58mm' ? 384 : 576)}px`,
+                    height: `${invoiceBarcodeSize.height * widthPx / (paperSize === '58mm' ? 384 : 576)}px`,
+                    imageRendering: 'pixelated',
+                  }}
                 />
                 <span className="text-black">INVOICE LOOKUP - CODE 128</span>
               </div>
