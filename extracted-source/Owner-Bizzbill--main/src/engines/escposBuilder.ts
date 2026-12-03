@@ -669,7 +669,10 @@ export async function buildInvoiceEscPosBytes(
   // Invoice lookup barcode: Code 128 encodes only the bill number, not customer data.
   const invoiceBarcode = await renderInvoiceBarcodeImageData(invoice.invoiceNumber, enc.maxDots);
   if (invoiceBarcode) {
-    enc.align('center').rasterImageData(invoiceBarcode, printerCfg.printDensity).align('left');
+    enc.align('center')
+      .rasterImageData(invoiceBarcode, printerCfg.printDensity)
+      .line('INVOICE LOOKUP - CODE 128')
+      .align('left');
   }
 
   enc.rule('single');
