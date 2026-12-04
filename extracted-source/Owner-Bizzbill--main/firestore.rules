@@ -425,7 +425,14 @@ service cloud.firestore {
     }
 
     match /userDirectory/{uid} {
-      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
+      allow get: if isSignedIn() && isValidId(uid) && (
+        request.auth.uid == uid ||
+        isSuperAdmin() ||
+        (
+          isTenantOwner(existing().tenantId) &&
+          exists(/databases/$(database)/documents/tenants/$(existing().tenantId)/staff/$(uid))
+        )
+      );
       allow list: if isSuperAdmin();
       // Only Super Admin can provision new client user mappings (no public self-signup)
       allow create: if isValidId(uid) && isValidUserDir(incoming(), uid) && (
