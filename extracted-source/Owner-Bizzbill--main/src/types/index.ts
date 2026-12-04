@@ -367,6 +367,7 @@ export interface Invoice {
   refundAmount?: number;
   refundMethod?: string;
   offlineCreated: boolean;
+  offlineSynced?: boolean;
   date: string; // YYYY-MM-DD in Asia/Kolkata
   createdAt: string;
   updatedAt: string;

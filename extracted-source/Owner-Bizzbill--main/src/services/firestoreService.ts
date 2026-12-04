@@ -1439,7 +1439,11 @@ export async function syncOfflineOutbox(tenantId: string): Promise<{ synced: num
           if (customerRef && !customerSnap?.exists()) {
             throw new Error(`Customer ${serverInvoice.customerId} is missing; keeping invoice in the offline sync queue until the customer record is available.`);
           }
-          if (!existing.exists()) transaction.set(targetDoc, cleanPayload);
+          if (!existing.exists()) {
+            transaction.set(targetDoc, { ...cleanPayload, offlineSynced: true });
+          } else if (serverInvoice.offlineCreated && serverInvoice.offlineSynced !== true) {
+            transaction.update(targetDoc, { offlineSynced: true, updatedAt: new Date().toISOString() });
+          }
           if (customerRef && customerSnap?.exists()) {
             const customerUpdate = buildOfflineInvoiceCustomerUpdate(
               serverInvoice,

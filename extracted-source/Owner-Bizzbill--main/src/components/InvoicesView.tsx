@@ -231,8 +231,9 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                           <button
                             type="button"
                             onClick={() => { setCancelTarget(inv); setCancelReason(''); setCancelRefundMethod('cash'); }}
-                            className="p-1.5 rounded-md border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                            title="Cancel Bill & Restore Stock"
+                            disabled={Boolean(inv.offlineCreated && !inv.offlineSynced)}
+                            className="p-1.5 rounded-md border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-40 disabled:cursor-not-allowed"
+                            title={inv.offlineCreated && !inv.offlineSynced ? 'Wait for this offline invoice to finish syncing before cancelling.' : 'Cancel Bill & Restore Stock'}
                           >
                             <Ban className="w-3.5 h-3.5" />
                           </button>
