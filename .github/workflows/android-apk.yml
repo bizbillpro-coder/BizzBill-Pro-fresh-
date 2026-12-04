@@ -13,6 +13,12 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest build for this branch/PR running. This prevents every
+# small fix from consuming a separate full Android/Gradle build in parallel.
+concurrency:
+  group: bizbill-pro-android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 defaults:
   run:
     working-directory: extracted-source/Owner-Bizzbill--main
