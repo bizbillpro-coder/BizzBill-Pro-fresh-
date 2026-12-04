@@ -155,7 +155,7 @@ service cloud.firestore {
         isOptStr(data, 'clientUserId', 80) &&
         isOptStr(data, 'displayName', 120) &&
         isValidId(data.tenantId) &&
-        data.role in ['owner', 'manager', 'supervisor', 'cashier', 'inventory_manager'] &&
+        isStr(data.role, 50) && data.role.size() >= 1 &&
         isStr(data.createdAt, 40) &&
         isOptStr(data, 'updatedAt', 40);
     }
@@ -195,11 +195,12 @@ service cloud.firestore {
 
     function isValidStaff(data, tenantId) {
       return data.keys().hasAll(['tenantId', 'name', 'email', 'role', 'active', 'createdAt']) &&
-        data.keys().hasOnly(['tenantId', 'uid', 'name', 'email', 'phone', 'role', 'active', 'permissions', 'createdAt']) &&
+        data.keys().hasOnly(['tenantId', 'uid', 'loginUserId', 'name', 'email', 'phone', 'role', 'active', 'permissions', 'createdAt']) &&
         data.tenantId == tenantId &&
         isStr(data.name, 120) &&
         isStr(data.email, 200) &&
         isOptStr(data, 'uid', 128) &&
+        isOptStr(data, 'loginUserId', 60) &&
         isOptStr(data, 'phone', 25) &&
         isStr(data.role, 50) &&
         data.active is bool &&
@@ -427,7 +428,17 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
       allow list: if isSuperAdmin();
       // Only Super Admin can provision new client user mappings (no public self-signup)
-      allow create: if isSuperAdmin() && isValidId(uid) && isValidUserDir(incoming(), uid);
+      allow create: if isValidId(uid) && isValidUserDir(incoming(), uid) && (
+        isSuperAdmin() ||
+        (
+          isTenantOwner(incoming().tenantId) &&
+          exists(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)) &&
+          get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.uid == uid &&
+          get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.active == true &&
+          get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.role == incoming().role &&
+          get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.loginUserId == incoming().clientUserId
+        )
+      );
       allow update: if isSignedIn() && isValidId(uid) && isValidUserDir(incoming(), uid) && (
         isSuperAdmin() || (
           request.auth.uid == uid &&
@@ -488,6 +499,7 @@ service cloud.firestore {
           canManageTenantStaff(tenantId);
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(staffId) &&
           isValidStaff(incoming(), tenantId) &&
+          incoming().uid == staffId &&
           (isSuperAdmin() || (canManageTenantStaff(tenantId) && isTenantOperational(tenantId)));
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(staffId) &&
           isValidStaff(incoming(), tenantId) &&
