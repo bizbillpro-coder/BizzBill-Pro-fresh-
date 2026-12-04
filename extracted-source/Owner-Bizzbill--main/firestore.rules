@@ -594,7 +594,9 @@ service cloud.firestore {
               'minStock', 'expiryDate', 'description', 'imageUrl', 'updatedAt'
             ])
           );
-        allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(productId) && canWriteTenantPermission(tenantId, 'deleteProducts');
+        allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(productId) &&
+        canWriteTenantPermission(tenantId, 'deleteProducts') &&
+        resource.data.currentStock == 0;
       }
 
       match /refunds/{refundId} {

@@ -895,6 +895,9 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
             <p className="text-xs text-slate-600 dark:text-slate-400">
               This removes the product from your active catalogue. Past invoices and stock movement records are not deleted. This action cannot be undone from this screen.
             </p>
+            <p className="text-xs text-amber-700 dark:text-amber-300">
+              Deletion is allowed only when stock is exactly zero and no offline sales or stock changes are waiting to sync.
+            </p>
             {deleteError && <p role="alert" className="text-xs text-rose-600">{deleteError}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" disabled={deleteSaving} onClick={() => setDeleteTarget(null)} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm disabled:opacity-50">Keep Product</button>

@@ -365,8 +365,31 @@ export async function saveProduct(
 export async function deleteProductDoc(tenantId: string, productId: string): Promise<void> {
   const path = `tenants/${tenantId}/products/${productId}`;
   try {
-    await deleteDoc(doc(db, `tenants/${tenantId}/products`, productId));
+    const productRef = doc(db, `tenants/${tenantId}/products`, productId);
+    const productSnap = await getDoc(productRef);
+    if (!productSnap.exists()) return;
+
+    const stock = productSnap.data().currentStock;
+    if (typeof stock !== 'number' || Math.abs(stock) > 0.000001) {
+      throw new Error('This product still has stock. Adjust its stock to exactly zero before deleting it.');
+    }
+
+    const pending = await getOfflineOutbox(tenantId);
+    const hasPendingProductWork = pending.some((item) => {
+      const payload = item.payload as Record<string, unknown>;
+      if (payload?.productId === productId) return true;
+      const items = payload?.items;
+      return Array.isArray(items) && items.some((line) =>
+        Boolean(line && typeof line === 'object' && (line as Record<string, unknown>).productId === productId)
+      );
+    });
+    if (hasPendingProductWork) {
+      throw new Error('This product has pending offline sales or stock changes. Sync them before deleting the product.');
+    }
+
+    await deleteDoc(productRef);
   } catch (err) {
+    if (err instanceof Error && /still has stock|pending offline/.test(err.message)) throw err;
     handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
