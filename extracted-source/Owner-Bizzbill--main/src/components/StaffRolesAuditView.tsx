@@ -242,6 +242,15 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
 
   return (
     <div className="space-y-4">
+      {canManageStaff && (
+        <div className="rounded-xl border border-sky-200 dark:border-sky-900 bg-sky-50/70 dark:bg-sky-950/20 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-[11px] font-semibold text-sky-900 dark:text-sky-200">Shop Code for Staff Login</div>
+            <p className="text-[10px] text-sky-800/80 dark:text-sky-300/80">Share this code with staff. They need it together with their Staff Login ID and password.</p>
+          </div>
+          <code className="rounded-lg bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800 px-3 py-2 text-xs font-bold tracking-wide text-sky-900 dark:text-sky-200">{tenant.id}</code>
+        </div>
+      )}
       {/* Counter Handover / Live Role Enforcement Switcher for Owners */}
       {isActualOwner && (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-wrap items-center justify-between gap-3">
