@@ -677,7 +677,10 @@ service cloud.firestore {
               'taxTotal', 'grandTotal', 'estimatedCost', 'estimatedProfit', 'paymentIds', 'refundAmount', 'refundMethod', 'offlineSynced', 'updatedAt'
             ])
           );
-        allow delete: if isTenantOwner(tenantId) && isTenantOperational(tenantId) && isValidId(invoiceId);
+        allow delete: if isTenantOperational(tenantId) && isValidId(invoiceId) && (
+          isTenantOwner(tenantId) ||
+          (existing().status == 'held' && hasTenantPermission(tenantId, 'billing'))
+        );
       }
 
       match /purchases/{purchaseId} {
