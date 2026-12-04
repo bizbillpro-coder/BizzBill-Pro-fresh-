@@ -534,10 +534,12 @@ export async function createInvoiceWithStockUpdate(
   );
 
   let committedInvoice: Invoice;
+  let wasAlreadyCreated = false;
   try {
     committedInvoice = await runTransaction(db, async (transaction) => {
       const existingInvoiceSnap = await transaction.get(invoiceRef);
       if (existingInvoiceSnap.exists()) {
+        wasAlreadyCreated = true;
         return { ...existingInvoiceSnap.data(), id } as Invoice;
       }
 
@@ -624,14 +626,16 @@ export async function createInvoiceWithStockUpdate(
     handleFirestoreError(err, OperationType.CREATE, `tenants/${tenant.id}/invoices/${id}`);
   }
 
-  await recordAuditLog(
-    tenant.id,
-    actorUid,
-    committedInvoice.cashierName,
-    committedInvoice.status === 'held' ? 'INVOICE_HELD' : 'INVOICE_CREATED',
-    committedInvoice.invoiceNumber,
-    `Total ₹${committedInvoice.grandTotal.toFixed(2)} (${committedInvoice.paymentMethod.toUpperCase()}) · ${committedInvoice.items.length} items`
-  );
+  if (!wasAlreadyCreated) {
+    await recordAuditLog(
+      tenant.id,
+      actorUid,
+      committedInvoice.cashierName,
+      committedInvoice.status === 'held' ? 'INVOICE_HELD' : 'INVOICE_CREATED',
+      committedInvoice.invoiceNumber,
+      `Total ₹${committedInvoice.grandTotal.toFixed(2)} (${committedInvoice.paymentMethod.toUpperCase()}) · ${committedInvoice.items.length} items`
+    );
+  }
 
   return committedInvoice;
 }
