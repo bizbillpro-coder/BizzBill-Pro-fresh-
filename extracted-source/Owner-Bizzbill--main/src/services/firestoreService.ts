@@ -993,10 +993,12 @@ export async function saveCustomRoles(
     const staffRole = safeRoles.find((role) => role.id === staffDoc.data().role) || fallbackStaffRole;
     if (staffRole) {
       batch.update(staffDoc.ref, { role: staffRole.id, permissions: staffRole.permissions });
-      batch.update(doc(db, 'userDirectory', staffDoc.id), {
-        role: staffRole.id,
-        updatedAt: now,
-      });
+      if (staffDoc.data().uid) {
+        batch.update(doc(db, 'userDirectory', staffDoc.data().uid), {
+          role: staffRole.id,
+          updatedAt: now,
+        });
+      }
     }
   }
   batch.update(doc(db, 'tenants', tenantId), { customRoles: safeRoles, updatedAt: now });
