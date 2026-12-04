@@ -364,7 +364,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
     await handleAdjustSubscriptionDays(payTarget, days);
     await superAdminUpdateTenant(payTarget.id, {
       planType: payPlan,
-      monthlyFee: planMeta.fee,
+      monthlyFee: amount,
       planStatus: 'active',
     });
     setPayTarget(null);
