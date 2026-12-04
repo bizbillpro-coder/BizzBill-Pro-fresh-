@@ -20,6 +20,7 @@ import {
   Globe,
   KeyRound,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
   Moon,
@@ -37,6 +38,7 @@ import {
   X,
 } from 'lucide-react';
 import { DashboardView } from './components/DashboardView';
+import { HelpSupportView } from './components/HelpSupportView';
 import { InvoicesView } from './components/InvoicesView';
 import { CustomersView, ExpensesView, SuppliersView } from './components/LedgersExpensesView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
@@ -123,6 +125,7 @@ type NavTab =
   | 'reports'
   | 'staff'
   | 'settings'
+  | 'help'
   | 'super_admin';
 
 export default function App() {
@@ -407,6 +410,7 @@ export default function App() {
       { id: 'reports', label: t(lang, 'reports'), icon: BarChart3, allowed: permissions.reports },
       { id: 'staff', label: t(lang, 'staff'), icon: Shield, allowed: permissions.staffManagement || userRole === 'owner' },
       { id: 'settings', label: t(lang, 'settings'), icon: Settings, allowed: permissions.settings || permissions.scaleConfig },
+      { id: 'help', label: 'Help & Support', icon: LifeBuoy, allowed: true },
     ];
     if (isSuperAdmin) {
       items.push({ id: 'super_admin', label: t(lang, 'superAdmin'), icon: Building2, allowed: true });
@@ -1068,6 +1072,8 @@ export default function App() {
                 onSyncComplete={() => void refreshOutboxCount()}
               />
             )}
+
+            {activeTab === 'help' && <HelpSupportView shopName={tenant.businessName} />}
 
             {activeTab === 'super_admin' && isSuperAdmin && (
               <SuperAdminView
