@@ -198,6 +198,19 @@ export async function bootstrapOrLoadUserTenant(
 
 export function normalizeTenant(id: string, raw: Record<string, any>): Tenant {
   const mergedReceipt = { ...DEFAULT_RECEIPT_CONFIG, ...(raw.receiptConfig || {}) };
+  const savedRoles = Array.isArray(raw.customRoles) && raw.customRoles.length > 0
+    ? raw.customRoles
+    : [];
+  // Add newly introduced system roles to existing shops without overwriting
+  // any role definitions or permissions that the shop has already customized.
+  const mergedRoles = [
+    ...SYSTEM_DEFAULT_ROLES.map((defaultRole) =>
+      savedRoles.find((savedRole: RoleDefinition) => savedRole.id === defaultRole.id) || defaultRole
+    ),
+    ...savedRoles.filter(
+      (savedRole: RoleDefinition) => !SYSTEM_DEFAULT_ROLES.some((defaultRole) => defaultRole.id === savedRole.id)
+    ),
+  ];
   return {
     id,
     ownerId: raw.ownerId || '',
@@ -227,10 +240,7 @@ export function normalizeTenant(id: string, raw: Record<string, any>): Tenant {
         ? raw.barcodeScaleRules
         : DEFAULT_BARCODE_SCALE_RULES,
     regionalConfig: { ...DEFAULT_REGIONAL_CONFIG, ...(raw.regionalConfig || {}) },
-    customRoles:
-      Array.isArray(raw.customRoles) && raw.customRoles.length > 0
-        ? raw.customRoles
-        : SYSTEM_DEFAULT_ROLES,
+    customRoles: mergedRoles,
     createdAt: raw.createdAt || new Date().toISOString(),
     updatedAt: raw.updatedAt || new Date().toISOString(),
   };
