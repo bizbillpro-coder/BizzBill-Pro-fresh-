@@ -9,6 +9,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   db,
@@ -1028,6 +1029,42 @@ export async function deleteExpenseDoc(tenantId: string, id: string): Promise<vo
 }
 
 // --- Staff & Roles ---
+export async function createStaffLoginMember(
+  tenantId: string,
+  loginUserId: string,
+  password: string,
+  staff: Omit<StaffMember, 'id' | 'tenantId' | 'createdAt' | 'uid' | 'loginUserId'>
+): Promise<{ id: string; loginUserId: string }> {
+  const provisioned = await provisionClientAuthUser(loginUserId, password, staff.name);
+  const now = new Date().toISOString();
+  const staffRef = doc(db, `tenants/${tenantId}/staff`, provisioned.uid);
+  const directoryRef = doc(db, 'userDirectory', provisioned.uid);
+  try {
+    await setDoc(staffRef, stripUndefined({
+      ...staff,
+      tenantId,
+      uid: provisioned.uid,
+      loginUserId: provisioned.clientUserId,
+      createdAt: now,
+    }));
+    await setDoc(directoryRef, {
+      uid: provisioned.uid,
+      email: provisioned.authEmail,
+      clientUserId: provisioned.clientUserId,
+      displayName: staff.name.slice(0, 120),
+      tenantId,
+      role: staff.role,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return { id: provisioned.uid, loginUserId: provisioned.clientUserId };
+  } catch (err) {
+    // Remove a partially created staff record if its login mapping could not be saved.
+    await deleteDoc(staffRef).catch(() => undefined);
+    handleFirestoreError(err, OperationType.CREATE, `tenants/${tenantId}/staff/${provisioned.uid}`);
+  }
+}
+
 export async function saveStaffMember(
   tenantId: string,
   staff: Omit<StaffMember, 'id' | 'tenantId' | 'createdAt'>,
@@ -1073,7 +1110,24 @@ export async function saveCustomRoles(
   actorName: string
 ): Promise<void> {
   await updateTenantSettings(tenantId, { customRoles: roles });
-  await recordAuditLog(tenantId, actorUid, actorName, 'ROLES_UPDATED', 'RBAC Policy', `Updated ${roles.length} role definitions`);
+
+  // Keep the permission snapshot used by Firestore rules in sync with the
+  // role matrix used by the application. Unknown/removed roles fail closed.
+  const staffSnap = await getDocs(collection(db, `tenants/${tenantId}/staff`));
+  const permissionsByRole = new Map(roles.map((role) => [role.id, role.permissions]));
+  for (let offset = 0; offset < staffSnap.docs.length; offset += 400) {
+    const batch = writeBatch(db);
+    staffSnap.docs.slice(offset, offset + 400).forEach((staffDoc) => {
+      const staffData = staffDoc.data() as StaffMember;
+      const rolePermissions = permissionsByRole.get(staffData.role);
+      if (rolePermissions) {
+        batch.update(staffDoc.ref, { permissions: rolePermissions });
+      }
+    });
+    await batch.commit();
+  }
+
+  await recordAuditLog(tenantId, actorUid, actorName, 'ROLES_UPDATED', 'RBAC Policy', `Updated ${roles.length} role definitions and synchronized staff permissions`);
 }
 
 // --- Offline Outbox Synchronization ---
