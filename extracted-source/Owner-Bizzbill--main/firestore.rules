@@ -484,7 +484,7 @@ service cloud.firestore {
               'minStock', 'expiryDate', 'description', 'imageUrl', 'updatedAt'
             ])
           ));
-        allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(productId) && canWriteTenant(tenantId);
+        allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(productId) && canWriteTenantPermission(tenantId, 'deleteProducts');
       }
 
       match /invoices/{invoiceId} {
@@ -497,6 +497,9 @@ service cloud.firestore {
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
           (canWriteTenant(tenantId) &&
+            (isTenantOwner(tenantId) || (incoming().status == 'cancelled'
+              ? hasTenantPermission(tenantId, 'cancelBills')
+              : hasTenantPermission(tenantId, 'billing'))) &&
             existing().status != 'cancelled' &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'amountPaid', 'balanceDue', 'paymentMethod', 'paymentSplits',
@@ -517,7 +520,7 @@ service cloud.firestore {
           isValidPurchase(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (canWriteTenant(tenantId) &&
+          (canWriteTenantPermission(tenantId, 'purchases') &&
             incoming().diff(existing()).affectedKeys().hasOnly(['amountPaid', 'balanceDue', 'paymentStatus', 'notes'])
           ));
         allow delete: if isTenantOwner(tenantId) && isTenantOperational(tenantId) && isValidId(purchaseId);
@@ -532,7 +535,7 @@ service cloud.firestore {
           isValidCustomer(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (canWriteTenant(tenantId) &&
+          ((canWriteTenantPermission(tenantId, 'customers') || canWriteTenantPermission(tenantId, 'billing')) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'phone', 'email', 'address', 'gstin', 'outstandingBalance',
               'creditLimit', 'totalPurchases', 'ledger', 'updatedAt'
@@ -551,7 +554,7 @@ service cloud.firestore {
           isValidSupplier(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (canWriteTenant(tenantId) &&
+          (canWriteTenantPermission(tenantId, 'suppliers') || canWriteTenantPermission(tenantId, 'purchases')) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'phone', 'email', 'address', 'gstin', 'outstandingBalance',
               'totalSupplied', 'ledger', 'updatedAt'
@@ -570,7 +573,7 @@ service cloud.firestore {
           isValidExpense(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (canWriteTenant(tenantId) &&
+          (canWriteTenantPermission(tenantId, 'expenses') &&
             incoming().diff(existing()).affectedKeys().hasOnly(['category', 'amount', 'date', 'paymentMethod', 'description', 'receiptRef'])
           ));
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(expenseId) &&
@@ -581,7 +584,13 @@ service cloud.firestore {
         allow get: if isValidId(tenantId) && isValidId(movementId) && (canReadTenantPermission(tenantId, 'inventory', 'reports'));
         allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'inventory', 'reports'));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(movementId) &&
-          isValidStockMovement(incoming(), tenantId) && canWriteTenant(tenantId);
+          isValidStockMovement(incoming(), tenantId) && isTenantOperational(tenantId) && (
+            isTenantOwner(tenantId) ||
+            (incoming().type == 'sale' && hasTenantPermission(tenantId, 'billing')) ||
+            (incoming().type == 'sale_cancel' && hasTenantPermission(tenantId, 'cancelBills')) ||
+            (incoming().type in ['purchase', 'purchase_return'] && hasTenantPermission(tenantId, 'purchases')) ||
+            (incoming().type == 'adjustment' && hasTenantPermission(tenantId, 'adjustStock'))
+          );
         allow update, delete: if isTenantOwner(tenantId) && isTenantOperational(tenantId) && isValidId(movementId);
       }
 
