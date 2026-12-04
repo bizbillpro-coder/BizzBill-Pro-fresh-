@@ -964,10 +964,15 @@ export async function saveStaffMember(
 
 export async function deleteStaffMember(tenantId: string, staffId: string): Promise<void> {
   try {
-    await deleteDoc(doc(db, `tenants/${tenantId}/staff`, staffId));
-    await deleteDoc(doc(db, 'userDirectory', staffId)).catch(() => undefined);
+    // Deactivate instead of deleting the Auth identity; this allows safe reactivation
+    // and prevents a removed staff login from entering the tenant.
+    await updateDoc(doc(db, `tenants/${tenantId}/staff`, staffId), { active: false });
+    await updateDoc(doc(db, 'userDirectory', staffId), {
+      active: false,
+      updatedAt: new Date().toISOString(),
+    }).catch(() => undefined);
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, `tenants/${tenantId}/staff/${staffId}`);
+    handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/staff/${staffId}`);
   }
 }
 
