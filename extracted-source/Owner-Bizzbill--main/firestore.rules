@@ -554,7 +554,7 @@ service cloud.firestore {
           isValidSupplier(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (canWriteTenantPermission(tenantId, 'suppliers') || canWriteTenantPermission(tenantId, 'purchases')) &&
+          ((canWriteTenantPermission(tenantId, 'suppliers') || canWriteTenantPermission(tenantId, 'purchases')) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'phone', 'email', 'address', 'gstin', 'outstandingBalance',
               'totalSupplied', 'ledger', 'updatedAt'
