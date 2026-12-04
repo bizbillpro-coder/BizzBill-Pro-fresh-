@@ -392,6 +392,20 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => void exportInvoicePdf(
+                invoice,
+                { ...tenant, receiptConfig: cfg },
+                cfg.defaultPaperSize === 'A5' ? 'A5' : 'A4',
+                'print'
+              )}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 text-blue-800 dark:text-blue-200 text-xs font-medium hover:bg-blue-100 dark:hover:bg-blue-900/40 transition whitespace-nowrap"
+              title="Open the Android document print dialog for A4/A5 printers, including supported Wi-Fi Direct print services"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Print A4/A5
+            </button>
+            <button
+              type="button"
               onClick={() => void exportInvoicePdf(invoice, { ...tenant, receiptConfig: cfg }, paperSize)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
             >
