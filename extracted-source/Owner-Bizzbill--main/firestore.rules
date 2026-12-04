@@ -616,7 +616,7 @@ service cloud.firestore {
               'name', 'phone', 'email', 'address', 'gstin', 'outstandingBalance',
               'creditLimit', 'totalPurchases', 'ledger', 'updatedAt'
             ])
-          ));
+          );
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(customerId) &&
           (isTenantOwner(tenantId) && isTenantOperational(tenantId));
       }
@@ -635,7 +635,7 @@ service cloud.firestore {
               'name', 'phone', 'email', 'address', 'gstin', 'outstandingBalance',
               'totalSupplied', 'ledger', 'updatedAt'
             ])
-          ));
+          );
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(supplierId) &&
           (isTenantOwner(tenantId) && isTenantOperational(tenantId));
       }
