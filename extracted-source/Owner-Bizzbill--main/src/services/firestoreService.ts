@@ -1135,7 +1135,7 @@ export async function saveStaffMember(
   }
 }
 
-export async function deleteStaffMember(tenantId: string, staffId: string): Promise<void> {
+export async function deactivateStaffMember(tenantId: string, staffId: string): Promise<void> {
   try {
     // Retain staff identity and history; inactive records cannot load a workspace.
     await updateDoc(doc(db, `tenants/${tenantId}/staff`, staffId), { active: false });
