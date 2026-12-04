@@ -335,6 +335,22 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     return () => window.removeEventListener('keydown', onGlobalScannerKeyDown);
   });
 
+  // Android Back closes the top-most POS dialog before leaving the billing screen.
+  useEffect(() => {
+    const onBack = (event: Event) => {
+      if (showCheckout) setShowCheckout(false);
+      else if (showCartModal) setShowCartModal(false);
+      else if (showCameraScanner) setShowCameraScanner(false);
+      else if (showHeldModal) setShowHeldModal(false);
+      else if (weightProduct) setWeightProduct(null);
+      else if (completedInvoice) setCompletedInvoice(null);
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener('bizbill:back', onBack);
+    return () => window.removeEventListener('bizbill:back', onBack);
+  }, [showCheckout, showCartModal, showCameraScanner, showHeldModal, weightProduct, completedInvoice]);
+
   // Camera barcode scanner lifecycle
   useEffect(() => {
     if (!showCameraScanner) return;
