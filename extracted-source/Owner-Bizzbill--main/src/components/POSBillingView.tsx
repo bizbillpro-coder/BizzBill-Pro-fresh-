@@ -62,6 +62,7 @@ import type {
 } from '../types';
 
 interface POSBillingViewProps {
+  isActive?: boolean;
   tenant: Tenant;
   products: Product[];
   customers: Customer[];
@@ -74,6 +75,7 @@ interface POSBillingViewProps {
 }
 
 export const POSBillingView: React.FC<POSBillingViewProps> = ({
+  isActive = true,
   tenant,
   products,
   customers,
@@ -140,6 +142,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
 
   // Android hardware Back closes POS overlays in stack order before leaving POS.
   useEffect(() => {
+    if (!isActive) return;
     const handleNestedBack = (event: Event) => {
       if (showCameraScanner) {
         event.preventDefault();
@@ -160,7 +163,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     };
     window.addEventListener('bizbill:back', handleNestedBack);
     return () => window.removeEventListener('bizbill:back', handleNestedBack);
-  }, [showCameraScanner, completedInvoice, showCheckout, showHeldModal, weightProduct]);
+  }, [isActive, showCameraScanner, completedInvoice, showCheckout, showHeldModal, weightProduct]);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const cartPanelRef = useRef<HTMLDivElement | null>(null);
@@ -306,6 +309,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   // items without the cashier first focusing the product search field.
   // Normal text fields and modal inputs keep their native keyboard behavior.
   useEffect(() => {
+    if (!isActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const activeElement = document.activeElement as HTMLElement | null;
       const isTextEntry = Boolean(activeElement && (

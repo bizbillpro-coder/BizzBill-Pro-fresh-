@@ -169,6 +169,10 @@ export default function App() {
 
   // UI Shell State
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [posHasMounted, setPosHasMounted] = useState(false);
+  useEffect(() => {
+    if (activeTab === 'pos') setPosHasMounted(true);
+  }, [activeTab]);
   const [settingsSubTab, setSettingsSubTab] = useState<SettingsSubTab>('receipt');
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const navHistoryRef = useRef<NavTab[]>([]);
@@ -1094,8 +1098,10 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'pos' && (
+            {posHasMounted && (
+              <div className={activeTab === 'pos' ? 'block' : 'hidden'}>
               <POSBillingView
+                isActive={activeTab === 'pos'}
                 tenant={tenant}
                 products={products}
                 customers={customers}
@@ -1146,6 +1152,7 @@ export default function App() {
                   permissions.settings || permissions.scaleConfig ? openPrinterSettings : undefined
                 }
               />
+              </div>
             )}
 
             {activeTab === 'invoices' && (
