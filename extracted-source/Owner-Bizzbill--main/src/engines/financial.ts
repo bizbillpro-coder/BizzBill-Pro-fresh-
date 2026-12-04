@@ -318,7 +318,7 @@ export function getTodayIST(): string {
 
 /** Adds whole calendar days to a YYYY-MM-DD date without UTC/local-time drift. */
 export function addCalendarDays(dateString: string, days: number): string {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(dateString) || !Number.isInteger(days)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString) || !Number.isInteger(days)) {
     throw new Error('A valid date and whole number of days are required.');
   }
   const [year, month, day] = dateString.split('-').map(Number);
