@@ -146,7 +146,9 @@ export async function getOfflineOutbox(tenantId: string): Promise<OfflineSyncIte
       req.onsuccess = () => resolve((req.result as OfflineSyncItem[]) || []);
       req.onerror = () => reject(req.error);
     });
-    return all.filter((i) => i.tenantId === tenantId);
+    return all
+      .filter((i) => i.tenantId === tenantId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   } catch {
     return [];
   }
