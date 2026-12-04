@@ -149,10 +149,11 @@ service cloud.firestore {
 
     function isValidUserDir(data, uid) {
       return data.keys().hasAll(['uid', 'email', 'tenantId', 'role', 'createdAt']) &&
-        data.keys().hasOnly(['uid', 'email', 'clientUserId', 'displayName', 'tenantId', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'clientUserId', 'loginUserId', 'displayName', 'tenantId', 'role', 'createdAt', 'updatedAt']) &&
         data.uid == uid &&
         isStr(data.email, 200) &&
         isOptStr(data, 'clientUserId', 80) &&
+        isOptStr(data, 'loginUserId', 80) &&
         isOptStr(data, 'displayName', 120) &&
         isValidId(data.tenantId) &&
         isStr(data.role, 50) && data.role.size() >= 1 &&
@@ -442,7 +443,7 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)) &&
           get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.uid == uid &&
           get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.role == incoming().role &&
-          get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.loginUserId == incoming().clientUserId
+          get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.loginUserId == incoming().loginUserId
         )
       );
       allow update: if isSignedIn() && isValidId(uid) && isValidUserDir(incoming(), uid) && (
