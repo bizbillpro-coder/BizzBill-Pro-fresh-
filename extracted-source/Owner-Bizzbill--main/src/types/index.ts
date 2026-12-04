@@ -111,6 +111,7 @@ export interface ReceiptConfig {
   showSignatureBox: boolean;
   signatureLabel: string;
   // Content visibility toggles
+  showShopName: boolean;
   showGstin: boolean;
   showHsn: boolean;
   showGstBreakup: boolean;
@@ -653,6 +654,7 @@ export const DEFAULT_RECEIPT_CONFIG: ReceiptConfig = {
   extraArtworkWidthPx: 56,
   showSignatureBox: false,
   signatureLabel: 'Authorized Signatory',
+  showShopName: true,
   showGstin: true,
   showHsn: true,
   showGstBreakup: true,
