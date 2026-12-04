@@ -50,6 +50,9 @@ jobs:
       - name: TypeScript Validation
         run: bun run lint
 
+      - name: Compile Firestore Security Rules
+        run: bunx firebase-tools emulators:exec --only firestore --project demo-bizbillpro "echo Firestore rules compiled successfully"
+
       - name: Build Web Application
         run: CAPACITOR_BUILD=1 bun run build
 
