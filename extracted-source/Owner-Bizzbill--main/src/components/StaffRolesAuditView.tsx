@@ -365,12 +365,25 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
                         <button
                           type="button"
                           onClick={async () => {
-                            await deleteStaffMember(tenant.id, m.id);
-                            await recordAuditLog(tenant.id, actorUid, actorName, 'STAFF_REMOVED', m.name, `Removed staff (${m.email})`);
+                            if (m.active) {
+                              await deleteStaffMember(tenant.id, m.id);
+                              await recordAuditLog(tenant.id, actorUid, actorName, 'STAFF_DEACTIVATED', m.name, `Deactivated staff login (${m.loginUserId || m.email})`);
+                            } else {
+                              const role = roles.find((r) => r.id === m.role);
+                              await saveStaffMember(tenant.id, {
+                                name: m.name,
+                                email: m.email,
+                                phone: m.phone,
+                                role: m.role,
+                                active: true,
+                                permissions: role?.permissions || m.permissions,
+                              }, m.id);
+                              await recordAuditLog(tenant.id, actorUid, actorName, 'STAFF_REACTIVATED', m.name, `Reactivated staff login (${m.loginUserId || m.email})`);
+                            }
                           }}
-                          className="text-rose-600 hover:underline font-medium"
+                          className={`font-medium hover:underline ${m.active ? 'text-rose-600' : 'text-emerald-600'}`}
                         >
-                          Remove
+                          {m.active ? 'Deactivate' : 'Reactivate'}
                         </button>
                       )}
                     </td>
