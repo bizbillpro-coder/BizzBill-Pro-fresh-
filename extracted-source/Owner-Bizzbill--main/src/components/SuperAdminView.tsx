@@ -15,7 +15,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { formatINR, getTodayIST } from '../engines/financial';
+import { addCalendarDays, formatINR, getTodayIST } from '../engines/financial';
 import { db, FIREBASE_PROJECT_ID, normalizeClientUserId } from '../lib/firebase';
 import {
   superAdminCreateTenant,
@@ -334,13 +334,14 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
 
   const handleAdjustSubscriptionDays = async (t: Tenant, days: number) => {
     if (!Number.isInteger(days) || days === 0) return;
-    const parsedExpiry = t.subscriptionEndsAt ? new Date(`${t.subscriptionEndsAt}T00:00:00`).getTime() : Date.now();
-    const baseMs = Number.isFinite(parsedExpiry) ? parsedExpiry : Date.now();
-    const adjustedMs = Math.max(Date.now(), baseMs) + days * 86400000;
-    const nextDate = new Date(adjustedMs).toISOString().slice(0, 10);
+    const today = getTodayIST();
+    const baseDate = t.subscriptionEndsAt && t.subscriptionEndsAt > today
+      ? t.subscriptionEndsAt
+      : today;
+    const nextDate = addCalendarDays(baseDate, days);
     await superAdminUpdateTenant(t.id, {
       subscriptionEndsAt: nextDate,
-      planStatus: adjustedMs <= Date.now() ? 'expired' : 'active',
+      planStatus: nextDate < today ? 'expired' : 'active',
     });
     onRefresh();
   };

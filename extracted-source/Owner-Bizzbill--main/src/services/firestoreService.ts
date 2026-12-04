@@ -18,7 +18,7 @@ import {
   provisionStaffAuthUser,
   provisionClientAuthUser,
 } from '../lib/firebase';
-import { addStockDecimal, deductStockDecimal, getTodayIST, roundMoney } from '../engines/financial';
+import { addCalendarDays, addStockDecimal, deductStockDecimal, getTodayIST, roundMoney } from '../engines/financial';
 import {
   buildOfflineInvoiceCustomerUpdate,
   enqueueOfflineSync,
@@ -163,7 +163,7 @@ export async function bootstrapOrLoadUserTenant(
 
   // Create isolated starter shop workspace for first-time Super Admin
   const now = new Date().toISOString();
-  const trialEnd = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+  const trialEnd = addCalendarDays(getTodayIST(), 14);
   const tenantId = makeId('shop');
   const businessName = displayName ? `${displayName}'s Mart` : 'My Retail Mart';
 
@@ -1640,11 +1640,12 @@ export async function superAdminRecordPaymentAndRenewTenant(
       if (!tenantSnap.exists()) throw new Error('Client shop no longer exists.');
 
       const tenantData = tenantSnap.data();
-      const expiryMs = tenantData.subscriptionEndsAt
-        ? new Date(`${tenantData.subscriptionEndsAt}T00:00:00`).getTime()
-        : Date.now();
-      const baseMs = Number.isFinite(expiryMs) && expiryMs > Date.now() ? expiryMs : Date.now();
-      const nextExpiry = new Date(baseMs + durationDays * 86400000).toISOString().slice(0, 10);
+      const today = getTodayIST();
+      const currentExpiry = typeof tenantData.subscriptionEndsAt === 'string'
+        ? tenantData.subscriptionEndsAt
+        : '';
+      const baseDate = currentExpiry && currentExpiry > today ? currentExpiry : today;
+      const nextExpiry = addCalendarDays(baseDate, durationDays);
 
       transaction.set(paymentRef, stripUndefined({
         ...payment,
