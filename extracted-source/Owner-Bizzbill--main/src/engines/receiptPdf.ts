@@ -378,6 +378,27 @@ export async function exportInvoicePdf(
     return;
   }
 
+  if (delivery === 'download' && isAndroidDevice()) {
+    const bridge = getAndroidNativeBridge();
+    if (!bridge?.savePdfBase64) {
+      throw new Error('Native PDF download is unavailable in this APK. Install the latest BizBill Pro version.');
+    }
+    const bytes = new Uint8Array(doc.output('arraybuffer') as ArrayBuffer);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+    }
+    let response: { ok?: boolean; fileName?: string; location?: string; error?: string };
+    try {
+      response = JSON.parse(bridge.savePdfBase64(btoa(binary), `${invoice.invoiceNumber}_${paper}.pdf`));
+    } catch {
+      throw new Error('Android returned an invalid response while saving the PDF.');
+    }
+    if (!response.ok) throw new Error(response.error || 'Android could not save the PDF.');
+    return;
+  }
+
   doc.save(`${invoice.invoiceNumber}_${paper}.pdf`);
 }
 
