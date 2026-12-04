@@ -1461,9 +1461,10 @@ export async function superAdminRecordPaymentAndRenewTenant(
   if (!Number.isInteger(durationDays) || durationDays < 1) {
     throw new Error('Subscription duration must be at least one whole day.');
   }
-  const safeReference = String(payment.reference || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100);
-  if (!safeReference) throw new Error('A unique subscription payment reference is required.');
-  const paymentId = `subpay_${safeReference}`;
+  const safeReference = String(payment.reference || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60);
+  const safeTenantId = String(payment.tenantId || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
+  if (!safeReference || !safeTenantId) throw new Error('A unique subscription payment reference and tenant are required.');
+  const paymentId = `subpay_${safeTenantId}_${safeReference}`;
   const paymentRef = doc(db, 'subscriptionPayments', paymentId);
   const tenantRef = doc(db, 'tenants', payment.tenantId);
   const now = new Date().toISOString();

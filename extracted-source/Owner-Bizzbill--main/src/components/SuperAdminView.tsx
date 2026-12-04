@@ -332,7 +332,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   const handleRecordPayment = async () => {
     if (!payTarget) return;
     const planMeta = planPrices[payPlan];
-    const reference = payRef.trim() || `SUB-${Date.now().toString().slice(-5)}`;
+    const reference = payRef.trim() || `SUB-${Date.now()}`;
     await superAdminRecordPaymentAndRenewTenant({
       tenantId: payTarget.id,
       businessName: payTarget.businessName,
