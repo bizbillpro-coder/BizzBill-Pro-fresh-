@@ -1219,6 +1219,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
             </div>
           </div>
           </div>
+          </div>
         )}
 
         {/* Compact fixed POS action dock */}
