@@ -57,6 +57,15 @@ export function makeShopCode(): string {
   return code;
 }
 
+export function makeShopCodeForTenant(tenantId: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < tenantId.length; i++) {
+    hash ^= tenantId.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `BBP${(hash >>> 0).toString(32).toUpperCase().padStart(7, '0').slice(-7)}`;
+}
+
 export function makeId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 8);
   return `${prefix}_${Date.now().toString(36)}_${rand}`;
@@ -110,8 +119,13 @@ export async function bootstrapOrLoadUserTenant(
       if (tenantSnap.exists()) {
         let tenant = normalizeTenant(tenantSnap.id, tenantSnap.data());
         if (!tenant.shopCode) {
-          tenant = { ...tenant, shopCode: makeShopCode() };
-          await updateDoc(doc(db, 'tenants', tenant.id), { shopCode: tenant.shopCode, updatedAt: new Date().toISOString() });
+          tenant = { ...tenant, shopCode: makeShopCodeForTenant(tenant.id) };
+          try {
+            await updateDoc(doc(db, 'tenants', tenant.id), { shopCode: tenant.shopCode, updatedAt: new Date().toISOString() });
+          } catch (error) {
+            // Keep the owner workspace usable if the updated Firestore rules have not yet been published.
+            console.warn('[BizBill Pro] Shop Code could not be persisted. Publish the latest firestore.rules before creating staff logins.', error);
+          }
         }
         return { tenant, role: dirData.role || 'owner' };
       }
@@ -128,8 +142,12 @@ export async function bootstrapOrLoadUserTenant(
       const first = snaps.docs[0];
       let tenant = normalizeTenant(first.id, first.data());
       if (!tenant.shopCode) {
-        tenant = { ...tenant, shopCode: makeShopCode() };
-        await updateDoc(doc(db, 'tenants', tenant.id), { shopCode: tenant.shopCode, updatedAt: new Date().toISOString() });
+        tenant = { ...tenant, shopCode: makeShopCodeForTenant(tenant.id) };
+        try {
+          await updateDoc(doc(db, 'tenants', tenant.id), { shopCode: tenant.shopCode, updatedAt: new Date().toISOString() });
+        } catch (error) {
+          console.warn('[BizBill Pro] Shop Code could not be persisted. Publish the latest firestore.rules before creating staff logins.', error);
+        }
       }
       return { tenant, role: 'owner' };
     }
