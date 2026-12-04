@@ -1075,7 +1075,8 @@ export async function saveStaffMember(
   const now = new Date().toISOString();
   try {
     if (existingId) {
-      await updateDoc(doc(db, `tenants/${tenantId}/staff`, id), stripUndefined({
+      const staffRef = doc(db, `tenants/${tenantId}/staff`, id);
+      await updateDoc(staffRef, stripUndefined({
         name: staff.name,
         email: staff.email,
         phone: staff.phone,
@@ -1083,6 +1084,15 @@ export async function saveStaffMember(
         active: staff.active,
         permissions: staff.permissions,
       }));
+      const staffSnap = await getDoc(staffRef);
+      const uid = staffSnap.exists() ? staffSnap.data().uid as string | undefined : undefined;
+      if (uid) {
+        const directoryRef = doc(db, 'userDirectory', uid);
+        const directorySnap = await getDoc(directoryRef);
+        if (directorySnap.exists()) {
+          await updateDoc(directoryRef, { role: staff.role, updatedAt: now });
+        }
+      }
     } else {
       await setDoc(doc(db, `tenants/${tenantId}/staff`, id), stripUndefined({
         ...staff,
