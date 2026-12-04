@@ -293,6 +293,19 @@ export default function App() {
 
         const outbox = await getOfflineOutbox(loadedTenant.id);
         setPendingSyncCount(outbox.length);
+
+        // Resume queued work on app startup when the device is already online.
+        // The browser 'online' event does not fire if connectivity returned
+        // while the app was closed.
+        if (navigator.onLine && outbox.length > 0) {
+          try {
+            await syncOfflineOutbox(loadedTenant.id);
+            const remaining = await getOfflineOutbox(loadedTenant.id);
+            setPendingSyncCount(remaining.length);
+          } catch (syncError) {
+            console.warn('Offline queue will retry when connectivity is available.', syncError);
+          }
+        }
       } catch (err) {
         setAuthError(err instanceof Error ? err.message : 'Failed to initialize workspace');
       } finally {
@@ -1091,21 +1104,25 @@ export default function App() {
                       saved.items.forEach((item) => {
                         sold.set(item.productId, (sold.get(item.productId) || 0) + item.baseQty);
                       });
-                      setProducts((prev) => prev.map((product) => {
+                      const nextProducts = products.map((product) => {
                         const quantity = sold.get(product.id) || 0;
                         return quantity > 0
                           ? { ...product, currentStock: deductStockDecimal(product.currentStock, quantity) }
                           : product;
-                      }));
+                      });
+                      setProducts(nextProducts);
+                      void saveOfflineCache(tenant.id, 'products', nextProducts);
                     }
 
                     if (saved.customerId) {
                       const syncedAt = new Date().toISOString();
-                      setCustomers((prev) => prev.map((customer) => {
+                      const nextCustomers = customers.map((customer) => {
                         if (customer.id !== saved.customerId) return customer;
                         const update = buildOfflineInvoiceCustomerUpdate(saved, customer, saved.id, syncedAt);
                         return update ? { ...customer, ...update, updatedAt: syncedAt } : customer;
-                      }));
+                      });
+                      setCustomers(nextCustomers);
+                      void saveOfflineCache(tenant.id, 'customers', nextCustomers);
                     }
 
                     void refreshOutboxCount();
