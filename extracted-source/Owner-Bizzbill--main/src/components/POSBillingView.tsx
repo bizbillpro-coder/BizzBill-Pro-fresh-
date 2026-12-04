@@ -138,6 +138,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const scannerBufferRef = useRef('');
   const scannerLastKeyAtRef = useRef(0);
+  const scannerHandlerRef = useRef<(code: string) => boolean>(() => false);
 
   const showNotice = (text: string, type: 'ok' | 'err' = 'ok') => {
     setToast({ text, type });
@@ -319,8 +320,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
         scannerBufferRef.current = '';
         if (scanned.length >= 4) {
           e.preventDefault();
-          const accepted = handleBarcodeInput(scanned);
-          if (!accepted) showNotice('Barcode not recognised. Search the product manually.', 'err');
+          scannerHandlerRef.current(scanned);
         }
         return;
       }
@@ -333,7 +333,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
 
     window.addEventListener('keydown', onGlobalScannerKeyDown);
     return () => window.removeEventListener('keydown', onGlobalScannerKeyDown);
-  });
+  }, []);
 
   // Android Back closes the top-most POS dialog before leaving the billing screen.
   useEffect(() => {
@@ -535,6 +535,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     showNotice(`Barcode "${code}" not found in inventory or scale label rules`, 'err');
     return false;
   };
+  scannerHandlerRef.current = handleBarcodeInput;
 
   const handleConnectScale = async (forceType?: Tenant['scaleConfig']['connectionType']) => {
     await scaleAdapterRef.current?.disconnect();
