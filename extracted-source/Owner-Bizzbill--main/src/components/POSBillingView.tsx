@@ -697,6 +697,8 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const openCheckoutModal = () => {
     if (cart.length === 0) return;
     setPaymentMethod('cash');
+    setAmountPaidDraft(null);
+    setSplitAmountDrafts({});
     setAmountPaid(totals.grandTotal);
     setSplits([
       { method: 'cash', amount: roundMoney(totals.grandTotal / 2) },
@@ -768,6 +770,11 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
       onInvoiceSaved(held);
       setCart([]);
       setQuantityDrafts({});
+      setPriceDrafts({});
+      setDiscountDrafts({});
+      setBillDiscountDraft(null);
+      setAmountPaidDraft(null);
+      setSplitAmountDrafts({});
       setBillDiscount(0);
       setNotes('');
       setSelectedCustomerId('');
@@ -787,6 +794,11 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     checkoutAttemptRef.current = null;
     setResumedHeldInvoice(held);
     setQuantityDrafts({});
+    setPriceDrafts({});
+    setDiscountDrafts({});
+    setBillDiscountDraft(null);
+    setAmountPaidDraft(null);
+    setSplitAmountDrafts({});
     setCart(held.items);
     setSelectedCustomerId(held.customerId || '');
     setBillCustomerName(
@@ -1353,6 +1365,11 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
             setResumedHeldInvoice(null);
             setCart([]);
             setQuantityDrafts({});
+            setPriceDrafts({});
+            setDiscountDrafts({});
+            setBillDiscountDraft(null);
+            setAmountPaidDraft(null);
+            setSplitAmountDrafts({});
             setBillDiscount(0);
           }}
           className="py-2 px-2 rounded-lg border border-rose-200 dark:border-rose-900 text-xs font-medium text-rose-600 dark:text-rose-400 disabled:opacity-40"
@@ -1913,6 +1930,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                   type="button"
                   onClick={() => {
                     setPaymentMethod(m);
+                    setAmountPaidDraft(null);
                     setUpiConfirmedManually(false);
                     if (m === 'credit') setAmountPaid(0);
                     else setAmountPaid(totals.grandTotal);
