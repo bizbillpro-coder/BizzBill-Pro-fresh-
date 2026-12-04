@@ -473,10 +473,10 @@ service cloud.firestore {
               'minStock', 'expiryDate', 'description', 'imageUrl', 'updatedAt'
             ]) &&
             (hasPermission(tenantId, 'inventory') ||
-              (hasPermission(tenantId, 'billing') &&
+              ((hasPermission(tenantId, 'billing') || hasPermission(tenantId, 'adjustStock')) &&
                 incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'updatedAt'])))
           ));
-        allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(productId) && hasPermission(tenantId, 'inventory');
+        allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(productId) && hasPermission(tenantId, 'deleteProducts') && isTenantOperational(tenantId);
       }
 
       match /invoices/{invoiceId} {
@@ -578,8 +578,13 @@ service cloud.firestore {
         allow get: if isValidId(tenantId) && isValidId(movementId) && hasAnyPermission3(tenantId, 'inventory', 'purchases', 'reports');
         allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && hasAnyPermission3(tenantId, 'inventory', 'purchases', 'reports');
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(movementId) &&
-          isValidStockMovement(incoming(), tenantId) && hasAnyPermission3(tenantId, 'billing', 'inventory', 'purchases');
-        allow update, delete: if isSuperAdmin() && isValidId(tenantId) && isValidId(movementId);
+          isValidStockMovement(incoming(), tenantId) && (
+            (incoming().type == 'sale' && hasPermission(tenantId, 'billing')) ||
+            (incoming().type in ['purchase', 'purchase_return'] && hasPermission(tenantId, 'purchases')) ||
+            (incoming().type == 'adjustment' && hasPermission(tenantId, 'adjustStock')) ||
+            (incoming().type == 'sale_cancel' && hasPermission(tenantId, 'cancelBills'))
+          );
+        allow update, delete: if isSignedIn() && isValidId(tenantId) && isValidId(movementId) && hasPermission(tenantId, 'adjustStock') && isTenantOperational(tenantId);
       }
 
       match /auditLogs/{logId} {
