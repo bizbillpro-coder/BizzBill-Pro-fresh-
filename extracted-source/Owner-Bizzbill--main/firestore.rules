@@ -578,7 +578,7 @@ service cloud.firestore {
         allow get: if isValidId(tenantId) && isValidId(movementId) && hasAnyPermission3(tenantId, 'inventory', 'purchases', 'reports');
         allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && hasAnyPermission3(tenantId, 'inventory', 'purchases', 'reports');
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(movementId) &&
-          isValidStockMovement(incoming(), tenantId) && hasAnyPermission(tenantId, 'inventory', 'purchases');
+          isValidStockMovement(incoming(), tenantId) && hasAnyPermission3(tenantId, 'billing', 'inventory', 'purchases');
         allow update, delete: if isSuperAdmin() && isValidId(tenantId) && isValidId(movementId);
       }
 
