@@ -753,6 +753,32 @@ function render80mmGrandTotalImageData(label: string, amount: string, maxDots: n
 }
 
 /**
+ * Render a monochrome receipt stamp as bitmap artwork so it prints consistently
+ * across native ESC/POS fonts and printer code pages.
+ */
+function renderReceiptStampImageData(label: string, maxDots: number): ImageData | null {
+  if (typeof document === 'undefined' || !label) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = maxDots;
+  canvas.height = 62;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, maxDots, canvas.height);
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(8, 5, maxDots - 16, 52);
+  const text = label.toUpperCase();
+  const fontSize = Math.max(14, Math.min(34, Math.floor((maxDots - 36) / Math.max(3, text.length) * 1.45)));
+  ctx.fillStyle = '#000000';
+  ctx.font = `900 ${fontSize}px "DejaVu Sans Mono", monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, maxDots / 2, 31, maxDots - 30);
+  return ctx.getImageData(0, 0, maxDots, canvas.height);
+}
+
+/**
  * Builds the complete ESC/POS binary buffer for an actual BizBill Pro Invoice.
  */
 export async function buildInvoiceEscPosBytes(
@@ -978,11 +1004,6 @@ export async function buildInvoiceEscPosBytes(
     enc.align('center').bold(true).line(`You Saved ${formatRs(layout.savings)} on MRP!`).bold(false).align('left');
   }
 
-  // Optional Stamp Label
-  if (layout.stampLabel) {
-    enc.align('center').bold(true).line(`[ ${layout.stampLabel.toUpperCase()} ]`).bold(false).align('left');
-  }
-
   // 7. UPI QR Code (when UPI is selected or UPI split/balance QR is enabled)
   if (layout.upi.visible) {
     const upiUri = buildUpiUri(
@@ -1029,6 +1050,13 @@ export async function buildInvoiceEscPosBytes(
   if (layout.footer.thankYou) enc.bold(true).wrapped(layout.footer.thankYou).bold(false);
   if (layout.footer.terms) enc.wrapped(layout.footer.terms);
   if (layout.footer.note) enc.line(layout.footer.note);
+
+  // PAID/custom stamp is the final receipt artwork, after barcode and footer.
+  if (layout.stampLabel) {
+    const stamp = renderReceiptStampImageData(layout.stampLabel, enc.maxDots);
+    if (stamp) enc.feed(1).align('center').rasterImageData(stamp, printerCfg.printDensity).align('left');
+    else enc.align('center').bold(true).line(`[ ${layout.stampLabel.toUpperCase()} ]`).bold(false).align('left');
+  }
 
   enc.raw(ESC, 0x32);
   enc.feed(printerCfg.feedLinesAfter || 4);

@@ -653,7 +653,7 @@ export const DEFAULT_RECEIPT_CONFIG: ReceiptConfig = {
   thankYouMessage: 'Thank you for shopping with us! Visit again.',
   footerNote: 'Powered by BizBill Pro',
   borderArtwork: 'dashed',
-  stampPreset: 'none',
+  stampPreset: 'PAID',
   customStampText: 'VERIFIED & PACKED',
   extraArtworkDataUrl: '',
   extraArtworkPlacement: 'none',

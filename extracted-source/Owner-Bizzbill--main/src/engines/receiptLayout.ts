@@ -146,11 +146,16 @@ export function createReceiptLayoutModel(
   const usesUpi = invoice.paymentMethod === 'upi' ||
     (invoice.paymentSplits || []).some((split) => split.method === 'upi' && split.amount > 0);
   const qrAmount = money(invoice.balanceDue) > 0 ? money(invoice.balanceDue) : money(invoice.grandTotal);
-  const stampLabel = config.stampPreset === 'none'
+  const configuredStamp = config.stampPreset === 'none'
     ? ''
     : config.stampPreset === 'CUSTOM'
       ? config.customStampText
       : config.stampPreset;
+  // A PAID stamp is valid only when the invoice is fully settled.
+  const stampLabel = configuredStamp === 'PAID' &&
+    (invoice.status !== 'paid' || money(invoice.balanceDue) > 0)
+      ? ''
+      : configuredStamp;
 
   const totals: ReceiptLayoutLine[] = [
     { label: `Subtotal (${invoice.items.length} items)`, amount: money(invoice.subtotal) },

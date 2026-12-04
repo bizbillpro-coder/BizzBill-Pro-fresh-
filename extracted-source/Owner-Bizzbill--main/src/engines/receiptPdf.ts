@@ -344,19 +344,6 @@ export async function exportInvoicePdf(
     doc.setFont(pdfFont, 'normal');
     y += 5;
   }
-  const stampLabel = cfg.stampPreset === 'none'
-    ? ''
-    : cfg.stampPreset === 'CUSTOM'
-      ? cfg.customStampText
-      : cfg.stampPreset;
-  if (stampLabel) {
-    ensureSpace(5);
-    doc.setFont(pdfFont, 'bold');
-    doc.text(`[ ${stampLabel} ]`, widthMm / 2, y, { align: 'center' });
-    doc.setFont(pdfFont, 'normal');
-    y += 5;
-  }
-
   // Optional UPI QR
   if (cfg.showUpiQr && tenant.upiId && invoice.grandTotal > 0) {
     const qrAmount = invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal;
@@ -440,6 +427,30 @@ export async function exportInvoicePdf(
       doc.text(line, widthMm / 2, y, { align: 'center' });
       y += 3.5;
     }
+  }
+
+  const configuredStamp = cfg.stampPreset === 'none'
+    ? ''
+    : cfg.stampPreset === 'CUSTOM'
+      ? cfg.customStampText
+      : cfg.stampPreset;
+  const stampLabel = configuredStamp === 'PAID' &&
+    (invoice.status !== 'paid' || invoice.balanceDue > 0)
+      ? ''
+      : configuredStamp;
+  if (stampLabel) {
+    ensureSpace(14);
+    const stampWidth = Math.min(contentWidth * 0.72, Math.max(30, stampLabel.length * 4.4));
+    const stampHeight = 10;
+    const stampX = (widthMm - stampWidth) / 2;
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.7);
+    doc.rect(stampX, y - 7, stampWidth, stampHeight);
+    doc.setFont(pdfFont, 'bold');
+    doc.setFontSize(Math.max(8, Math.min(15, 150 / Math.max(4, stampLabel.length))));
+    doc.text(stampLabel.toUpperCase(), widthMm / 2, y, { align: 'center' });
+    doc.setFont(pdfFont, 'normal');
+    y += 9;
   }
 
   if (delivery === 'print') {

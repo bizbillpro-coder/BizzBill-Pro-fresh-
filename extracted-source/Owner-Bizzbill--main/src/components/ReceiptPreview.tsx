@@ -803,13 +803,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               )}
             </div>
 
-            {/* Stamp label follows payment details, matching ESC/POS output. */}
-            {layout.stampLabel && (
-              <div className="text-center font-bold tracking-wide uppercase">
-                [ {layout.stampLabel} ]
-              </div>
-            )}
-
             {/* UPI heading, QR and ID follow the same order as ESC/POS output. */}
             {shouldShowUpiQr && (
               <div className="flex flex-col items-center">
@@ -884,6 +877,14 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 <div className="">{layout.footer.note}</div>
               )}
             </div>
+
+            {layout.stampLabel && (
+              <div className="flex justify-center pt-2">
+                <div className="border-[3px] border-black px-5 py-1.5 font-black text-[18px] tracking-[0.2em] uppercase">
+                  {layout.stampLabel}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
