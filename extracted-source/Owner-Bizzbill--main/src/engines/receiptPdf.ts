@@ -344,8 +344,16 @@ export async function exportInvoicePdf(
     doc.setFont(pdfFont, 'normal');
     y += 5;
   }
-  // Optional UPI QR
-  if (cfg.showUpiQr && tenant.upiId && invoice.grandTotal > 0) {
+  // Match the shared preview and ESC/POS rule: show UPI QR only when
+  // UPI is a selected payment method or an outstanding balance remains.
+  const usesUpi = invoice.paymentMethod === 'upi' ||
+    (invoice.paymentSplits || []).some((split) => split.method === 'upi' && split.amount > 0);
+  if (
+    cfg.showUpiQr &&
+    tenant.upiId &&
+    invoice.grandTotal > 0 &&
+    (usesUpi || invoice.balanceDue > 0)
+  ) {
     const qrAmount = invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal;
     const qrDataUrl = await generateUpiQrDataUrl(
       tenant.upiId,
