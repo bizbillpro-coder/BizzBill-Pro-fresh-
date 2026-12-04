@@ -85,6 +85,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
     expiresAt: string;
   } | null>(null);
   const [copiedCreds, setCopiedCreds] = useState(false);
+  const [copiedAccountId, setCopiedAccountId] = useState('');
 
   const [deleteTarget, setDeleteTarget] = useState<Tenant | null>(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
@@ -313,6 +314,24 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
     }
   };
 
+  const handleCopyAccountId = async (accountId: string) => {
+    try {
+      await navigator.clipboard.writeText(accountId);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = accountId;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand('copy');
+      textarea.remove();
+      if (!copied) return;
+    }
+    setCopiedAccountId(accountId);
+    setTimeout(() => setCopiedAccountId(''), 2000);
+  };
+
   const handleAdjustSubscriptionDays = async (t: Tenant, days: number) => {
     if (!Number.isInteger(days) || days === 0) return;
     const parsedExpiry = t.subscriptionEndsAt ? new Date(`${t.subscriptionEndsAt}T00:00:00`).getTime() : Date.now();
@@ -472,7 +491,19 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
               </div>
               <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3 text-xs space-y-1">
                 <div><span className="text-slate-500">Client User ID: </span><strong className="font-mono">{t.clientUserId || '—'}</strong></div>
-                <div className="break-all"><span className="text-slate-500">Account ID: </span><span className="font-mono">{t.id}</span></div>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-slate-500 shrink-0">Shop Code:</span>
+                  <span className="font-mono break-all min-w-0">{t.id}</span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyAccountId(t.id)}
+                    className="shrink-0 p-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    title="Copy shop code"
+                    aria-label="Copy shop code"
+                  >
+                    {copiedAccountId === t.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
                 <div><span className="text-slate-500">Expiry: </span>{t.subscriptionEndsAt || '—'}</div>
               </div>
               <label className="block text-xs font-medium space-y-1">
