@@ -441,9 +441,9 @@ service cloud.firestore {
         (
           canManageTenantStaff(incoming().tenantId) && isTenantOperational(incoming().tenantId) &&
           exists(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)) &&
-          get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.uid == uid &&
-          get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.role == incoming().role &&
-          get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.loginUserId == incoming().loginUserId
+          getAfter(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.uid == uid &&
+          getAfter(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.role == incoming().role &&
+          getAfter(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.loginUserId == incoming().loginUserId
         )
       );
       allow update: if isSignedIn() && isValidId(uid) && isValidUserDir(incoming(), uid) && (
