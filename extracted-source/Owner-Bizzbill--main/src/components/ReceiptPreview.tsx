@@ -80,12 +80,38 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   const [upiQrUrl, setUpiQrUrl] = useState<string>('');
   const [printing, setPrinting] = useState(false);
   const [confirmingReprint, setConfirmingReprint] = useState(false);
+  const [pdfActionStatus, setPdfActionStatus] = useState('');
   const [printStatus, setPrintStatus] = useState<{
     kind: 'transmitted' | 'error';
     message: string;
   } | null>(null);
   const receiptRef = useRef<HTMLDivElement | null>(null);
   const previousPrintRecord = hasInvoiceBeenPrinted(invoice.id);
+
+  const handleDownloadPdf = async () => {
+    setPdfActionStatus('');
+    try {
+      await exportInvoicePdf(invoice, { ...tenant, receiptConfig: cfg }, paperSize);
+      setPdfActionStatus(isAndroidDevice() ? 'PDF saved to Downloads/BizBill Pro.' : 'PDF download started.');
+    } catch (error) {
+      setPdfActionStatus(error instanceof Error ? error.message : 'Unable to download PDF.');
+    }
+  };
+
+  const handleDocumentPrint = async () => {
+    setPdfActionStatus('');
+    try {
+      await exportInvoicePdf(
+        invoice,
+        { ...tenant, receiptConfig: cfg },
+        cfg.defaultPaperSize === 'A5' ? 'A5' : 'A4',
+        'print'
+      );
+      setPdfActionStatus('Android document print dialog opened. Choose your A4/A5 printer.');
+    } catch (error) {
+      setPdfActionStatus(error instanceof Error ? error.message : 'Unable to open document printing.');
+    }
+  };
 
   useEffect(() => {
     if (paperSizeOverride) setPaperSize(paperSizeOverride);
@@ -392,12 +418,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => void exportInvoicePdf(
-                invoice,
-                { ...tenant, receiptConfig: cfg },
-                cfg.defaultPaperSize === 'A5' ? 'A5' : 'A4',
-                'print'
-              )}
+              onClick={() => void handleDocumentPrint()}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 text-blue-800 dark:text-blue-200 text-xs font-medium hover:bg-blue-100 dark:hover:bg-blue-900/40 transition whitespace-nowrap"
               title="Open the Android document print dialog for A4/A5 printers, including supported Wi-Fi Direct print services"
             >
@@ -406,7 +427,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => void exportInvoicePdf(invoice, { ...tenant, receiptConfig: cfg }, paperSize)}
+              onClick={() => void handleDownloadPdf()}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
@@ -422,6 +443,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               WhatsApp
             </a>
           </div>
+          {pdfActionStatus && (
+            <p className="text-[11px] text-slate-600 dark:text-slate-300" role="status">{pdfActionStatus}</p>
+          )}
         </div>
       )}
 
