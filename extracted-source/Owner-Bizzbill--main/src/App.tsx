@@ -367,7 +367,7 @@ export default function App() {
     subscribeCol<StockMovement>('stockMovements', setStockMovements);
     const activeStoredRole = tenant.customRoles?.find((role) => role.id === userRole);
     const canViewAuditLogs =
-      isSuperAdmin || userRole === 'owner' || userRole === 'manager' ||
+      userRole === 'owner' || userRole === 'manager' ||
       activeStoredRole?.permissions?.auditCenter === true;
     if (canViewAuditLogs) {
       subscribeCol<AuditLog>('auditLogs', setAuditLogs);
@@ -1055,10 +1055,10 @@ export default function App() {
                 staff={staff}
                 auditLogs={auditLogs}
                 activeRoleId={activeRoleId}
-                isActualOwner={userRole === 'owner' || isSuperAdmin}
-                canManageStaff={permissions.staffManagement || userRole === 'owner' || isSuperAdmin}
-                canManageRoles={permissions.staffManagement || userRole === 'owner' || isSuperAdmin}
-                canViewAudit={permissions.auditCenter || userRole === 'owner' || isSuperAdmin}
+                isActualOwner={userRole === 'owner'}
+                canManageStaff={permissions.staffManagement || userRole === 'owner'}
+                canManageRoles={permissions.staffManagement || userRole === 'owner'}
+                canViewAudit={permissions.auditCenter || userRole === 'owner'}
                 actorUid={user.uid}
                 actorName={actorName}
                 onSwitchPreviewRole={(rid) => setActiveRoleId(rid)}
