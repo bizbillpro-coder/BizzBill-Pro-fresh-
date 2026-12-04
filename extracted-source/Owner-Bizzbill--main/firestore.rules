@@ -254,7 +254,7 @@ service cloud.firestore {
           'sgstTotal', 'igstTotal', 'taxTotal', 'grandTotal', 'estimatedCost',
           'estimatedProfit', 'paymentMethod', 'paymentSplits', 'amountPaid',
           'balanceDue', 'status', 'notes', 'cancelReason', 'offlineCreated',
-          'date', 'createdAt', 'updatedAt'
+          'date', 'createdAt', 'updatedAt', 'paymentIds'
         ]) &&
         data.tenantId == tenantId &&
         isStr(data.invoiceNumber, 40) &&
@@ -283,6 +283,7 @@ service cloud.firestore {
         (!('paymentSplits' in data) || (data.paymentSplits is list && data.paymentSplits.size() <= 10)) &&
         isOptNum(data, 'amountPaid') &&
         isOptNum(data, 'balanceDue') &&
+        (!('paymentIds' in data) || (data.paymentIds is list && data.paymentIds.size() <= 1000)) &&
         data.status in ['paid', 'partial', 'credit', 'held', 'cancelled'] &&
         isOptStr(data, 'notes', 500) &&
         isOptStr(data, 'cancelReason', 250) &&
@@ -586,7 +587,7 @@ service cloud.firestore {
               'status', 'amountPaid', 'balanceDue', 'paymentMethod', 'paymentSplits',
               'cancelReason', 'notes', 'items', 'subtotal', 'itemDiscountTotal',
               'billDiscount', 'taxableTotal', 'cgstTotal', 'sgstTotal', 'igstTotal',
-              'taxTotal', 'grandTotal', 'estimatedCost', 'estimatedProfit', 'updatedAt'
+              'taxTotal', 'grandTotal', 'estimatedCost', 'estimatedProfit', 'paymentIds', 'updatedAt'
             ])
           );
         allow delete: if isTenantOwner(tenantId) && isTenantOperational(tenantId) && isValidId(invoiceId);
