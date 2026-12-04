@@ -39,6 +39,8 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
   const [items, setItems] = useState<PurchaseItem[]>([]);
   const [discount, setDiscount] = useState(0);
   const [amountPaid, setAmountPaid] = useState(0);
+  const [discountDraft, setDiscountDraft] = useState<string | null>(null);
+  const [amountPaidDraft, setAmountPaidDraft] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [selectedProdId, setSelectedProdId] = useState('');
   const [qtyInput, setQtyInput] = useState('10');
@@ -340,8 +342,14 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={discount === 0 ? '' : discount}
-                  onChange={(e) => setDiscount(parseFloat(e.target.value) || 0)}
+                  value={discountDraft ?? (discount === 0 ? '' : String(discount))}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setDiscountDraft(raw);
+                    const parsed = Number.parseFloat(raw);
+                    setDiscount(Number.isFinite(parsed) ? Math.max(0, parsed) : 0);
+                  }}
+                  onBlur={() => setDiscountDraft(null)}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
@@ -350,8 +358,14 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={amountPaid === 0 ? '' : amountPaid}
-                  onChange={(e) => setAmountPaid(parseFloat(e.target.value) || 0)}
+                  value={amountPaidDraft ?? (amountPaid === 0 ? '' : String(amountPaid))}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setAmountPaidDraft(raw);
+                    const parsed = Number.parseFloat(raw);
+                    setAmountPaid(Number.isFinite(parsed) ? Math.max(0, parsed) : 0);
+                  }}
+                  onBlur={() => setAmountPaidDraft(null)}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
