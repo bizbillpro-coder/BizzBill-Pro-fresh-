@@ -359,7 +359,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
       allow list: if isSuperAdmin();
       allow create, update: if isSuperAdmin() && isValidId(uid) && isValidAdmin(incoming());
-      allow delete: if isValidId(uid) && (isSuperAdmin() || (isTenantOwner(existing().tenantId) && existing().role != 'owner'));
+      allow delete: if isSuperAdmin() && isValidId(uid);
     }
 
     match /userDirectory/{uid} {
@@ -384,7 +384,7 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'updatedAt'])
         )
       );
-      allow delete: if isSuperAdmin() && isValidId(uid);
+      allow delete: if isValidId(uid) && (isSuperAdmin() || (isTenantOwner(existing().tenantId) && existing().role != 'owner'));
     }
 
     match /tenants/{tenantId} {
