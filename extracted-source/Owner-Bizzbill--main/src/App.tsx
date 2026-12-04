@@ -138,6 +138,7 @@ export default function App() {
 
   // Shop-owner and staff credentials use separate authentication namespaces.
   const [loginAccountType, setLoginAccountType] = useState<'shop' | 'staff'>('shop');
+  const [loginShopCode, setLoginShopCode] = useState('');
   const [loginUserId, setLoginUserId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPwd, setShowLoginPwd] = useState(false);
@@ -477,10 +478,14 @@ export default function App() {
     e.preventDefault();
     setAuthError('');
     if (!loginUserId.trim() || !loginPassword) return;
+    if (loginAccountType === 'staff' && !loginShopCode.trim()) {
+      setAuthError('Enter the Shop Code provided by your shop administrator.');
+      return;
+    }
     setSigningIn(true);
     try {
       if (loginAccountType === 'staff') {
-        await signInStaffWithUserId(loginUserId, loginPassword);
+        await signInStaffWithUserId(loginShopCode, loginUserId, loginPassword);
       } else {
         await signInClientWithUserId(loginUserId, loginPassword);
       }
@@ -702,6 +707,20 @@ export default function App() {
                   <button type="button" onClick={() => { setLoginAccountType('shop'); setAuthError(''); }} className={`rounded-lg py-2 text-xs font-semibold transition ${loginAccountType === 'shop' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}>Shop Owner</button>
                   <button type="button" onClick={() => { setLoginAccountType('staff'); setAuthError(''); }} className={`rounded-lg py-2 text-xs font-semibold transition ${loginAccountType === 'staff' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}>Staff Login</button>
                 </div>
+                {loginAccountType === 'staff' && (
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Shop Code
+                    <input
+                      required
+                      type="text"
+                      autoComplete="organization"
+                      placeholder="Enter the Shop Code"
+                      value={loginShopCode}
+                      onChange={(e) => setLoginShopCode(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </label>
+                )}
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {loginAccountType === 'staff' ? 'Staff Login ID' : 'Shop Client User ID'}
                   <input
