@@ -1112,11 +1112,17 @@ export default function App() {
                 actorUid={user.uid}
                 permissions={permissions}
                 onInvoiceSaved={(saved) => {
+                  if (saved.status === 'cancelled') {
+                    // POS uses a cancelled local snapshot only to hide a held
+                    // bill whose durable delete is queued for offline sync.
+                    setInvoices((prev) => prev.filter((invoice) => invoice.id !== saved.id));
+                    return;
+                  }
                   setTenant((prev) =>
                     prev ? { ...prev, invoiceCounter: (prev.invoiceCounter || 1001) + 1 } : prev
                   );
                   if (saved.offlineCreated) {
-                    setInvoices((prev) => [saved, ...prev]);
+                    setInvoices((prev) => [saved, ...prev.filter((invoice) => invoice.id !== saved.id)]);
 
                     // Apply offline sales to the in-memory workspace immediately.
                     // Without this, the same device could sell repeatedly against
