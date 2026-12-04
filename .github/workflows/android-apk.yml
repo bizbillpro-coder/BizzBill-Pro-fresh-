@@ -223,8 +223,13 @@ jobs:
 
           import android.Manifest
           import android.content.pm.PackageManager
+          import android.graphics.Color
           import android.os.Build
           import android.os.Bundle
+          import androidx.activity.OnBackPressedCallback
+          import androidx.core.view.ViewCompat
+          import androidx.core.view.WindowCompat
+          import androidx.core.view.WindowInsetsCompat
           import com.getcapacitor.BridgeActivity
           import com.bizbillpro.hardware.BizBillHardwareBridge
 
@@ -235,9 +240,38 @@ jobs:
                   super.onCreate(savedInstanceState)
 
                   val webView = bridge?.webView ?: return
+                  webView.settings.setSupportZoom(false)
+                  webView.settings.builtInZoomControls = false
+                  webView.settings.displayZoomControls = false
+                  webView.settings.textZoom = 100
+
+                  WindowCompat.setDecorFitsSystemWindows(window, false)
+                  window.statusBarColor = Color.TRANSPARENT
+                  window.navigationBarColor = Color.TRANSPARENT
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                      window.isStatusBarContrastEnforced = false
+                      window.isNavigationBarContrastEnforced = false
+                      window.navigationBarDividerColor = Color.TRANSPARENT
+                  }
+                  ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+                      val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                      view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                      insets
+                  }
+
                   val nativeBridge = BizBillHardwareBridge(this, webView)
                   hardwareBridge = nativeBridge
                   webView.addJavascriptInterface(nativeBridge, "BizBillAndroidHardware")
+
+                  onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+                      override fun handleOnBackPressed() {
+                          webView.evaluateJavascript(
+                              "if (window.history && window.history.state && window.history.state.bizBillPro) { window.history.back(); } else { window.dispatchEvent(new PopStateEvent('popstate')); }",
+                              null
+                          )
+                      }
+                  })
+
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                       val required = arrayOf(
                           Manifest.permission.BLUETOOTH_CONNECT,
@@ -265,19 +299,23 @@ jobs:
       - name: Set Android app version for existing installations
         run: |
           python3 - <<'PY'
+          import os
           from pathlib import Path
 
           gradle = Path("android/app/build.gradle")
           if not gradle.exists():
               raise SystemExit("Expected android/app/build.gradle was not generated")
 
+          # Every CI build must be installable over the previous APK.
+          run_number = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
+          version_code = 910 + run_number
           lines = gradle.read_text().splitlines()
           code_count = 0
           name_count = 0
           for index, line in enumerate(lines):
               value = line.strip()
               if value.startswith("versionCode "):
-                  lines[index] = "    versionCode 910"
+                  lines[index] = f"    versionCode {version_code}"
                   code_count += 1
               elif value.startswith("versionName "):
                   lines[index] = '    versionName "1.0.13"'
@@ -287,7 +325,7 @@ jobs:
               raise SystemExit("Could not safely set Android version: code entries=" + str(code_count) + ", name entries=" + str(name_count))
 
           gradle.write_text(chr(10).join(lines) + chr(10))
-          print("Configured versionName 1.0.13 and versionCode 910")
+          print(f"Configured versionName 1.0.13 and versionCode {version_code}")
           PY
 
       - name: Restore Android Debug Keystore
