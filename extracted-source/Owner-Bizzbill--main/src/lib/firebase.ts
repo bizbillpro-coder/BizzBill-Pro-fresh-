@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { getApps, initializeApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
   getAuth,
   initializeAuth,
   indexedDBLocalPersistence,
@@ -82,7 +83,13 @@ export async function provisionStaffAuthUser(
   userIdOrEmail: string,
   password: string,
   staffName: string
-): Promise<{ uid: string; authEmail: string; loginUserId: string }> {
+): Promise<{
+  uid: string;
+  authEmail: string;
+  loginUserId: string;
+  complete: () => Promise<void>;
+  rollback: () => Promise<void>;
+}> {
   const loginUserId = normalizeStaffLoginId(userIdOrEmail);
   const authEmail = resolveStaffLoginEmail(loginUserId);
   if (!loginUserId || !authEmail) {
@@ -97,17 +104,27 @@ export async function provisionStaffAuthUser(
     getApps().find((a) => a.name === secondaryName) ||
     initializeApp(firebaseConfig, secondaryName);
   const secondaryAuth = getAuth(secondaryApp);
+  const cred = await createUserWithEmailAndPassword(secondaryAuth, authEmail, password);
   try {
-    const cred = await createUserWithEmailAndPassword(secondaryAuth, authEmail, password);
-    try {
-      await updateProfile(cred.user, { displayName: staffName.slice(0, 120) });
-    } catch {
-      // Optional profile metadata; account creation remains valid.
-    }
-    return { uid: cred.user.uid, authEmail, loginUserId };
-  } finally {
-    await signOut(secondaryAuth).catch(() => undefined);
+    await updateProfile(cred.user, { displayName: staffName.slice(0, 120) });
+  } catch {
+    // Optional profile metadata; account creation remains valid.
   }
+
+  let finished = false;
+  const complete = async () => {
+    if (finished) return;
+    finished = true;
+    await signOut(secondaryAuth).catch(() => undefined);
+  };
+  const rollback = async () => {
+    if (finished) return;
+    finished = true;
+    await deleteUser(cred.user).catch(() => undefined);
+    await signOut(secondaryAuth).catch(() => undefined);
+  };
+
+  return { uid: cred.user.uid, authEmail, loginUserId, complete, rollback };
 }
 
 /**
