@@ -643,6 +643,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 {(
                   [
+                    ['showShopName', 'Show Shop Name'],
                     ['showGstin', 'Show GSTIN'],
                     ['showHsn', 'Show HSN Codes'],
                     ['showGstBreakup', 'GST Breakup'],
