@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, MessageCircle, Plus, Trash2, Wallet, X } from 'lucide-react';
 import { formatDateDisplay, formatINR, getTodayIST } from '../engines/financial';
 import { exportTableCSV } from '../engines/receiptPdf';
@@ -409,22 +409,36 @@ export const ExpensesView: React.FC<{
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [description, setDescription] = useState('');
   const [receiptRef, setReceiptRef] = useState('');
+  const [savingExpense, setSavingExpense] = useState(false);
+  const [expenseError, setExpenseError] = useState('');
+  const expenseAttemptRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const totalExpenses = useMemo(() => expenses.reduce((s, e) => s + e.amount, 0), [expenses]);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     const num = parseFloat(amount);
-    if (!Number.isFinite(num) || num <= 0) return;
-    await saveExpense(
-      tenant.id,
-      { category, amount: num, date, paymentMethod, description, receiptRef },
-      actorUid,
-      actorName
-    );
-    setAmount('');
-    setDescription('');
-    setReceiptRef('');
+    if (!Number.isFinite(num) || num <= 0 || savingExpense) return;
+    const payload = { category, amount: num, date, paymentMethod, description, receiptRef };
+    const fingerprint = JSON.stringify({ tenantId: tenant.id, ...payload });
+    const previousAttempt = expenseAttemptRef.current;
+    const attempt = previousAttempt?.fingerprint === fingerprint
+      ? previousAttempt
+      : { fingerprint, key: makeId('exp') };
+    expenseAttemptRef.current = attempt;
+    setSavingExpense(true);
+    setExpenseError('');
+    try {
+      await saveExpense(tenant.id, payload, actorUid, actorName, attempt.key);
+      expenseAttemptRef.current = null;
+      setAmount('');
+      setDescription('');
+      setReceiptRef('');
+    } catch (error) {
+      setExpenseError(error instanceof Error ? error.message : 'Expense could not be saved. Retry without changing the form.');
+    } finally {
+      setSavingExpense(false);
+    }
   };
 
   return (
@@ -456,7 +470,7 @@ export const ExpensesView: React.FC<{
 
       <form
         onSubmit={handleAdd}
-        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 grid grid-cols-1 sm:grid-cols-6 gap-3 text-xs items-end"
+        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 grid grid-cols-1 sm:grid-cols-7 gap-3 text-xs items-end"
       >
         <label className="flex flex-col gap-1 font-medium">
           Category
@@ -483,12 +497,17 @@ export const ExpensesView: React.FC<{
           </select>
         </label>
         <label className="flex flex-col gap-1 font-medium">
-          Description / Receipt #
-          <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Monthly bill, ref..." className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2" />
+          Description
+          <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Monthly bill..." className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2" />
         </label>
-        <button type="submit" className="py-2 px-4 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700">
-          Add Expense
+        <label className="flex flex-col gap-1 font-medium">
+          Receipt / Reference #
+          <input value={receiptRef} onChange={(e) => setReceiptRef(e.target.value)} placeholder="Transaction or receipt ID" className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2" />
+        </label>
+        <button type="submit" disabled={savingExpense} className="py-2 px-4 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 disabled:opacity-50">
+          {savingExpense ? 'Saving...' : 'Add Expense'}
         </button>
+        {expenseError && <div className="sm:col-span-7 text-rose-600">{expenseError}</div>}
       </form>
 
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">

@@ -1237,17 +1237,30 @@ export async function saveExpense(
   tenantId: string,
   data: Omit<Expense, 'id' | 'tenantId' | 'createdAt'>,
   actorUid: string,
-  actorName: string
+  actorName: string,
+  expenseRequestId: string = makeId('exp')
 ): Promise<string> {
-  const id = makeId('exp');
+  const id = String(expenseRequestId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  if (!id) throw new Error('A valid expense reference is required.');
   const now = new Date().toISOString();
+  const expenseRef = doc(db, `tenants/${tenantId}/expenses`, id);
+  let wasAlreadyRecorded = false;
   try {
-    await setDoc(doc(db, `tenants/${tenantId}/expenses`, id), stripUndefined({
-      ...data,
-      tenantId,
-      createdAt: now,
-    }));
-    await recordAuditLog(tenantId, actorUid, actorName, 'EXPENSE_ADDED', data.category, `₹${data.amount.toFixed(2)} — ${data.description}`);
+    await runTransaction(db, async (transaction) => {
+      const existing = await transaction.get(expenseRef);
+      if (existing.exists()) {
+        wasAlreadyRecorded = true;
+        return;
+      }
+      transaction.set(expenseRef, stripUndefined({
+        ...data,
+        tenantId,
+        createdAt: now,
+      }));
+    });
+    if (!wasAlreadyRecorded) {
+      await recordAuditLog(tenantId, actorUid, actorName, 'EXPENSE_ADDED', data.category, `₹${data.amount.toFixed(2)} — ${data.description}`);
+    }
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `tenants/${tenantId}/expenses/${id}`);
