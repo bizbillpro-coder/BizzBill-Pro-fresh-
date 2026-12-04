@@ -47,11 +47,13 @@ service cloud.firestore {
     }
 
     function canAccessTenant(tenantId) {
-      return isSuperAdmin() || isTenantOwner(tenantId) || isTenantStaff(tenantId);
+      // Platform administrators can manage platform records, but do not gain
+      // automatic access to a shop's private operational data.
+      return isTenantOwner(tenantId) || isTenantStaff(tenantId);
     }
 
     function canViewAuditLogs(tenantId) {
-      return isSuperAdmin() || isTenantOwner(tenantId) || (
+      return isTenantOwner(tenantId) || (
         isTenantStaff(tenantId) && (
           get(/databases/$(database)/documents/tenants/$(tenantId)/staff/$(request.auth.uid)).data.role == 'manager' ||
           (
