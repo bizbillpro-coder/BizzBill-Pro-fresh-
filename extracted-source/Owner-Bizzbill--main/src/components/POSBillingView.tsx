@@ -1051,9 +1051,9 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                         type="number"
                         step={item.baseUnit === 'kg' || item.baseUnit === 'l' ? '0.05' : '1'}
                         min="0.001"
-                        value={item.enteredQty}
+                        value={item.enteredQty || ''}
                         onChange={(e) =>
-                          updateCartItem(item.id, { qty: parseFloat(e.target.value) || 0.001 })
+                          updateCartItem(item.id, { qty: e.target.value === '' ? 0 : Number(e.target.value) })
                         }
                         className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono-tabular text-slate-900 dark:text-white"
                       />
@@ -1065,9 +1065,9 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                         step="0.5"
                         min="0"
                         disabled={!permissions.modifyPrices}
-                        value={item.unitPrice}
+                        value={item.unitPrice || ''}
                         onChange={(e) =>
-                          updateCartItem(item.id, { unitPrice: parseFloat(e.target.value) || 0 })
+                          updateCartItem(item.id, { unitPrice: e.target.value === '' ? 0 : Number(e.target.value) })
                         }
                         className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono-tabular text-slate-900 dark:text-white disabled:opacity-50"
                       />
@@ -1080,10 +1080,10 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                         min="0"
                         max="100"
                         disabled={!permissions.applyDiscounts}
-                        value={item.discountPercent}
+                        value={item.discountPercent || ''}
                         onChange={(e) =>
                           updateCartItem(item.id, {
-                            discountPercent: parseFloat(e.target.value) || 0,
+                            discountPercent: e.target.value === '' ? 0 : Number(e.target.value),
                           })
                         }
                         className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono-tabular text-slate-900 dark:text-white disabled:opacity-50"
@@ -1114,8 +1114,8 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                 min="0"
                 step="1"
                 disabled={!permissions.applyDiscounts}
-                value={billDiscount}
-                onChange={(e) => setBillDiscount(Math.max(0, parseFloat(e.target.value) || 0))}
+                value={billDiscount || ''}
+                onChange={(e) => setBillDiscount(e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)))}
                 className="w-24 text-right rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-900 dark:text-white disabled:opacity-50"
               />
             </div>
@@ -1736,8 +1736,8 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                     step="0.01"
                     min="0"
                     max={totals.grandTotal}
-                    value={amountPaid}
-                    onChange={(e) => setAmountPaid(parseFloat(e.target.value) || 0)}
+                    value={amountPaid || ''}
+                    onChange={(e) => setAmountPaid(e.target.value === '' ? 0 : Number(e.target.value))}
                     className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-base font-mono-tabular font-bold text-slate-900 dark:text-white"
                   />
                 </label>
@@ -1777,7 +1777,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                       type="number"
                       step="0.01"
                       min="0"
-                      value={sp.amount}
+                      value={sp.amount || ''}
                       onChange={(e) =>
                         setSplits((prev) =>
                           prev.map((s, i) =>
