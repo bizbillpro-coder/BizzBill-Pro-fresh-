@@ -82,7 +82,12 @@ service cloud.firestore {
 
     function isTenantOperational(tenantId) {
       return exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
-        get(/databases/$(database)/documents/tenants/$(tenantId)).data.planStatus in ['active', 'trial'];
+        get(/databases/$(database)/documents/tenants/$(tenantId)).data.planStatus in ['active', 'trial'] &&
+        (
+          !('subscriptionEndsAt' in get(/databases/$(database)/documents/tenants/$(tenantId)).data) ||
+          get(/databases/$(database)/documents/tenants/$(tenantId)).data.subscriptionEndsAt == '' ||
+          request.time.date() <= get(/databases/$(database)/documents/tenants/$(tenantId)).data.subscriptionEndsAt
+        );
     }
 
     function canWriteTenantPermission(tenantId, permission) {

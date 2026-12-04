@@ -38,6 +38,7 @@ import {
   X,
 } from 'lucide-react';
 import { DashboardView } from './components/DashboardView';
+import { getTodayIST } from './engines/financial';
 import { HelpSupportView } from './components/HelpSupportView';
 import { InvoicesView } from './components/InvoicesView';
 import { CustomersView, ExpensesView, SuppliersView } from './components/LedgersExpensesView';
@@ -834,11 +835,18 @@ export default function App() {
     );
   }
 
+  // Enforce subscription expiry in the client UI as well as Firestore rules.
+  // The end date is inclusive in India Standard Time.
+  const isSubscriptionExpired = Boolean(
+    tenant.subscriptionEndsAt && tenant.subscriptionEndsAt < getTodayIST()
+  );
+
   // Suspended / Inactive / Expired tenant lockout notice (except for Super Admin)
   if (
     (tenant.planStatus === 'suspended' ||
       tenant.planStatus === 'expired' ||
-      tenant.planStatus === 'inactive') &&
+      tenant.planStatus === 'inactive' ||
+      isSubscriptionExpired) &&
     !isSuperAdmin
   ) {
     return (
@@ -853,8 +861,8 @@ export default function App() {
               : 'Subscription Expired'}
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            Your workspace <strong>{tenant.businessName}</strong> is currently {tenant.planStatus}.
-            Please contact your BizBill Pro administrator to renew or reactivate access.
+            Your workspace <strong>{tenant.businessName}</strong> is currently {isSubscriptionExpired ? 'expired' : tenant.planStatus}.
+            Please contact your BizBill Pro administrator to renew or reactivate access. {isSubscriptionExpired ? `Your subscription ended on ${tenant.subscriptionEndsAt}.` : ''}
           </p>
           <button
             type="button"
