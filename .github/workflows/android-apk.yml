@@ -39,6 +39,9 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Install Project Dependencies
         run: |
           bun install
@@ -355,12 +358,32 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew signingReport
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon signingReport; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Gradle dependency resolution failed; retrying in $((attempt * 20)) seconds..."
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "Unable to generate Android SHA fingerprints after three attempts."
+          exit 1
 
       - name: Build Android APK
         run: |
           cd android
-          ./gradlew clean assembleDebug
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon clean assembleDebug; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Android build failed; retrying in $((attempt * 20)) seconds..."
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "Android APK build failed after three attempts."
+          exit 1
 
       - name: Verify APK Signature and Certificate
         run: |
