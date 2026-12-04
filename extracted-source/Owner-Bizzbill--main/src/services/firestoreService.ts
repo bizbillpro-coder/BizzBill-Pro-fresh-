@@ -370,7 +370,7 @@ export async function deleteProductDoc(tenantId: string, productId: string): Pro
     if (!productSnap.exists()) return;
 
     const stock = productSnap.data().currentStock;
-    if (typeof stock !== 'number' || Math.abs(stock) > 0.000001) {
+    if (typeof stock !== 'number' || stock !== 0) {
       throw new Error('This product still has stock. Adjust its stock to exactly zero before deleting it.');
     }
 
