@@ -899,7 +899,9 @@ export async function createPurchaseWithStockUpdate(
   actorUid: string,
   actorName: string
 ): Promise<string> {
-  const id = makeId('pur');
+  const safePurchaseNumber = String(purchaseInput.purchaseNumber || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100);
+  if (!safePurchaseNumber) throw new Error('A valid purchase reference is required.');
+  const id = `pur_${safePurchaseNumber}`;
   const now = new Date().toISOString();
   const purchaseRef = doc(db, `tenants/${tenantId}/purchases`, id);
   const supplierRef = supplier
@@ -932,10 +934,11 @@ export async function createPurchaseWithStockUpdate(
     createdAt: now,
   });
 
+  let wasAlreadyRecorded = false;
   try {
     await runTransaction(db, async (transaction) => {
       const existingPurchase = await transaction.get(purchaseRef);
-      if (existingPurchase.exists()) return;
+      if (existingPurchase.exists()) { wasAlreadyRecorded = true; return; }
 
       const productSnaps = await Promise.all(productRefs.map((ref) => transaction.get(ref)));
       const supplierSnap = supplierRef ? await transaction.get(supplierRef) : null;
@@ -1005,7 +1008,7 @@ export async function createPurchaseWithStockUpdate(
       if (supplierRef && supplierUpdate) transaction.update(supplierRef, supplierUpdate);
     });
 
-    await recordAuditLog(
+    if (!wasAlreadyRecorded) await recordAuditLog(
       tenantId,
       actorUid,
       actorName,

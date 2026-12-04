@@ -33,6 +33,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
     return () => window.removeEventListener('bizbill:back', handleNestedBack);
   }, [showModal]);
   const [type, setType] = useState<'purchase' | 'return'>('purchase');
+  const [purchaseRefNumber, setPurchaseRefNumber] = useState('');
   const [supplierId, setSupplierId] = useState('');
   const [date, setDate] = useState(getTodayIST());
   const [items, setItems] = useState<PurchaseItem[]>([]);
@@ -81,6 +82,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
 
   const openModal = (mode: 'purchase' | 'return') => {
     setType(mode);
+    setPurchaseRefNumber(`${mode === 'return' ? 'PRTN' : 'PUR'}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`);
     setSupplierId(suppliers[0]?.id || '');
     setDate(getTodayIST());
     setItems([]);
@@ -96,7 +98,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
     setSaving(true);
     try {
       const sup = suppliers.find((s) => s.id === supplierId);
-      const purchaseNumber = `${type === 'return' ? 'PRTN' : 'PUR'}-${Date.now().toString().slice(-5)}`;
+      const purchaseNumber = purchaseRefNumber;
       const paymentStatus: Purchase['paymentStatus'] =
         summary.balanceDue <= 0 ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid';
 
