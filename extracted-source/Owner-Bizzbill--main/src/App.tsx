@@ -357,18 +357,54 @@ export default function App() {
       unsubs.push(u);
     };
 
-    subscribeCol<Product>('products', setProducts, 'products');
-    subscribeCol<Invoice>('invoices', setInvoices, 'invoices');
-    subscribeCol<Purchase>('purchases', setPurchases);
-    subscribeCol<Customer>('customers', setCustomers, 'customers');
-    subscribeCol<Supplier>('suppliers', setSuppliers);
-    subscribeCol<Expense>('expenses', setExpenses);
-    subscribeCol<StaffMember>('staff', setStaff);
-    subscribeCol<StockMovement>('stockMovements', setStockMovements);
     const activeStoredRole = tenant.customRoles?.find((role) => role.id === userRole);
+    const rolePerms = activeStoredRole?.permissions;
+    const isActualTenantOwner = tenant.ownerId === user.uid;
+
+    // Subscribe only to collections permitted by the active staff role.
+    // Reports access also includes the source data needed to calculate reports.
+    if (isActualTenantOwner || rolePerms?.billing || rolePerms?.inventory || rolePerms?.reports) {
+      subscribeCol<Product>('products', setProducts, 'products');
+    } else {
+      setProducts([]);
+    }
+    if (isActualTenantOwner || rolePerms?.billing || rolePerms?.reports) {
+      subscribeCol<Invoice>('invoices', setInvoices, 'invoices');
+    } else {
+      setInvoices([]);
+    }
+    if (isActualTenantOwner || rolePerms?.purchases || rolePerms?.reports) {
+      subscribeCol<Purchase>('purchases', setPurchases);
+    } else {
+      setPurchases([]);
+    }
+    if (isActualTenantOwner || rolePerms?.customers || rolePerms?.billing || rolePerms?.reports) {
+      subscribeCol<Customer>('customers', setCustomers, 'customers');
+    } else {
+      setCustomers([]);
+    }
+    if (isActualTenantOwner || rolePerms?.suppliers || rolePerms?.purchases || rolePerms?.reports) {
+      subscribeCol<Supplier>('suppliers', setSuppliers);
+    } else {
+      setSuppliers([]);
+    }
+    if (isActualTenantOwner || rolePerms?.expenses || rolePerms?.reports) {
+      subscribeCol<Expense>('expenses', setExpenses);
+    } else {
+      setExpenses([]);
+    }
+    if (isActualTenantOwner || rolePerms?.staffManagement) {
+      subscribeCol<StaffMember>('staff', setStaff);
+    } else {
+      setStaff([]);
+    }
+    if (isActualTenantOwner || rolePerms?.inventory || rolePerms?.reports) {
+      subscribeCol<StockMovement>('stockMovements', setStockMovements);
+    } else {
+      setStockMovements([]);
+    }
     const canViewAuditLogs =
-      userRole === 'owner' || userRole === 'manager' ||
-      activeStoredRole?.permissions?.auditCenter === true;
+      isActualTenantOwner || userRole === 'manager' || rolePerms?.auditCenter === true;
     if (canViewAuditLogs) {
       subscribeCol<AuditLog>('auditLogs', setAuditLogs);
     } else {
