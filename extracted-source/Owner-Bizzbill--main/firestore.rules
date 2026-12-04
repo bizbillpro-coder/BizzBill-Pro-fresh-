@@ -87,7 +87,7 @@ service cloud.firestore {
 
     function isValidUserDir(data, uid) {
       return data.keys().hasAll(['uid', 'email', 'tenantId', 'role', 'createdAt']) &&
-        data.keys().hasOnly(['uid', 'email', 'clientUserId', 'displayName', 'tenantId', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'clientUserId', 'displayName', 'tenantId', 'role', 'active', 'createdAt', 'updatedAt']) &&
         data.uid == uid &&
         isStr(data.email, 200) &&
         isOptStr(data, 'clientUserId', 80) &&
@@ -96,7 +96,8 @@ service cloud.firestore {
         isValidId(data.tenantId) &&
         data.role is string && data.role.size() >= 1 && data.role.size() <= 50 &&
         isStr(data.createdAt, 40) &&
-        isOptStr(data, 'updatedAt', 40);
+        isOptStr(data, 'updatedAt', 40) &&
+        isOptBool(data, 'active');
     }
 
     function isValidTenant(data) {
@@ -134,11 +135,12 @@ service cloud.firestore {
 
     function isValidStaff(data, tenantId) {
       return data.keys().hasAll(['tenantId', 'name', 'email', 'role', 'active', 'createdAt']) &&
-        data.keys().hasOnly(['tenantId', 'uid', 'name', 'email', 'phone', 'role', 'active', 'permissions', 'createdAt']) &&
+        data.keys().hasOnly(['tenantId', 'uid', 'staffCode', 'name', 'email', 'phone', 'role', 'active', 'permissions', 'createdAt']) &&
         data.tenantId == tenantId &&
         isStr(data.name, 120) &&
         isStr(data.email, 200) &&
         isOptStr(data, 'uid', 128) &&
+        isOptStr(data, 'staffCode', 40) &&
         isOptStr(data, 'phone', 25) &&
         isStr(data.role, 50) &&
         data.active is bool &&
@@ -381,7 +383,7 @@ service cloud.firestore {
           incoming().uid == existing().uid &&
           incoming().tenantId == existing().tenantId &&
           incoming().role != 'owner' &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'updatedAt'])
+          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'displayName', 'updatedAt'])
         )
       );
       allow delete: if isValidId(uid) && (isSuperAdmin() || (isTenantOwner(existing().tenantId) && existing().role != 'owner'));
