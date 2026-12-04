@@ -480,7 +480,6 @@ export async function createInvoiceWithStockUpdate(
     return offlineInvoice;
   }
 
-  const tenantRef
   const tenantRef = doc(db, 'tenants', tenant.id);
   const invoiceRef = doc(db, `tenants/${tenant.id}/invoices`, id);
   const customerRef = customer
