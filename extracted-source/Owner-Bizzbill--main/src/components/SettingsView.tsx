@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
 import {
   CloudUpload,
   Download,
@@ -20,6 +21,7 @@ import {
   generateSampleScaleBarcode,
 } from '../engines/barcodeScale';
 import { formatINR, getTodayIST } from '../engines/financial';
+import { auth } from '../lib/firebase';
 import { triggerJsonDownload } from '../engines/offlineSync';
 import {
   createScaleAdapter,
@@ -120,10 +122,61 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, []);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordMessage, setPasswordMessage] = useState('');
+  const [passwordError, setPasswordError] = useState('');
 
   useEffect(() => {
     if (initialSubTab) setSubTab(initialSubTab);
   }, [initialSubTab]);
+
+  const handleChangeOwnPassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const currentUser = auth.currentUser;
+    if (!currentUser?.email || !currentUser.providerData.some((provider) => provider.providerId === 'password')) {
+      setPasswordError('This login does not use an in-app password. Manage it through the linked sign-in provider.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordError('Use at least 8 characters for the new password.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError('The new password and confirmation do not match.');
+      return;
+    }
+    if (currentPassword === newPassword) {
+      setPasswordError('Choose a new password different from your current password.');
+      return;
+    }
+
+    setPasswordSaving(true);
+    setPasswordError('');
+    setPasswordMessage('');
+    try {
+      const credential = EmailAuthProvider.credential(currentUser.email, currentPassword);
+      await reauthenticateWithCredential(currentUser, credential);
+      await updatePassword(currentUser, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setPasswordMessage('Your login password was updated successfully.');
+    } catch (error) {
+      const code = (error as { code?: string })?.code;
+      setPasswordError(
+        code === 'auth/wrong-password' || code === 'auth/invalid-credential'
+          ? 'Current password is incorrect.'
+          : error instanceof Error
+            ? error.message
+            : 'Password could not be changed. Please try again.'
+      );
+    } finally {
+      setPasswordSaving(false);
+    }
+  };
 
   // Editable drafts
   const [profile, setProfile] = useState({
@@ -1214,6 +1267,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               Save Regional Preferences
             </button>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+            <div>
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white">Change Your Login Password</h4>
+              <p className="mt-1 text-xs text-slate-500">Update the password for your own shop-owner or staff login. This does not change other users' passwords.</p>
+            </div>
+            {auth.currentUser?.providerData.some((provider) => provider.providerId === 'password') ? (
+              <form onSubmit={handleChangeOwnPassword} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1 text-xs font-medium">
+                  Current password
+                  <input type="password" autoComplete="current-password" required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+                </label>
+                <span />
+                <label className="flex flex-col gap-1 text-xs font-medium">
+                  New password
+                  <input type="password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+                </label>
+                <label className="flex flex-col gap-1 text-xs font-medium">
+                  Confirm new password
+                  <input type="password" autoComplete="new-password" minLength={8} required value={confirmNewPassword} onChange={(e) => setConfirmNewPassword(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+                </label>
+                <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+                  <button type="submit" disabled={passwordSaving} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50">
+                    {passwordSaving ? 'Updating...' : 'Update My Password'}
+                  </button>
+                  {passwordMessage && <span className="text-xs text-emerald-600">{passwordMessage}</span>}
+                  {passwordError && <span className="text-xs text-rose-600">{passwordError}</span>}
+                </div>
+              </form>
+            ) : (
+              <p className="text-xs text-slate-500">This account uses a linked sign-in provider. Change its password with that provider.</p>
+            )}
           </div>
 
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-2.5">
