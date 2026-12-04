@@ -320,6 +320,7 @@ export default function App() {
   }, [activeTab, isSuperAdmin, refreshSuperAdminData]);
 
   const subscriptionPermissions = useMemo(() => {
+    if (userRole === 'owner') return SYSTEM_DEFAULT_ROLES[0].permissions;
     const roleDefs = tenant?.customRoles?.length ? tenant.customRoles : SYSTEM_DEFAULT_ROLES;
     return roleDefs.find((r) => r.id === userRole)?.permissions || SYSTEM_DEFAULT_ROLES[0].permissions;
   }, [tenant?.customRoles, userRole]);
@@ -390,6 +391,7 @@ export default function App() {
   // Resolve active RBAC permissions from tenant role definitions
   const activeRoleDef = useMemo(() => {
     const roles = tenant?.customRoles?.length ? tenant.customRoles : SYSTEM_DEFAULT_ROLES;
+    if (activeRoleId === 'owner') return SYSTEM_DEFAULT_ROLES[0];
     return roles.find((r) => r.id === activeRoleId) || roles[0];
   }, [tenant, activeRoleId]);
 
