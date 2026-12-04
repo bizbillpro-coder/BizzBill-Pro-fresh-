@@ -740,12 +740,12 @@ export default function App() {
     navigateTo('settings');
   };
 
-  const handlePersistPrinterConfig = async (nextPrinterConfig: ThermalPrinterConfig) => {
+  const handlePersistPrinterConfig = useCallback(async (nextPrinterConfig: ThermalPrinterConfig) => {
     setTenant((prev) => (prev ? { ...prev, printerConfig: nextPrinterConfig } : prev));
     if (permissions.settings || permissions.scaleConfig) {
       await updateTenantSettings(tenant.id, { printerConfig: nextPrinterConfig });
     }
-  };
+  }, [permissions.settings, permissions.scaleConfig, tenant.id]);
 
   return (
     <ThermalPrinterProvider tenant={tenant} onPersistPrinterConfig={handlePersistPrinterConfig}>
