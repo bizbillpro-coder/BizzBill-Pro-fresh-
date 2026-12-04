@@ -44,6 +44,9 @@ jobs:
           bun install
           bun add @capacitor/core@^8 @capacitor/cli@^8 @capacitor/android@^8 @capacitor-firebase/authentication@^8
 
+      - name: TypeScript Type Check
+        run: bun run lint
+
       - name: Build Web Application
         run: CAPACITOR_BUILD=1 bun run build
 
