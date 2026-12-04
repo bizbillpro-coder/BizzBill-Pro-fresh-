@@ -918,7 +918,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search product or scan USB/Bluetooth barcode or scale label (F2)..."
+            title="Search / barcode scan (F2)" placeholder="Search product or scan USB/Bluetooth barcode or scale label (F2)..."
             className="w-full pl-9 pr-24 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
           <button
@@ -1256,7 +1256,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
           onClick={() => void handleHoldBill()}
           className="py-2 px-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-40"
         >
-          Hold
+          Hold (F8)
         </button>
         <button
           type="button"
@@ -1277,7 +1277,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
           onClick={openCheckoutModal}
           className="py-2 px-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-40"
         >
-          Pay
+          Pay (F9)
         </button>
       </div>
 
@@ -1308,7 +1308,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
               <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
                 <button
                   type="button"
-                  onClick={() => setWeightTab('manual')}
+                  title="Weight / scale billing (F4)" onClick={() => setWeightTab('manual')}
                   className={`py-2 px-3 rounded-lg text-xs font-semibold transition ${
                     weightTab === 'manual'
                       ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'

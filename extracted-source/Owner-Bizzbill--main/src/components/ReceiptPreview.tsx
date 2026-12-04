@@ -250,6 +250,22 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     }
   };
 
+  // Receipt shortcuts: F6 thermal print, F7 download PDF.
+  useEffect(() => {
+    const onReceiptShortcut = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key === 'F6') {
+        event.preventDefault();
+        void handlePrintInvoice();
+      } else if (event.key === 'F7') {
+        event.preventDefault();
+        void handleDownloadPdf();
+      }
+    };
+    window.addEventListener('keydown', onReceiptShortcut);
+    return () => window.removeEventListener('keydown', onReceiptShortcut);
+  });
+
   const widthPx = thermalPaperWidth === '58mm' ? (340 * 384) / 576 : 340;
   const isCompactPaper = thermalPaperWidth === '58mm';
   // Both renderers use the same character-cell column geometry.
@@ -375,7 +391,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             <button
               type="button"
               disabled={printing}
-              onClick={() => void handlePrintInvoice(false)}
+              title="Print thermal receipt (F6)" onClick={() => void handlePrintInvoice(false)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50 transition whitespace-nowrap ${
                 printerInfo.status === 'connected'
                   ? 'bg-emerald-600'
@@ -418,7 +434,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             <button
               type="button"
               disabled={exportingPdf}
-              onClick={() => void handleDownloadPdf()}
+              title="Download receipt PDF (F7)" onClick={() => void handleDownloadPdf()}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition whitespace-nowrap"
             >
               <FileDown className="w-3.5 h-3.5" />
