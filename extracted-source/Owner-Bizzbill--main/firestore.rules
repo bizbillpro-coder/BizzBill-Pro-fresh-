@@ -93,7 +93,7 @@ service cloud.firestore {
         isOptStr(data, 'clientUserId', 80) &&
         isOptStr(data, 'displayName', 120) &&
         isValidId(data.tenantId) &&
-        data.role in ['owner', 'manager', 'cashier', 'inventory_manager'] &&
+        data.role in ['owner', 'manager', 'supervisor', 'cashier', 'inventory_manager'] &&
         isStr(data.createdAt, 40) &&
         isOptStr(data, 'updatedAt', 40);
     }
