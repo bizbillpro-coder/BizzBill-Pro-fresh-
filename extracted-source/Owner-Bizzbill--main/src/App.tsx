@@ -298,8 +298,16 @@ export default function App() {
         if (cachedInvs) setInvoices(cachedInvs);
         if (cachedCusts) setCustomers(cachedCusts);
 
-        const outbox = await getOfflineOutbox(loadedTenant.id);
-        setPendingSyncCount(outbox.length);
+        let outbox: Awaited<ReturnType<typeof getOfflineOutbox>> = [];
+        try {
+          outbox = await getOfflineOutbox(loadedTenant.id);
+          setPendingSyncCount(outbox.length);
+        } catch (outboxError) {
+          // A local storage read failure must not block login or masquerade as
+          // an empty queue. Keep the dashboard in an explicit unknown state.
+          setPendingSyncCount(-1);
+          console.warn('Offline queue status is unavailable; queued sales were not marked as synced.', outboxError);
+        }
 
         // Resume queued work on app startup when the device is already online.
         // The browser 'online' event does not fire if connectivity returned
@@ -444,16 +452,26 @@ export default function App() {
   // Auto-sync offline outbox when network reconnects
   const refreshOutboxCount = useCallback(async () => {
     if (!tenant) return;
-    const outbox = await getOfflineOutbox(tenant.id);
-    setPendingSyncCount(outbox.length);
+    try {
+      const outbox = await getOfflineOutbox(tenant.id);
+      setPendingSyncCount(outbox.length);
+    } catch (error) {
+      setPendingSyncCount(-1);
+      console.warn('Offline queue status is unavailable; no items were assumed synced.', error);
+    }
   }, [tenant]);
 
   useEffect(() => {
     if (!tenant) return;
     const handleOnline = async () => {
       setIsOnline(true);
-      await syncOfflineOutbox(tenant.id);
-      await refreshOutboxCount();
+      try {
+        await syncOfflineOutbox(tenant.id);
+      } catch (error) {
+        console.warn('Offline sync will retry; pending items remain in the durable queue.', error);
+      } finally {
+        await refreshOutboxCount();
+      }
     };
     const handleOffline = () => setIsOnline(false);
     const handleOutboxChanged = () => { void refreshOutboxCount(); };
