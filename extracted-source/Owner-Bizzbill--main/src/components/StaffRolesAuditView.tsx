@@ -155,7 +155,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
         tenant.id,
         actorUid,
         actorName,
-        editingStaff ? 'STAFF_UPDATED' : 'STAFF_ADDED',
+        editingStaff ? (needsLoginProvisioning ? 'STAFF_LOGIN_MIGRATED' : 'STAFF_UPDATED') : 'STAFF_ADDED',
         staffForm.name,
         `${needsLoginProvisioning && editingStaff ? 'Legacy staff login migrated. ' : ''}Role assigned: ${matchedRole.name} (${staffForm.active ? 'Active' : 'Inactive'}); login ID: ${staffForm.loginUserId || editingStaff?.loginUserId}`
       );
