@@ -1120,6 +1120,16 @@ export async function saveStaffMember(
     }
 
     const uid = staffSnap.data().uid as string | undefined;
+    if (!uid || uid !== id) {
+      throw new Error('This staff record is not linked to its Firebase login. Migrate the legacy staff account before editing it.');
+    }
+
+    const directoryRef = doc(db, 'userDirectory', uid);
+    const directorySnap = await getDoc(directoryRef);
+    if (!directorySnap.exists()) {
+      throw new Error('The staff login mapping is missing. Do not edit this record until its login is repaired.');
+    }
+
     const batch = writeBatch(db);
     batch.update(staffRef, stripUndefined({
       name: staff.name,
@@ -1132,14 +1142,7 @@ export async function saveStaffMember(
 
     // Keep the staff record and login directory role in sync in one commit.
     // Firestore rules validate the directory role against getAfter(staff).
-    if (uid) {
-      const directoryRef = doc(db, 'userDirectory', uid);
-      const directorySnap = await getDoc(directoryRef);
-      if (directorySnap.exists()) {
-        batch.update(directoryRef, { role: staff.role, updatedAt: now });
-      }
-    }
-
+    batch.update(directoryRef, { role: staff.role, updatedAt: now });
     await batch.commit();
     return id;
   } catch (err) {
