@@ -615,6 +615,7 @@ export const SYSTEM_DEFAULT_ROLES: RoleDefinition[] = [
       settings: false,
       scaleConfig: true,
       staffManagement: false,
+      auditCenter: false,
     },
   },
 ];
