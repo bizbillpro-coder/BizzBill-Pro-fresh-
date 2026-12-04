@@ -297,6 +297,13 @@ class ThermalPrinterManager {
       if (directUsb.length === 1) target = directUsb[0];
     }
     if (!target) {
+      const namedBluetooth = devices.filter((device) =>
+        device.transport === 'bluetooth_spp' &&
+        /printer|pos|receipt|thermal|tvs|xprinter|epson|bixolon|rpp/i.test(device.name || '')
+      );
+      if (namedBluetooth.length === 1) target = namedBluetooth[0];
+    }
+    if (!target) {
       const namedUsbSerial = devices.filter((device) =>
         device.transport === 'usb_serial' &&
         /printer|pos|receipt|thermal|tvs|xprinter|epson|bixolon/i.test(device.name || '')
