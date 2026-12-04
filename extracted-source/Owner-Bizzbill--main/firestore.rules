@@ -630,6 +630,20 @@ service cloud.firestore {
           getAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.amountPaid ==
             get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.amountPaid + incoming().amount &&
           getAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.paymentIds.hasAny([paymentId]) &&
+          (
+            !('customerId' in get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data) ||
+            get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.customerId == '' ||
+            (
+              exists(/databases/$(database)/documents/tenants/$(tenantId)/customers/$(get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.customerId)) &&
+              getAfter(/databases/$(database)/documents/tenants/$(tenantId)/customers/$(get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.customerId)).data.ledger is list &&
+              getAfter(/databases/$(database)/documents/tenants/$(tenantId)/customers/$(get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.customerId)).data.ledger.size() > 0 &&
+              getAfter(/databases/$(database)/documents/tenants/$(tenantId)/customers/$(get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.customerId)).data.ledger[0].id == paymentId &&
+              getAfter(/databases/$(database)/documents/tenants/$(tenantId)/customers/$(get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.customerId)).data.outstandingBalance ==
+                (get(/databases/$(database)/documents/tenants/$(tenantId)/customers/$(get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.customerId)).data.outstandingBalance >= incoming().amount
+                  ? get(/databases/$(database)/documents/tenants/$(tenantId)/customers/$(get(/databases/$(database)/documents/tenants/$(incoming().invoiceId)).data.customerId)).data.outstandingBalance - incoming().amount
+                  : 0)
+            )
+          ) &&
           isStr(incoming().invoiceNumber, 40) &&
           isStr(incoming().method, 30) &&
           isStr(incoming().date, 30) &&
