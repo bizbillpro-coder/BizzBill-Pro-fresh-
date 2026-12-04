@@ -612,18 +612,26 @@ export async function cancelInvoiceWithStockRestore(
   products: Product[],
   reason: string,
   actorUid: string,
-  actorName: string
+  actorName: string,
+  refundMethod = 'cash'
 ): Promise<void> {
   const now = new Date().toISOString();
   const path = `tenants/${tenantId}/invoices/${invoice.id}`;
   const invoiceRef = doc(db, `tenants/${tenantId}/invoices`, invoice.id);
+  const refundId = makeId('refund');
+  const refundRef = doc(db, `tenants/${tenantId}/refunds`, refundId);
   try {
     await runTransaction(db, async (transaction) => {
       const invoiceSnap = await transaction.get(invoiceRef);
       if (!invoiceSnap.exists()) throw new Error('Invoice was not found.');
       const currentInvoice = { ...invoiceSnap.data(), id: invoice.id } as Invoice;
-      // Repeated taps/retries must never restore stock more than once.
       if (currentInvoice.status === 'cancelled') return;
+
+      const paidAmount = roundMoney(Math.max(0, Number(currentInvoice.amountPaid) || 0));
+      const safeRefundMethod = String(refundMethod || 'cash').slice(0, 30);
+      if (paidAmount > 0 && !safeRefundMethod) {
+        throw new Error('Select the method used to refund the amount already collected before cancelling this invoice.');
+      }
 
       const quantities = new Map<string, number>();
       if (currentInvoice.status !== 'held') {
@@ -638,33 +646,109 @@ export async function cancelInvoiceWithStockRestore(
         doc(db, `tenants/${tenantId}/stockMovements`, `cancel_${invoice.id}_${productId}`.slice(0, 150))
       );
       const productSnaps = await Promise.all(productRefs.map((ref) => transaction.get(ref)));
+      const customerRef = currentInvoice.customerId
+        ? doc(db, `tenants/${tenantId}/customers`, currentInvoice.customerId)
+        : null;
+      const customerSnap = customerRef ? await transaction.get(customerRef) : null;
+      const existingRefundSnap = paidAmount > 0 ? await transaction.get(refundRef) : null;
+      if (paidAmount > 0 && existingRefundSnap?.exists()) {
+        throw new Error('A refund record already exists for this invoice. Refresh the invoice before retrying cancellation.');
+      }
+      if (customerRef && !customerSnap?.exists()) {
+        throw new Error('Customer record no longer exists. Refresh customers before cancelling this invoice.');
+      }
 
+      const stockUpdates = productSnaps.map((snap, index) => {
+        if (!snap.exists()) throw new Error(`Product ${productRefs[index].id} is missing; cancellation was not applied.`);
+        const product = snap.data() as Product;
+        const delta = quantities.get(productRefs[index].id) || 0;
+        return {
+          product,
+          delta,
+          nextStock: addStockDecimal(product.currentStock, delta),
+          index,
+        };
+      });
+
+      let customerUpdate: Record<string, unknown> | null = null;
+      if (customerSnap?.exists()) {
+        const currentCustomer = customerSnap.data() as Customer;
+        const previousOutstanding = Number(currentCustomer.outstandingBalance) || 0;
+        const afterCreditNote = roundMoney(previousOutstanding - currentInvoice.grandTotal);
+        const finalOutstanding = roundMoney(Math.max(0, afterCreditNote + paidAmount));
+        const creditNote = {
+          id: `cancel_${invoice.id}`,
+          date: currentInvoice.date,
+          type: 'credit_note' as const,
+          reference: currentInvoice.invoiceNumber,
+          debit: 0,
+          credit: currentInvoice.grandTotal,
+          balanceAfter: afterCreditNote,
+          note: `Cancelled invoice: ${reason.slice(0, 250)}`,
+        };
+        const refundEntry = paidAmount > 0 ? {
+          id: `refund_${invoice.id}`,
+          date: currentInvoice.date,
+          type: 'refund' as const,
+          reference: currentInvoice.invoiceNumber,
+          debit: paidAmount,
+          credit: 0,
+          balanceAfter: finalOutstanding,
+          method: safeRefundMethod,
+          note: `Refund issued for cancelled invoice ${currentInvoice.invoiceNumber}`,
+        } : null;
+        customerUpdate = {
+          outstandingBalance: finalOutstanding,
+          totalPurchases: roundMoney(Math.max(0, (Number(currentCustomer.totalPurchases) || 0) - currentInvoice.grandTotal)),
+          ledger: [
+            ...(refundEntry ? [refundEntry] : []),
+            creditNote,
+            ...(currentCustomer.ledger || []).filter((entry) => entry.id !== creditNote.id && entry.id !== refundEntry?.id),
+          ].slice(0, 190),
+          updatedAt: now,
+        };
+      }
+
+      // Every read is complete. Invoice cancellation, stock restoration,
+      // customer ledger reversal and any cash refund record commit together.
       transaction.update(invoiceRef, {
         status: 'cancelled',
         cancelReason: reason.slice(0, 250),
+        refundAmount: paidAmount,
+        ...(paidAmount > 0 ? { refundMethod: safeRefundMethod } : {}),
         updatedAt: now,
       });
-
-      productSnaps.forEach((snap, index) => {
-        if (!snap.exists()) throw new Error(`Product ${productRefs[index].id} is missing; cancellation was not applied.`);
-        const productData = snap.data() as Product;
-        const delta = quantities.get(productRefs[index].id) || 0;
-        const nextStock = addStockDecimal(productData.currentStock, delta);
+      stockUpdates.forEach(({ product, delta, nextStock, index }) => {
         transaction.update(productRefs[index], { currentStock: nextStock, updatedAt: now });
         transaction.set(movementRefs[index], {
           tenantId,
           productId: productRefs[index].id,
-          productName: productData.name,
+          productName: product.name,
           type: 'sale_cancel',
           quantityDelta: delta,
-          unit: productData.unit,
-          previousStock: productData.currentStock,
+          unit: product.unit,
+          previousStock: product.currentStock,
           newStock: nextStock,
           reference: currentInvoice.invoiceNumber,
           note: `Cancelled invoice: ${reason.slice(0, 250)}`,
           createdAt: now,
         });
       });
+      if (customerRef && customerUpdate) transaction.update(customerRef, customerUpdate);
+      if (paidAmount > 0) {
+        transaction.set(refundRef, {
+          tenantId,
+          invoiceId: invoice.id,
+          invoiceNumber: currentInvoice.invoiceNumber,
+          amount: paidAmount,
+          method: safeRefundMethod,
+          date: getTodayIST(),
+          reason: reason.slice(0, 250),
+          actorUid,
+          actorName: actorName.slice(0, 120),
+          createdAt: now,
+        });
+      }
     });
 
     await recordAuditLog(
@@ -673,9 +757,12 @@ export async function cancelInvoiceWithStockRestore(
       actorName,
       'INVOICE_CANCELLED',
       invoice.invoiceNumber,
-      `Cancelled ₹${invoice.grandTotal.toFixed(2)} — Reason: ${reason}`
+      `Cancelled ₹${invoice.grandTotal.toFixed(2)}; refunded ₹${Math.max(0, invoice.amountPaid || 0).toFixed(2)} — Reason: ${reason}`
     );
   } catch (err) {
+    if (err instanceof Error && /Select the method|refund record already exists|Customer record no longer exists|Product .* is missing|Invoice was not found/.test(err.message)) {
+      throw err;
+    }
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }

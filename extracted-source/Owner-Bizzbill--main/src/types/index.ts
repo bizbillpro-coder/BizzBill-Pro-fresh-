@@ -405,7 +405,7 @@ export interface Purchase {
 export interface LedgerEntry {
   id: string;
   date: string;
-  type: 'invoice' | 'payment' | 'purchase' | 'return' | 'opening' | 'credit_note';
+  type: 'invoice' | 'payment' | 'refund' | 'purchase' | 'return' | 'opening' | 'credit_note';
   reference: string;
   debit: number;
   credit: number;

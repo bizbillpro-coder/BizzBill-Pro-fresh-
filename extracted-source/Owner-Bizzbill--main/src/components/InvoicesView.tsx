@@ -45,6 +45,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   }, [selectedInvoice]);
   const [cancelTarget, setCancelTarget] = useState<Invoice | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [cancelRefundMethod, setCancelRefundMethod] = useState('cash');
   const [collectTarget, setCollectTarget] = useState<Invoice | null>(null);
   const [collectAmount, setCollectAmount] = useState(0);
   const [collectMethod, setCollectMethod] = useState('cash');
@@ -75,7 +76,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         products,
         cancelReason.trim(),
         actorUid,
-        actorName
+        actorName,
+        cancelRefundMethod
       );
       setCancelTarget(null);
       setCancelReason('');
@@ -228,7 +230,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                         {permissions.cancelBills && inv.status !== 'cancelled' && (
                           <button
                             type="button"
-                            onClick={() => setCancelTarget(inv)}
+                            onClick={() => { setCancelTarget(inv); setCancelReason(''); setCancelRefundMethod('cash'); }}
                             className="p-1.5 rounded-md border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                             title="Cancel Bill & Restore Stock"
                           >
@@ -281,8 +283,29 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
               Cancel Invoice {cancelTarget.invoiceNumber}
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Cancelling restores all sold quantities (including decimal weight stock) back to inventory and records an immutable audit log entry.
+              Cancelling restores sold stock, reverses the customer ledger and records an immutable audit entry.
             </p>
+            {(Number(cancelTarget.amountPaid) || 0) > 0 && (
+              <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 space-y-2">
+                <p className="text-xs text-amber-900 dark:text-amber-200">
+                  Confirm that <strong>{formatINR(cancelTarget.amountPaid)}</strong> already collected has been refunded to the customer. BizBill Pro records the refund; it does not transfer money.
+                </p>
+                <label className="flex flex-col gap-1 text-xs font-medium">
+                  Refund method
+                  <select
+                    value={cancelRefundMethod}
+                    onChange={(e) => setCancelRefundMethod(e.target.value)}
+                    className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
+                  >
+                    <option value="cash">Cash</option>
+                    <option value="upi">UPI</option>
+                    <option value="bank_transfer">Bank Transfer</option>
+                    <option value="debit_card">Debit Card</option>
+                    <option value="credit_card">Credit Card</option>
+                  </select>
+                </label>
+              </div>
+            )}
             <input
               type="text"
               value={cancelReason}

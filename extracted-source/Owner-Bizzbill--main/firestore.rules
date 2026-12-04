@@ -263,7 +263,7 @@ service cloud.firestore {
           'sgstTotal', 'igstTotal', 'taxTotal', 'grandTotal', 'estimatedCost',
           'estimatedProfit', 'paymentMethod', 'paymentSplits', 'amountPaid',
           'balanceDue', 'status', 'notes', 'cancelReason', 'offlineCreated',
-          'date', 'createdAt', 'updatedAt', 'paymentIds'
+          'date', 'createdAt', 'updatedAt', 'paymentIds', 'refundAmount', 'refundMethod'
         ]) &&
         data.tenantId == tenantId &&
         isStr(data.invoiceNumber, 40) &&
@@ -292,6 +292,8 @@ service cloud.firestore {
         (!('paymentSplits' in data) || (data.paymentSplits is list && data.paymentSplits.size() <= 10)) &&
         isOptNum(data, 'amountPaid') &&
         isOptNum(data, 'balanceDue') &&
+        isOptNum(data, 'refundAmount') &&
+        isOptStr(data, 'refundMethod', 30) &&
         (!('paymentIds' in data) || (data.paymentIds is list && data.paymentIds.size() <= 1000)) &&
         data.status in ['paid', 'partial', 'credit', 'held', 'cancelled'] &&
         isOptStr(data, 'notes', 500) &&
@@ -411,6 +413,21 @@ service cloud.firestore {
         isStr(data.action, 80) &&
         isOptStr(data, 'target', 160) &&
         isOptStr(data, 'details', 500) &&
+        isStr(data.createdAt, 40);
+    }
+
+    function isValidRefund(data, tenantId) {
+      return data.keys().hasAll(['tenantId', 'invoiceId', 'invoiceNumber', 'amount', 'method', 'date', 'reason', 'actorUid', 'actorName', 'createdAt']) &&
+        data.keys().hasOnly(['tenantId', 'invoiceId', 'invoiceNumber', 'amount', 'method', 'date', 'reason', 'actorUid', 'actorName', 'createdAt']) &&
+        data.tenantId == tenantId &&
+        isValidId(data.invoiceId) &&
+        isStr(data.invoiceNumber, 40) &&
+        data.amount is number && data.amount > 0 &&
+        isStr(data.method, 30) &&
+        isStr(data.date, 30) &&
+        isStr(data.reason, 250) &&
+        isStr(data.actorUid, 128) && data.actorUid == request.auth.uid &&
+        isStr(data.actorName, 120) &&
         isStr(data.createdAt, 40);
     }
 
@@ -578,6 +595,21 @@ service cloud.firestore {
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(productId) && canWriteTenantPermission(tenantId, 'deleteProducts');
       }
 
+      match /refunds/{refundId} {
+        allow get: if isValidId(tenantId) && isValidId(refundId) && canReadTenantPermission(tenantId, 'billing', 'reports');
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canReadTenantPermission(tenantId, 'billing', 'reports');
+        allow create: if isSignedIn() && isValidId(tenantId) && isValidId(refundId) &&
+          isTenantOperational(tenantId) &&
+          (isTenantOwner(tenantId) || hasTenantPermission(tenantId, 'cancelBills')) &&
+          isValidRefund(incoming(), tenantId) &&
+          exists(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)) &&
+          get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.amountPaid == incoming().amount &&
+          getAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.status == 'cancelled' &&
+          getAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.refundAmount == incoming().amount &&
+          getAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.refundMethod == incoming().method;
+        allow update, delete: if false;
+      }
+
       match /payments/{paymentId} {
         allow get: if isValidId(tenantId) && isValidId(paymentId) && canReadTenantPermission(tenantId, 'billing', 'reports');
         allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canReadTenantPermission(tenantId, 'billing', 'reports');
@@ -623,7 +655,7 @@ service cloud.firestore {
               'status', 'amountPaid', 'balanceDue', 'paymentMethod', 'paymentSplits',
               'cancelReason', 'notes', 'items', 'subtotal', 'itemDiscountTotal',
               'billDiscount', 'taxableTotal', 'cgstTotal', 'sgstTotal', 'igstTotal',
-              'taxTotal', 'grandTotal', 'estimatedCost', 'estimatedProfit', 'paymentIds', 'updatedAt'
+              'taxTotal', 'grandTotal', 'estimatedCost', 'estimatedProfit', 'paymentIds', 'refundAmount', 'refundMethod', 'updatedAt'
             ])
           );
         allow delete: if isTenantOwner(tenantId) && isTenantOperational(tenantId) && isValidId(invoiceId);
@@ -657,6 +689,11 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'phone', 'email', 'address', 'gstin', 'outstandingBalance',
               'creditLimit', 'totalPurchases', 'ledger', 'updatedAt'
+            ])
+          ) ||
+          (canWriteTenantPermission(tenantId, 'cancelBills') &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'outstandingBalance', 'totalPurchases', 'ledger', 'updatedAt'
             ])
           );
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(customerId) &&
