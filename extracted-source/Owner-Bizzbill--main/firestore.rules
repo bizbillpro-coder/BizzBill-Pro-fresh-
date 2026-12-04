@@ -74,6 +74,12 @@ service cloud.firestore {
       return isTenantOwner(tenantId) || hasTenantPermission(tenantId, 'staffManagement');
     }
 
+    function canReadTenantPermission(tenantId, permission, alternatePermission) {
+      return isTenantOwner(tenantId) ||
+        hasTenantPermission(tenantId, permission) ||
+        (alternatePermission != '' && hasTenantPermission(tenantId, alternatePermission));
+    }
+
     function isTenantOperational(tenantId) {
       return exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
         get(/databases/$(database)/documents/tenants/$(tenantId)).data.planStatus in ['active', 'trial'];
@@ -457,8 +463,8 @@ service cloud.firestore {
       }
 
       match /products/{productId} {
-        allow get: if isValidId(tenantId) && isValidId(productId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(productId) && (canReadTenantPermission(tenantId, 'inventory', 'billing'));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'inventory', 'billing'));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(productId) &&
           isValidProduct(incoming(), tenantId) && canWriteTenant(tenantId);
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(productId) &&
@@ -477,8 +483,8 @@ service cloud.firestore {
       }
 
       match /invoices/{invoiceId} {
-        allow get: if isValidId(tenantId) && isValidId(invoiceId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(invoiceId) && (canReadTenantPermission(tenantId, 'billing', 'reports'));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'billing', 'reports'));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(invoiceId) &&
           isValidInvoice(incoming(), tenantId) && canWriteTenant(tenantId);
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(invoiceId) &&
@@ -498,8 +504,8 @@ service cloud.firestore {
       }
 
       match /purchases/{purchaseId} {
-        allow get: if isValidId(tenantId) && isValidId(purchaseId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(purchaseId) && (canReadTenantPermission(tenantId, 'purchases', 'reports'));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'purchases', 'reports'));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(purchaseId) &&
           isValidPurchase(incoming(), tenantId) && canWriteTenant(tenantId);
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(purchaseId) &&
@@ -513,8 +519,8 @@ service cloud.firestore {
       }
 
       match /customers/{customerId} {
-        allow get: if isValidId(tenantId) && isValidId(customerId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(customerId) && (canReadTenantPermission(tenantId, 'customers', 'billing') || hasTenantPermission(tenantId, 'reports'));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'customers', 'billing') || hasTenantPermission(tenantId, 'reports'));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(customerId) &&
           isValidCustomer(incoming(), tenantId) && canWriteTenant(tenantId);
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(customerId) &&
@@ -532,8 +538,8 @@ service cloud.firestore {
       }
 
       match /suppliers/{supplierId} {
-        allow get: if isValidId(tenantId) && isValidId(supplierId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(supplierId) && (canReadTenantPermission(tenantId, 'suppliers', 'purchases') || hasTenantPermission(tenantId, 'reports'));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'suppliers', 'purchases') || hasTenantPermission(tenantId, 'reports'));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(supplierId) &&
           isValidSupplier(incoming(), tenantId) && canWriteTenant(tenantId);
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(supplierId) &&
@@ -551,8 +557,8 @@ service cloud.firestore {
       }
 
       match /expenses/{expenseId} {
-        allow get: if isValidId(tenantId) && isValidId(expenseId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(expenseId) && (canReadTenantPermission(tenantId, 'expenses', 'reports'));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'expenses', 'reports'));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(expenseId) &&
           isValidExpense(incoming(), tenantId) && canWriteTenant(tenantId);
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(expenseId) &&
@@ -567,8 +573,8 @@ service cloud.firestore {
       }
 
       match /stockMovements/{movementId} {
-        allow get: if isValidId(tenantId) && isValidId(movementId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(movementId) && (canReadTenantPermission(tenantId, 'inventory', 'reports'));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'inventory', 'reports'));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(movementId) &&
           isValidStockMovement(incoming(), tenantId) && canWriteTenant(tenantId);
         allow update, delete: if isTenantOwner(tenantId) && isTenantOperational(tenantId) && isValidId(movementId);
