@@ -103,35 +103,36 @@ export async function bootstrapOrLoadUserTenant(
       if (typeof dirData.tenantId !== 'string' || !dirData.tenantId) {
         return { tenant: null, role: 'none' };
       }
-      const tenantSnap = await getDoc(doc(db, 'tenants', dirData.tenantId));
-      if (tenantSnap.exists()) {
-        const tenant = normalizeTenant(tenantSnap.id, tenantSnap.data());
-
-        // The actual tenant owner is authoritative; never trust a role string
-        // in the directory to grant owner access.
-        if (tenant.ownerId === uid) {
-          return { tenant, role: 'owner' };
-        }
-
-        // Staff access requires a UID-keyed, active staff record in this
-        // tenant. Directory metadata alone must never grant shop access.
-        const staffSnap = await getDoc(doc(db, `tenants/${tenant.id}/staff`, uid));
-        if (!staffSnap.exists()) {
-          return { tenant: null, role: 'none' };
-        }
-        const staffData = staffSnap.data();
-        if (
-          staffData.uid !== uid ||
-          staffData.tenantId !== tenant.id ||
-          staffData.active !== true ||
-          typeof staffData.role !== 'string' ||
-          !staffData.role
-        ) {
-          return { tenant: null, role: 'none' };
-        }
-        return { tenant, role: staffData.role };
+      // Check the caller's UID-keyed staff record first. This read is
+      // intentionally allowed for the record owner even when inactive, so
+      // revoked staff are rejected cleanly before attempting tenant access.
+      const staffSnap = await getDoc(doc(db, `tenants/${dirData.tenantId}/staff`, uid));
+      if (!staffSnap.exists()) {
+        return { tenant: null, role: 'none' };
       }
-      return { tenant: null, role: 'none' };
+      const staffData = staffSnap.data();
+      if (
+        staffData.uid !== uid ||
+        staffData.tenantId !== dirData.tenantId ||
+        staffData.active !== true ||
+        typeof staffData.role !== 'string' ||
+        !staffData.role
+      ) {
+        return { tenant: null, role: 'none' };
+      }
+
+      const tenantSnap = await getDoc(doc(db, 'tenants', dirData.tenantId));
+      if (!tenantSnap.exists()) {
+        return { tenant: null, role: 'none' };
+      }
+      const tenant = normalizeTenant(tenantSnap.id, tenantSnap.data());
+
+      // The actual tenant owner is authoritative; never trust a directory
+      // role string to grant owner access.
+      if (tenant.ownerId === uid) {
+        return { tenant, role: 'owner' };
+      }
+      return { tenant, role: staffData.role };
     }
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, userDirPath);
