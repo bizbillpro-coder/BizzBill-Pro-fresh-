@@ -2027,7 +2027,10 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                     {splits.length > 2 && (
                       <button
                         type="button"
-                        onClick={() => setSplits((prev) => prev.filter((_, i) => i !== idx))}
+                        onClick={() => {
+                          setSplitAmountDrafts({});
+                          setSplits((prev) => prev.filter((_, i) => i !== idx));
+                        }}
                         className="p-1.5 text-rose-500"
                       >
                         <Trash2 className="w-4 h-4" />
