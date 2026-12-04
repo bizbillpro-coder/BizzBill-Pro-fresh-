@@ -551,7 +551,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                       cfg.headerBold ? 'font-bold' : 'font-semibold'
                     } ${cfg.headerUppercase ? 'uppercase' : ''}`}
                   >
-                    {tenant.businessName}
+                    {cfg.showBusinessName && tenant.businessName}
                   </div>
                   {cfg.businessTagline && (
                     <div className="text-[0.85em] text-slate-600">{cfg.businessTagline}</div>
@@ -599,7 +599,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                       : 'text-center'
                   }`}
                 >
-                  {tenant.businessName}
+                  {cfg.showBusinessName && tenant.businessName}
                 </div>
                 {cfg.businessTagline && (
                   <div className="w-full text-[0.85em] text-slate-600 mt-0.5">
