@@ -126,6 +126,18 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
   );
 
   const handleSave = async () => {
+    if (config.bleChunkSize < 20 || config.bleChunkSize > 512) {
+      setSavedNotice('BLE chunk size must be between 20 and 512 bytes.');
+      return;
+    }
+    if (config.bleChunkDelayMs < 5 || config.bleChunkDelayMs > 150) {
+      setSavedNotice('BLE chunk delay must be between 5 and 150 ms.');
+      return;
+    }
+    if (!Number.isInteger(config.printerPort) || config.printerPort < 1 || config.printerPort > 65535) {
+      setSavedNotice('Enter a valid TCP port between 1 and 65535.');
+      return;
+    }
     await saveConfig();
     setSavedNotice('Thermal printer settings saved.');
     setTimeout(() => setSavedNotice(''), 3000);
@@ -476,10 +488,10 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                       type="number"
                       min={20}
                       max={512}
-                      value={config.bleChunkSize}
+                      value={config.bleChunkSize || ''}
                       onChange={(e) =>
                         updateConfig({
-                          bleChunkSize: Math.max(20, Math.min(512, parseInt(e.target.value, 10) || 100)),
+                          bleChunkSize: e.target.value === '' ? 0 : parseInt(e.target.value, 10),
                         })
                       }
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
@@ -491,13 +503,10 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                       type="number"
                       min={5}
                       max={150}
-                      value={config.bleChunkDelayMs}
+                      value={config.bleChunkDelayMs || ''}
                       onChange={(e) =>
                         updateConfig({
-                          bleChunkDelayMs: Math.max(
-                            5,
-                            Math.min(150, parseInt(e.target.value, 10) || 25)
-                          ),
+                          bleChunkDelayMs: e.target.value === '' ? 0 : parseInt(e.target.value, 10),
                         })
                       }
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
@@ -556,9 +565,9 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                     ESC/POS TCP Port
                     <input
                       type="number"
-                      value={config.printerPort}
+                      value={config.printerPort || ''}
                       onChange={(e) =>
-                        updateConfig({ printerPort: parseInt(e.target.value, 10) || 9100 })
+                        updateConfig({ printerPort: e.target.value === '' ? 0 : parseInt(e.target.value, 10) })
                       }
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                     />
