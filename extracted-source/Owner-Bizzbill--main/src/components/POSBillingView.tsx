@@ -160,6 +160,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   }, [showCameraScanner, completedInvoice, showCheckout, showHeldModal, weightProduct]);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const cartPanelRef = useRef<HTMLDivElement | null>(null);
 
   const showNotice = (text: string, type: 'ok' | 'err' = 'ok') => {
     setToast({ text, type });
@@ -964,7 +965,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
         </div>
 
         {/* Right: Active Bill Cart */}
-        <div className="xl:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col">
+        <div ref={cartPanelRef} className="xl:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col">
           {/* Start of Bill: Billing Customer Details (Name, Phone, Saved Customer & GST Type) */}
           <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5 bg-slate-50/60 dark:bg-slate-950/30">
             <div className="flex flex-wrap items-center gap-2">
@@ -1178,37 +1179,47 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 pt-2 font-sans">
-              <button
-                type="button"
-                disabled={cart.length === 0 || savingBill}
-                onClick={() => void handleHoldBill()}
-                className="py-2.5 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
-              >
-                Hold (F8)
-              </button>
-              <button
-                type="button"
-                disabled={cart.length === 0}
-                onClick={() => {
-                  setCart([]);
-                  setBillDiscount(0);
-                }}
-                className="py-2.5 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-40"
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                disabled={cart.length === 0}
-                onClick={openCheckoutModal}
-                className="py-2.5 px-3 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition disabled:opacity-40"
-              >
-                Pay (F9)
-              </button>
-            </div>
+
           </div>
         </div>
+      </div>
+
+      <div className="sticky bottom-0 z-30 grid grid-cols-4 gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur p-2 shadow-lg">
+        <button
+          type="button"
+          onClick={() => cartPanelRef.current?.scrollIntoView({ behavior: 'auto', block: 'nearest' })}
+          className="py-2 px-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+        >
+          Cart ({cart.length})
+        </button>
+        <button
+          type="button"
+          disabled={cart.length === 0 || savingBill}
+          onClick={() => void handleHoldBill()}
+          className="py-2 px-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-40"
+        >
+          Hold
+        </button>
+        <button
+          type="button"
+          disabled={cart.length === 0 || savingBill}
+          onClick={() => {
+            setCart([]);
+            setQuantityDrafts({});
+            setBillDiscount(0);
+          }}
+          className="py-2 px-2 rounded-lg border border-rose-200 dark:border-rose-900 text-xs font-medium text-rose-600 dark:text-rose-400 disabled:opacity-40"
+        >
+          Clear
+        </button>
+        <button
+          type="button"
+          disabled={cart.length === 0 || savingBill}
+          onClick={openCheckoutModal}
+          className="py-2 px-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-40"
+        >
+          Pay
+        </button>
       </div>
 
       {/* ADVANCED WEIGHT-BASED BILLING MODAL (METHODS A, B & C) */}
