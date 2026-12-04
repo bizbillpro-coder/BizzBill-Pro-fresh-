@@ -9,7 +9,7 @@ export interface OfflineSyncItem {
   tenantId: string;
   collection: 'invoices' | 'products' | 'customers' | 'stockMovements';
   docId: string;
-  operation: 'set' | 'update';
+  operation: 'set' | 'update' | 'stockDelta';
   payload: Record<string, unknown>;
   createdAt: string;
   retries: number;

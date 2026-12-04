@@ -373,58 +373,42 @@ export async function adjustProductStock(
   reference: string,
   note: string
 ): Promise<number> {
-  const nextStock =
-    delta >= 0
-      ? addStockDecimal(product.currentStock, delta)
-      : deductStockDecimal(product.currentStock, Math.abs(delta));
+  if (!Number.isFinite(delta) || delta === 0) throw new Error('Stock adjustment must be a non-zero valid quantity.');
   const now = new Date().toISOString();
   const moveId = makeId('stk');
-
+  const movementRef = doc(db, `tenants/${tenantId}/stockMovements`, moveId);
+  const productRef = doc(db, `tenants/${tenantId}/products`, product.id);
   const movementPayload: Omit<StockMovement, 'id'> = {
-    tenantId,
-    productId: product.id,
-    productName: product.name,
-    type,
-    quantityDelta: delta,
-    unit: product.unit,
+    tenantId, productId: product.id, productName: product.name, type,
+    quantityDelta: delta, unit: product.unit,
     previousStock: product.currentStock,
-    newStock: nextStock,
-    reference,
-    note: note.slice(0, 300),
-    createdAt: now,
+    newStock: delta >= 0 ? addStockDecimal(product.currentStock, delta) : deductStockDecimal(product.currentStock, Math.abs(delta)),
+    reference, note: note.slice(0, 300), createdAt: now,
   };
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    // Store a signed delta, never an absolute stock snapshot.
     await enqueueOfflineSync({
-      id: `prod_${product.id}_${moveId}`,
-      tenantId,
-      collection: 'products',
-      docId: product.id,
-      operation: 'update',
-      payload: { currentStock: nextStock, updatedAt: now },
-      createdAt: now,
-      retries: 0,
-    });
-    await enqueueOfflineSync({
-      id: moveId,
-      tenantId,
-      collection: 'stockMovements',
-      docId: moveId,
-      operation: 'set',
+      id: moveId, tenantId, collection: 'stockMovements', docId: moveId,
+      operation: 'stockDelta',
       payload: movementPayload as Record<string, unknown>,
-      createdAt: now,
-      retries: 0,
+      createdAt: now, retries: 0,
     });
-    return nextStock;
+    return movementPayload.newStock ?? product.currentStock;
   }
 
   try {
-    await updateDoc(doc(db, `tenants/${tenantId}/products`, product.id), {
-      currentStock: nextStock,
-      updatedAt: now,
+    return await runTransaction(db, async (transaction) => {
+      const movementSnap = await transaction.get(movementRef);
+      if (movementSnap.exists()) return (movementSnap.data() as StockMovement).newStock ?? product.currentStock;
+      const productSnap = await transaction.get(productRef);
+      if (!productSnap.exists()) throw new Error('Product no longer exists. Refresh inventory and try again.');
+      const current = productSnap.data() as Product;
+      const nextStock = delta >= 0 ? addStockDecimal(current.currentStock, delta) : deductStockDecimal(current.currentStock, Math.abs(delta));
+      transaction.update(productRef, { currentStock: nextStock, updatedAt: now });
+      transaction.set(movementRef, { ...movementPayload, previousStock: current.currentStock, newStock: nextStock });
+      return nextStock;
     });
-    await setDoc(doc(db, `tenants/${tenantId}/stockMovements`, moveId), movementPayload);
-    return nextStock;
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/products/${product.id}`);
   }
@@ -468,8 +452,8 @@ export async function createInvoiceWithStockUpdate(
       retries: 0,
     }];
 
-    // Preserve offline stock deductions and movement history. Queue all related
-    // records together so a storage failure cannot leave only part of a sale.
+    // Queue immutable stock deltas. The server applies each event against
+    // the latest stock in a transaction when this device reconnects.
     if (offlineInvoice.status !== 'held') {
       const quantities = new Map<string, number>();
       for (const item of offlineInvoice.items) {
@@ -478,39 +462,16 @@ export async function createInvoiceWithStockUpdate(
       for (const [productId, soldQty] of quantities) {
         const product = products.find((candidate) => candidate.id === productId);
         if (!product) throw new Error(`Product ${productId} is missing from the offline inventory cache. Refresh inventory before billing.`);
-        const nextStock = deductStockDecimal(product.currentStock, soldQty);
-        const movementId = `offline_sale_${id}_${productId}`.slice(0, 150);
+        const movementId = `off_sale_${safeKey.slice(0, 72)}_${productId.slice(0, 40)}`;
         outboxItems.push({
-          id: `offline_stock_${id}_${productId}`,
-          tenantId: tenant.id,
-          collection: 'products',
-          docId: productId,
-          operation: 'update',
-          payload: { currentStock: nextStock, updatedAt: now },
-          createdAt: now,
-          retries: 0,
-        });
-        outboxItems.push({
-          id: movementId,
-          tenantId: tenant.id,
-          collection: 'stockMovements',
-          docId: movementId,
-          operation: 'set',
+          id: movementId, tenantId: tenant.id, collection: 'stockMovements',
+          docId: movementId, operation: 'stockDelta',
           payload: {
-            tenantId: tenant.id,
-            productId,
-            productName: product.name,
-            type: 'sale',
-            quantityDelta: -soldQty,
-            unit: product.unit,
-            previousStock: product.currentStock,
-            newStock: nextStock,
-            reference: offlineInvoice.invoiceNumber,
-            note: 'Offline POS sale',
-            createdAt: now,
+            tenantId: tenant.id, productId, productName: product.name,
+            type: 'sale', quantityDelta: -soldQty, unit: product.unit,
+            reference: offlineInvoice.invoiceNumber, note: 'Offline POS sale', createdAt: now,
           },
-          createdAt: now,
-          retries: 0,
+          createdAt: now, retries: 0,
         });
       }
     }
@@ -519,6 +480,7 @@ export async function createInvoiceWithStockUpdate(
     return offlineInvoice;
   }
 
+  const tenantRef
   const tenantRef = doc(db, 'tenants', tenant.id);
   const invoiceRef = doc(db, `tenants/${tenant.id}/invoices`, id);
   const customerRef = customer
@@ -1231,33 +1193,41 @@ export async function syncOfflineOutbox(tenantId: string): Promise<{ synced: num
 
   for (const item of items) {
     try {
-      const targetDoc = doc(db, `tenants/${tenantId}/${item.collection}`, item.docId);
       const cleanPayload = stripUndefined(item.payload);
-      if (item.operation === 'set') {
-        await setDoc(targetDoc, cleanPayload, { merge: true });
+      if (item.operation === 'stockDelta') {
+        if (item.collection !== 'stockMovements') throw new Error('Invalid offline stock event collection.');
+        const movement = cleanPayload as unknown as Omit<StockMovement, 'id'>;
+        if (typeof movement.productId !== 'string' || !Number.isFinite(movement.quantityDelta) || movement.quantityDelta === 0) {
+          throw new Error('Invalid offline stock movement payload.');
+        }
+        const movementRef = doc(db, `tenants/${tenantId}/stockMovements`, item.docId);
+        const productRef = doc(db, `tenants/${tenantId}/products`, movement.productId);
+        await runTransaction(db, async (transaction) => {
+          const movementSnap = await transaction.get(movementRef);
+          if (movementSnap.exists()) return;
+          const productSnap = await transaction.get(productRef);
+          if (!productSnap.exists()) throw new Error(`Product ${movement.productId} is missing; stock event remains queued.`);
+          const product = productSnap.data() as Product;
+          const delta = movement.quantityDelta;
+          const nextStock = delta >= 0 ? addStockDecimal(product.currentStock, delta) : deductStockDecimal(product.currentStock, Math.abs(delta));
+          transaction.update(productRef, { currentStock: nextStock, updatedAt: new Date().toISOString() });
+          transaction.set(movementRef, { ...movement, tenantId, previousStock: product.currentStock, newStock: nextStock });
+        });
       } else {
-        await updateDoc(targetDoc, cleanPayload);
+        const targetDoc = doc(db, `tenants/${tenantId}/${item.collection}`, item.docId);
+        if (item.operation === 'set') await setDoc(targetDoc, cleanPayload, { merge: true });
+        else await updateDoc(targetDoc, cleanPayload);
       }
 
-      // Offline POS invoices are stored locally first. When they reach Firestore,
-      // reconcile the customer credit ledger in a transaction. A deterministic
-      // ledger ID makes this safe to retry if the app closes mid-sync.
+      // Reconcile offline customer balances using the latest customer snapshot.
       if (item.collection === 'invoices' && item.operation === 'set') {
         const invoice = cleanPayload as unknown as Invoice;
         if (invoice.customerId && invoice.offlineCreated && invoice.status !== 'held' && invoice.status !== 'cancelled') {
           const customerRef = doc(db, `tenants/${tenantId}/customers`, invoice.customerId);
           await runTransaction(db, async (transaction) => {
             const customerSnap = await transaction.get(customerRef);
-            if (!customerSnap.exists()) {
-              throw new Error(`Customer ${invoice.customerId} is missing; keeping invoice in the offline sync queue until the customer record is available.`);
-            }
-            const customer = customerSnap.data() as Customer;
-            const customerUpdate = buildOfflineInvoiceCustomerUpdate(
-              invoice,
-              customer,
-              item.docId,
-              new Date().toISOString()
-            );
+            if (!customerSnap.exists()) throw new Error(`Customer ${invoice.customerId} is missing; keeping invoice in the offline sync queue until the customer record is available.`);
+            const customerUpdate = buildOfflineInvoiceCustomerUpdate(invoice, customerSnap.data() as Customer, item.docId, new Date().toISOString());
             if (customerUpdate) transaction.update(customerRef, customerUpdate);
           });
         }
