@@ -45,6 +45,7 @@ import {
   createInvoiceWithStockUpdate,
   makeId,
   recordAuditLog,
+  removeHeldInvoiceAfterResume,
   saveCustomer,
 } from '../services/firestoreService';
 import { loadOfflineCache, saveOfflineCache } from '../engines/offlineSync';
@@ -150,8 +151,9 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [cameraError, setCameraError] = useState('');
 
-  // Held Bills drawer
+  // Held Bills drawer. Keep the source bill until its replacement is saved.
   const [showHeldModal, setShowHeldModal] = useState(false);
+  const [resumedHeldInvoice, setResumedHeldInvoice] = useState<Invoice | null>(null);
 
   // Payment Checkout Modal
   const [showCheckout, setShowCheckout] = useState(false);
@@ -767,6 +769,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
       setBillCustomerName('');
       setBillCustomerPhone('');
       setBillCustomerGstin('');
+      await clearResumedHeldInvoice();
       showNotice(`Bill ${invNum} placed on hold`);
     } catch (err) {
       showNotice(err instanceof Error ? err.message : 'Failed to hold bill', 'err');
@@ -777,6 +780,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
 
   const resumeHeldBill = (held: Invoice) => {
     checkoutAttemptRef.current = null;
+    setResumedHeldInvoice(held);
     setQuantityDrafts({});
     setCart(held.items);
     setSelectedCustomerId(held.customerId || '');
@@ -790,6 +794,23 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     setNotes(held.notes || '');
     setShowHeldModal(false);
     showNotice(`Resumed ${held.invoiceNumber}`);
+  };
+
+  const clearResumedHeldInvoice = async () => {
+    const held = resumedHeldInvoice;
+    if (!held) return;
+    try {
+      await removeHeldInvoiceAfterResume(tenant.id, held);
+      // Remove the old held copy from the local invoice list immediately.
+      // If offline, its durable delete operation will finish on reconnect.
+      onInvoiceSaved({ ...held, status: 'cancelled' });
+      setResumedHeldInvoice(null);
+    } catch (error) {
+      showNotice(
+        error instanceof Error ? error.message : 'Could not remove the previous held bill. It remains safely on hold.',
+        'err'
+      );
+    }
   };
 
   const finalizeSale = async () => {
@@ -889,6 +910,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
 
       checkoutAttemptRef.current = null;
       onInvoiceSaved(saved);
+      await clearResumedHeldInvoice();
       setShowCheckout(false);
       setCompletedInvoice(saved);
       setCart([]);
@@ -1303,6 +1325,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
           disabled={cart.length === 0 || savingBill}
           onClick={() => {
             checkoutAttemptRef.current = null;
+            setResumedHeldInvoice(null);
             setCart([]);
             setQuantityDrafts({});
             setBillDiscount(0);
