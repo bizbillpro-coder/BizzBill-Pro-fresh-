@@ -110,7 +110,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
       role: matchedRole.id,
       active: staffForm.active,
       permissions: matchedRole.permissions,
-      uid: editingStaff?.uid || editingStaff?.id,
+      uid: editingStaff?.uid,
     };
     if (editingStaff) {
       await saveStaffMember(tenant.id, staffPayload, editingStaff.id);
