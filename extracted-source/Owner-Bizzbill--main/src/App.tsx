@@ -319,7 +319,12 @@ export default function App() {
     }
   }, [activeTab, isSuperAdmin, refreshSuperAdminData]);
 
-  // Attach tenant-isolated real-time Firestore listeners only after auth + tenant are ready
+  const subscriptionPermissions = useMemo(() => {
+    const roleDefs = tenant?.customRoles?.length ? tenant.customRoles : SYSTEM_DEFAULT_ROLES;
+    return roleDefs.find((r) => r.id === userRole)?.permissions || SYSTEM_DEFAULT_ROLES[0].permissions;
+  }, [tenant?.customRoles, userRole]);
+
+  // Attach only the tenant collections permitted by the active staff role.
   useEffect(() => {
     if (!authReady || !user || !tenant) return;
     const tid = tenant.id;
@@ -350,20 +355,20 @@ export default function App() {
       unsubs.push(u);
     };
 
-    subscribeCol<Product>('products', setProducts, 'products');
-    subscribeCol<Invoice>('invoices', setInvoices, 'invoices');
-    subscribeCol<Purchase>('purchases', setPurchases);
-    subscribeCol<Customer>('customers', setCustomers, 'customers');
-    subscribeCol<Supplier>('suppliers', setSuppliers);
-    subscribeCol<Expense>('expenses', setExpenses);
-    subscribeCol<StaffMember>('staff', setStaff);
-    subscribeCol<StockMovement>('stockMovements', setStockMovements);
-    subscribeCol<AuditLog>('auditLogs', setAuditLogs);
+    if (subscriptionPermissions.billing || subscriptionPermissions.inventory) subscribeCol<Product>('products', setProducts, 'products');
+    if (subscriptionPermissions.billing || subscriptionPermissions.reports) subscribeCol<Invoice>('invoices', setInvoices, 'invoices');
+    if (subscriptionPermissions.purchases) subscribeCol<Purchase>('purchases', setPurchases);
+    if (subscriptionPermissions.customers || subscriptionPermissions.billing) subscribeCol<Customer>('customers', setCustomers, 'customers');
+    if (subscriptionPermissions.suppliers || subscriptionPermissions.purchases) subscribeCol<Supplier>('suppliers', setSuppliers);
+    if (subscriptionPermissions.expenses) subscribeCol<Expense>('expenses', setExpenses);
+    if (subscriptionPermissions.staffManagement || userRole === 'owner') subscribeCol<StaffMember>('staff', setStaff);
+    if (subscriptionPermissions.inventory || subscriptionPermissions.purchases) subscribeCol<StockMovement>('stockMovements', setStockMovements);
+    if (subscriptionPermissions.staffManagement || userRole === 'owner') subscribeCol<AuditLog>('auditLogs', setAuditLogs);
 
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [authReady, user, tenant?.id]);
+  }, [authReady, user, tenant?.id, tenant?.customRoles, userRole, subscriptionPermissions]);
 
   // Auto-sync offline outbox when network reconnects
   const refreshOutboxCount = useCallback(async () => {
