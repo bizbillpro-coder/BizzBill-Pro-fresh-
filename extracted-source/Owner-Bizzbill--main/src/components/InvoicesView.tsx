@@ -31,6 +31,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
 }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [staffFilter, setStaffFilter] = useState<string>('all');
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Invoice | null>(null);
   const [cancelReason, setCancelReason] = useState('');
@@ -43,6 +44,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
     const q = search.trim().toLowerCase();
     return invoices.filter((inv) => {
       if (statusFilter !== 'all' && inv.status !== statusFilter) return false;
+      if (staffFilter !== 'all' && inv.cashierName !== staffFilter) return false;
       if (!q) return true;
       return (
         inv.invoiceNumber.toLowerCase().includes(q) ||
@@ -51,7 +53,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         inv.paymentMethod.toLowerCase().includes(q)
       );
     });
-  }, [invoices, search, statusFilter]);
+  }, [invoices, search, statusFilter, staffFilter]);
 
   const handleCancel = async () => {
     if (!cancelTarget || !cancelReason.trim()) return;
@@ -106,6 +108,17 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
           />
         </div>
 
+        <select
+          value={staffFilter}
+          onChange={(e) => setStaffFilter(e.target.value)}
+          aria-label="Filter invoices by staff member"
+          className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-700 dark:text-slate-200"
+        >
+          <option value="all">All Staff</option>
+          {Array.from(new Set(invoices.map((inv) => inv.cashierName).filter(Boolean))).sort((a, b) => a.localeCompare(b)).map((name) => (
+            <option key={name} value={name}>{name}</option>
+          ))}
+        </select>
         <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
           {['all', 'paid', 'partial', 'credit', 'held', 'cancelled'].map((st) => (
             <button
