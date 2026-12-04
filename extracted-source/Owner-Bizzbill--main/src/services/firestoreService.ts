@@ -270,7 +270,7 @@ export function normalizeTenant(id: string, raw: Record<string, any>): Tenant {
     planStatus: raw.planStatus || 'trial',
     monthlyFee: typeof raw.monthlyFee === 'number' ? raw.monthlyFee : 999,
     subscriptionEndsAt: raw.subscriptionEndsAt || '',
-    subscriptionEndsAtTimestamp: raw.subscriptionEndsAtTimestamp || (raw.subscriptionEndsAt ? subscriptionExpiryTimestamp(raw.subscriptionEndsAt) : undefined),
+    subscriptionEndsAtTimestamp: raw.subscriptionEndsAtTimestamp || undefined,
     invoicePrefix: raw.invoicePrefix || 'BBP',
     invoiceCounter: typeof raw.invoiceCounter === 'number' ? raw.invoiceCounter : 1001,
     features: { ...DEFAULT_TENANT_FEATURES, ...(raw.features || {}) },
