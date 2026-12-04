@@ -931,8 +931,11 @@ export async function createPurchaseWithStockUpdate(
   actorUid: string,
   actorName: string
 ): Promise<string> {
-  const safePurchaseNumber = String(purchaseInput.purchaseNumber || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100);
+  const safePurchaseNumber = String(purchaseInput.purchaseNumber || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
   if (!safePurchaseNumber) throw new Error('A valid purchase reference is required.');
+  if (String(purchaseInput.purchaseNumber || '').length > 40) {
+    throw new Error('Purchase reference cannot exceed 40 characters.');
+  }
   const id = `pur_${safePurchaseNumber}`;
   const now = new Date().toISOString();
   const purchaseRef = doc(db, `tenants/${tenantId}/purchases`, id);
@@ -957,7 +960,7 @@ export async function createPurchaseWithStockUpdate(
     doc(db, `tenants/${tenantId}/products`, productId)
   );
   const movementRefs = productEntries.map(([productId]) =>
-    doc(db, `tenants/${tenantId}/stockMovements`, `purchase_${id}_${productId}`.slice(0, 150))
+    doc(db, `tenants/${tenantId}/stockMovements`, `purchase_${id}_${productId}`.slice(0, 128))
   );
   const direction = purchaseInput.type === 'return' ? -1 : 1;
   const purchasePayload = stripUndefined({
@@ -997,9 +1000,15 @@ export async function createPurchaseWithStockUpdate(
         const balanceDelta = purchaseInput.type === 'return'
           ? -purchaseInput.grandTotal
           : purchaseInput.balanceDue;
-        const nextOutstanding = roundMoney(Math.max(0, currentSupplier.outstandingBalance + balanceDelta));
+        const currentOutstanding = Number.isFinite(Number(currentSupplier.outstandingBalance))
+          ? Number(currentSupplier.outstandingBalance)
+          : 0;
+        const currentSupplied = Number.isFinite(Number(currentSupplier.totalSupplied))
+          ? Number(currentSupplier.totalSupplied)
+          : 0;
+        const nextOutstanding = roundMoney(Math.max(0, currentOutstanding + balanceDelta));
         const nextSupplied = roundMoney(
-          Math.max(0, currentSupplier.totalSupplied + direction * purchaseInput.grandTotal)
+          Math.max(0, currentSupplied + direction * purchaseInput.grandTotal)
         );
         const ledgerEntry = {
           id: `purchase_${id}`,
