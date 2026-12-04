@@ -25,6 +25,7 @@ import { exportTableCSV } from '../engines/receiptPdf';
 import {
   adjustProductStock,
   deleteProductDoc,
+  makeId,
   recordAuditLog,
   saveProduct,
 } from '../services/firestoreService';
@@ -100,6 +101,8 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
   const [adjustTarget, setAdjustTarget] = useState<Product | null>(null);
   const [adjustDelta, setAdjustDelta] = useState('0');
   const [adjustNote, setAdjustNote] = useState('');
+  const [adjustError, setAdjustError] = useState('');
+  const adjustAttemptRef = useRef<{ fingerprint: string; key: string; reference: string } | null>(null);
 
   // Dedicated Barcode Label Printing Studio modal (single or multi-product batch)
   const [showLabelStudio, setShowLabelStudio] = useState(false);
@@ -431,15 +434,24 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
     if (!adjustTarget) return;
     const delta = parseFloat(adjustDelta);
     if (!Number.isFinite(delta) || delta === 0) return;
+    const note = adjustNote || 'Manual stock adjustment';
+    const fingerprint = JSON.stringify({ tenantId: tenant.id, productId: adjustTarget.id, delta, note });
+    const previousAttempt = adjustAttemptRef.current;
+    const attempt = previousAttempt?.fingerprint === fingerprint
+      ? previousAttempt
+      : { fingerprint, key: makeId('stk'), reference: `ADJ-${Date.now().toString(36).toUpperCase()}` };
+    adjustAttemptRef.current = attempt;
     setSaving(true);
+    setAdjustError('');
     try {
       await adjustProductStock(
         tenant.id,
         adjustTarget,
         delta,
         'adjustment',
-        `ADJ-${Date.now().toString().slice(-4)}`,
-        adjustNote || 'Manual stock adjustment'
+        attempt.reference,
+        note,
+        attempt.key
       );
       await recordAuditLog(
         tenant.id,
@@ -447,11 +459,14 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
         actorName,
         'STOCK_ADJUSTED',
         adjustTarget.name,
-        `Delta ${delta > 0 ? '+' : ''}${delta} ${adjustTarget.unit} (${adjustNote || 'Manual'})`
+        `Delta ${delta > 0 ? '+' : ''}${delta} ${adjustTarget.unit} (${note})`
       );
+      adjustAttemptRef.current = null;
       setAdjustTarget(null);
       setAdjustDelta('0');
       setAdjustNote('');
+    } catch (error) {
+      setAdjustError(error instanceof Error ? error.message : 'Stock adjustment failed. Retry without closing this form.');
     } finally {
       setSaving(false);
     }
@@ -759,7 +774,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                           {permissions.adjustStock && (
                             <button
                               type="button"
-                              onClick={() => setAdjustTarget(p)}
+                              onClick={() => { adjustAttemptRef.current = null; setAdjustError(''); setAdjustTarget(p); }}
                               className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                               title="Adjust Stock"
                             >
@@ -1304,10 +1319,15 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
               />
             </label>
+            {adjustError && (
+              <div className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                {adjustError}
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setAdjustTarget(null)}
+                onClick={() => { adjustAttemptRef.current = null; setAdjustTarget(null); setAdjustError(''); }}
                 className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs"
               >
                 Cancel

@@ -377,11 +377,13 @@ export async function adjustProductStock(
   delta: number,
   type: StockMovement['type'],
   reference: string,
-  note: string
+  note: string,
+  movementId: string = makeId('stk')
 ): Promise<number> {
   if (!Number.isFinite(delta) || delta === 0) throw new Error('Stock adjustment must be a non-zero valid quantity.');
   const now = new Date().toISOString();
-  const moveId = makeId('stk');
+  const moveId = String(movementId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 140);
+  if (!moveId) throw new Error('A valid stock adjustment reference is required.');
   const movementRef = doc(db, `tenants/${tenantId}/stockMovements`, moveId);
   const productRef = doc(db, `tenants/${tenantId}/products`, product.id);
   const movementPayload: Omit<StockMovement, 'id'> = {
