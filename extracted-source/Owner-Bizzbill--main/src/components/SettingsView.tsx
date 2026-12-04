@@ -874,11 +874,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="flex gap-1">
                       <input
                         type="number"
-                        value={r.productCodeStart}
+                        value={r.productCodeStart || ''}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
-                              i === idx ? { ...x, productCodeStart: parseInt(e.target.value, 10) || 0 } : x
+                              i === idx ? { ...x, productCodeStart: e.target.value === '' ? 0 : parseInt(e.target.value, 10) } : x
                             )
                           )
                         }
@@ -886,11 +886,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       />
                       <input
                         type="number"
-                        value={r.productCodeLength}
+                        value={r.productCodeLength || ''}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
-                              i === idx ? { ...x, productCodeLength: parseInt(e.target.value, 10) || 1 } : x
+                              i === idx ? { ...x, productCodeLength: e.target.value === '' ? 0 : parseInt(e.target.value, 10) } : x
                             )
                           )
                         }
@@ -903,11 +903,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="flex gap-1">
                       <input
                         type="number"
-                        value={r.valueStart}
+                        value={r.valueStart || ''}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
-                              i === idx ? { ...x, valueStart: parseInt(e.target.value, 10) || 0 } : x
+                              i === idx ? { ...x, valueStart: e.target.value === '' ? 0 : parseInt(e.target.value, 10) } : x
                             )
                           )
                         }
@@ -915,11 +915,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       />
                       <input
                         type="number"
-                        value={r.valueLength}
+                        value={r.valueLength || ''}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
-                              i === idx ? { ...x, valueLength: parseInt(e.target.value, 10) || 1 } : x
+                              i === idx ? { ...x, valueLength: e.target.value === '' ? 0 : parseInt(e.target.value, 10) } : x
                             )
                           )
                         }
@@ -927,11 +927,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       />
                       <input
                         type="number"
-                        value={r.decimalPlaces}
+                        value={r.decimalPlaces || ''}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
-                              i === idx ? { ...x, decimalPlaces: parseInt(e.target.value, 10) || 0 } : x
+                              i === idx ? { ...x, decimalPlaces: e.target.value === '' ? 0 : parseInt(e.target.value, 10) } : x
                             )
                           )
                         }
