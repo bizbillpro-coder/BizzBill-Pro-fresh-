@@ -1525,7 +1525,7 @@ export async function syncOfflineOutbox(tenantId: string): Promise<{ synced: num
             .replace(/[^a-zA-Z0-9_-]/g, '_')
             .slice(0, 72);
           const stockEntries = Array.from(quantities.entries()).map(([productId, quantity]) => {
-            const movementId = `off_sale_${idempotencyKey}_${productId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40)}`;
+            const movementId = `off_sale_${idempotencyKey}_${productId.slice(0, 40)}`;
             return {
               productId,
               quantity,
