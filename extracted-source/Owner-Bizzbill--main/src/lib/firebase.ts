@@ -140,7 +140,13 @@ export async function provisionClientAuthUser(
   userIdOrEmail: string,
   password: string,
   businessName: string
-): Promise<{ uid: string; authEmail: string; clientUserId: string }> {
+): Promise<{
+  uid: string;
+  authEmail: string;
+  clientUserId: string;
+  complete: () => Promise<void>;
+  rollback: () => Promise<void>;
+}> {
   const clientUserId = normalizeClientUserId(userIdOrEmail);
   const authEmail = resolveClientLoginEmail(clientUserId);
 
@@ -159,29 +165,40 @@ export async function provisionClientAuthUser(
 
   const secondaryAuth = getAuth(secondaryApp);
 
+  const cred = await createUserWithEmailAndPassword(
+    secondaryAuth,
+    authEmail,
+    password
+  );
+
   try {
-    const cred = await createUserWithEmailAndPassword(
-      secondaryAuth,
-      authEmail,
-      password
-    );
-
-    try {
-      await updateProfile(cred.user, {
-        displayName: businessName.slice(0, 120),
-      });
-    } catch {
-      // Optional display name update
-    }
-
-    return {
-      uid: cred.user.uid,
-      authEmail,
-      clientUserId,
-    };
-  } finally {
-    await signOut(secondaryAuth).catch(() => undefined);
+    await updateProfile(cred.user, {
+      displayName: businessName.slice(0, 120),
+    });
+  } catch {
+    // Optional display name update
   }
+
+  let finished = false;
+  const complete = async () => {
+    if (finished) return;
+    finished = true;
+    await signOut(secondaryAuth).catch(() => undefined);
+  };
+  const rollback = async () => {
+    if (finished) return;
+    finished = true;
+    await deleteUser(cred.user).catch(() => undefined);
+    await signOut(secondaryAuth).catch(() => undefined);
+  };
+
+  return {
+    uid: cred.user.uid,
+    authEmail,
+    clientUserId,
+    complete,
+    rollback,
+  };
 }
 
 export enum OperationType {
