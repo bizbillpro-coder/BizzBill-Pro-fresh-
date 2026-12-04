@@ -95,6 +95,25 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
   const [deleteError, setDeleteError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  type NumericProductField = 'purchasePrice' | 'sellingPrice' | 'mrp' | 'currentStock' | 'minStock';
+  const [numericDrafts, setNumericDrafts] = useState<Partial<Record<NumericProductField, string>>>({});
+  const updateNumericDraft = (field: NumericProductField, raw: string) => {
+    setNumericDrafts((prev) => ({ ...prev, [field]: raw }));
+    const parsed = Number.parseFloat(raw);
+    const value = Number.isFinite(parsed) ? parsed : 0;
+    setForm((prev) => ({
+      ...prev,
+      [field]: value,
+      ...(field === 'currentStock' && !editingProduct ? { openingStock: value } : {}),
+    }));
+  };
+  const clearNumericDraft = (field: NumericProductField) => {
+    setNumericDrafts((prev) => {
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
   const [saving, setSaving] = useState(false);
   const [importingCsv, setImportingCsv] = useState(false);
   const [csvImportStatus, setCsvImportStatus] = useState<string | null>(null);
@@ -206,6 +225,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
   const openNewForm = (focusScanner = false) => {
     stopCamera();
     setEditingProduct(null);
+    setNumericDrafts({});
     setScanInput('');
     setScanStatus(null);
     setCameraError(null);
@@ -225,6 +245,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
   const openEditForm = (p: Product) => {
     stopCamera();
     setEditingProduct(p);
+    setNumericDrafts({});
     setScanInput(p.barcode || '');
     setScanStatus(null);
     setCameraError(null);
@@ -411,6 +432,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
         `Rate ₹${form.sellingPrice}/${form.unit} · GST ${form.gstRate}% · Stock ${form.currentStock}`
       );
       setShowForm(false);
+      setNumericDrafts({});
       setSelectedProduct(null);
     } finally {
       setSaving(false);
@@ -1163,8 +1185,9 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={form.purchasePrice === 0 ? '' : form.purchasePrice}
-                  onChange={(e) => setForm({ ...form, purchasePrice: parseFloat(e.target.value) || 0 })}
+                  value={numericDrafts.purchasePrice ?? String(form.purchasePrice)}
+                  onChange={(e) => updateNumericDraft('purchasePrice', e.target.value)}
+                  onBlur={() => clearNumericDraft('purchasePrice')}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
@@ -1174,8 +1197,9 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                   type="number"
                   step="0.01"
                   required
-                  value={form.sellingPrice === 0 ? '' : form.sellingPrice}
-                  onChange={(e) => setForm({ ...form, sellingPrice: parseFloat(e.target.value) || 0 })}
+                  value={numericDrafts.sellingPrice ?? String(form.sellingPrice)}
+                  onChange={(e) => updateNumericDraft('sellingPrice', e.target.value)}
+                  onBlur={() => clearNumericDraft('sellingPrice')}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
@@ -1184,8 +1208,9 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={form.mrp === 0 ? '' : form.mrp}
-                  onChange={(e) => setForm({ ...form, mrp: parseFloat(e.target.value) || 0 })}
+                  value={numericDrafts.mrp ?? String(form.mrp)}
+                  onChange={(e) => updateNumericDraft('mrp', e.target.value)}
+                  onBlur={() => clearNumericDraft('mrp')}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
@@ -1216,14 +1241,9 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.001"
-                  value={form.currentStock === 0 ? '' : form.currentStock}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      currentStock: parseFloat(e.target.value) || 0,
-                      openingStock: editingProduct ? form.openingStock : parseFloat(e.target.value) || 0,
-                    })
-                  }
+                  value={numericDrafts.currentStock ?? String(form.currentStock)}
+                  onChange={(e) => updateNumericDraft('currentStock', e.target.value)}
+                  onBlur={() => clearNumericDraft('currentStock')}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
@@ -1232,8 +1252,9 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.001"
-                  value={form.minStock === 0 ? '' : form.minStock}
-                  onChange={(e) => setForm({ ...form, minStock: parseFloat(e.target.value) || 0 })}
+                  value={numericDrafts.minStock ?? String(form.minStock)}
+                  onChange={(e) => updateNumericDraft('minStock', e.target.value)}
+                  onBlur={() => clearNumericDraft('minStock')}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
