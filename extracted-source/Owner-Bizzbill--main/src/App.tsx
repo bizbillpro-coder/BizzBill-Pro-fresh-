@@ -170,8 +170,10 @@ export default function App() {
   // UI Shell State
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [posHasMounted, setPosHasMounted] = useState(false);
+  const [settingsHasMounted, setSettingsHasMounted] = useState(false);
   useEffect(() => {
     if (activeTab === 'pos') setPosHasMounted(true);
+    if (activeTab === 'settings') setSettingsHasMounted(true);
   }, [activeTab]);
   const [settingsSubTab, setSettingsSubTab] = useState<SettingsSubTab>('receipt');
   const [showExitConfirm, setShowExitConfirm] = useState(false);
@@ -1257,8 +1259,10 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'settings' && (
+            {settingsHasMounted && (
+              <div className={activeTab === 'settings' ? 'block' : 'hidden'}>
               <SettingsView
+                isActive={activeTab === 'settings'}
                 tenant={tenant}
                 products={products}
                 invoices={invoices}
@@ -1274,6 +1278,7 @@ export default function App() {
                 }}
                 onSyncComplete={() => void refreshOutboxCount()}
               />
+              </div>
             )}
 
             {activeTab === 'help' && <HelpSupportView shopName={tenant.businessName} />}

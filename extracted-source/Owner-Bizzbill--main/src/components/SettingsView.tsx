@@ -54,6 +54,7 @@ import type {
 export type SettingsSubTab = 'receipt' | 'printer' | 'scale' | 'profile' | 'offline' | 'regional';
 
 interface SettingsViewProps {
+  isActive?: boolean;
   tenant: Tenant;
   products: Product[];
   invoices: Invoice[];
@@ -92,6 +93,7 @@ function compressImageFileToDataUrl(file: File, maxDim = 280): Promise<string> {
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
+  isActive = true,
   tenant,
   products,
   invoices,
@@ -112,6 +114,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   useEffect(() => {
+    if (!isActive) return;
     const handleNestedBack = (event: Event) => {
       if (!subTabHistoryRef.current.length) return;
       event.preventDefault();
@@ -119,7 +122,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     };
     window.addEventListener('bizbill:back', handleNestedBack);
     return () => window.removeEventListener('bizbill:back', handleNestedBack);
-  }, []);
+  }, [isActive]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
