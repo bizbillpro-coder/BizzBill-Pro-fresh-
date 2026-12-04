@@ -131,6 +131,9 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const [upiQrDataUrl, setUpiQrDataUrl] = useState('');
   const [upiConfirmedManually, setUpiConfirmedManually] = useState(false);
   const [savingBill, setSavingBill] = useState(false);
+  // Keep one idempotency key for the same checkout payload across network
+  // retries. A changed cart/payment/customer gets a fresh key.
+  const checkoutAttemptRef = useRef<{ fingerprint: string; key: string; date: string } | null>(null);
 
   // Completed Invoice Receipt Preview
   const [completedInvoice, setCompletedInvoice] = useState<Invoice | null>(null);
@@ -660,6 +663,16 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     if (cart.length === 0) return;
     setSavingBill(true);
     try {
+      const holdFingerprint = JSON.stringify({
+        tenantId: tenant.id, items: cart, customerId: selectedCustomer?.id || '',
+        customerName: billCustomerName, customerPhone: billCustomerPhone,
+        customerGstin: billCustomerGstin, notes, isInterState,
+      });
+      const previousAttempt = checkoutAttemptRef.current;
+      const holdAttempt = previousAttempt?.fingerprint === holdFingerprint
+        ? previousAttempt
+        : { fingerprint: holdFingerprint, key: makeId('idem'), date: getTodayIST() };
+      checkoutAttemptRef.current = holdAttempt;
       const invNum = `${tenant.invoicePrefix}-HOLD-${Date.now().toString().slice(-4)}`;
       const resolvedCustomerName =
         billCustomerName.trim() || selectedCustomer?.name || 'Walk-in Customer';
@@ -672,7 +685,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
         {
           tenantId: tenant.id,
           invoiceNumber: invNum,
-          idempotencyKey: makeId('idem'),
+          idempotencyKey: holdAttempt.key,
           customerId: selectedCustomer?.id || '',
           customerName: resolvedCustomerName,
           customerPhone: resolvedCustomerPhone,
@@ -698,12 +711,13 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
           status: 'held',
           notes: notes || 'Held at POS counter',
           offlineCreated: !navigator.onLine,
-          date: getTodayIST(),
+          date: holdAttempt.date,
         },
         products,
         selectedCustomer,
         actorUid
       );
+      checkoutAttemptRef.current = null;
       onInvoiceSaved(held);
       setCart([]);
       setBillDiscount(0);
@@ -774,19 +788,30 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
 
     setSavingBill(true);
     try {
-      const invoiceNumber = `${tenant.invoicePrefix}-${tenant.invoiceCounter || 1001}`;
       const resolvedCustomerName =
         billCustomerName.trim() || selectedCustomer?.name || 'Walk-in Customer';
       const resolvedCustomerPhone = billCustomerPhone.trim() || selectedCustomer?.phone || '';
       const resolvedCustomerGstin =
         billCustomerGstin.trim().toUpperCase() || selectedCustomer?.gstin || '';
+      const checkoutFingerprint = JSON.stringify({
+        tenantId: tenant.id, items: cart, totals, paymentMethod, finalSplits,
+        finalPaid, balanceDue, customerId: selectedCustomer?.id || '',
+        customerName: resolvedCustomerName, customerPhone: resolvedCustomerPhone,
+        customerGstin: resolvedCustomerGstin, cashierName, notes, isInterState,
+      });
+      const previousAttempt = checkoutAttemptRef.current;
+      const checkoutAttempt = previousAttempt?.fingerprint === checkoutFingerprint
+        ? previousAttempt
+        : { fingerprint: checkoutFingerprint, key: makeId('idem'), date: getTodayIST() };
+      checkoutAttemptRef.current = checkoutAttempt;
+      const invoiceNumber = `${tenant.invoicePrefix}-${tenant.invoiceCounter || 1001}`;
 
       const saved = await createInvoiceWithStockUpdate(
         tenant,
         {
           tenantId: tenant.id,
           invoiceNumber,
-          idempotencyKey: makeId('idem'),
+          idempotencyKey: checkoutAttempt.key,
           customerId: selectedCustomer?.id || '',
           customerName: resolvedCustomerName,
           customerPhone: resolvedCustomerPhone,
@@ -812,13 +837,14 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
           status,
           notes,
           offlineCreated: typeof navigator !== 'undefined' ? !navigator.onLine : false,
-          date: getTodayIST(),
+          date: checkoutAttempt.date,
         },
         products,
         selectedCustomer,
         actorUid
       );
 
+      checkoutAttemptRef.current = null;
       onInvoiceSaved(saved);
       setShowCheckout(false);
       setCompletedInvoice(saved);
