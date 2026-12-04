@@ -1142,15 +1142,10 @@ export async function saveStaffMember(
 
 export async function deleteStaffMember(tenantId: string, staffId: string): Promise<void> {
   try {
-    const staffRef = doc(db, `tenants/${tenantId}/staff`, staffId);
-    const staffSnap = await getDoc(staffRef);
-    const uid = staffSnap.exists() ? staffSnap.data().uid as string | undefined : undefined;
-    await deleteDoc(staffRef);
-    if (uid) {
-      await deleteDoc(doc(db, 'userDirectory', uid));
-    }
+    // Retain staff identity and history; inactive records cannot load a workspace.
+    await updateDoc(doc(db, `tenants/${tenantId}/staff`, staffId), { active: false });
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, `tenants/${tenantId}/staff/${staffId}`);
+    handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/staff/${staffId}`);
   }
 }
 
