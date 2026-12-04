@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { History, Plus, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import {
   createStaffAccount,
@@ -61,6 +61,17 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
   const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
   const [staffForm, setStaffForm] = useState({ name: '', email: '', phone: '', staffCode: '', password: '', role: 'cashier', active: true });
   const [staffFormError, setStaffFormError] = useState('');
+
+  useEffect(() => {
+    const onBack = (event: Event) => {
+      if (showStaffModal) {
+        event.preventDefault();
+        setShowStaffModal(false);
+      }
+    };
+    window.addEventListener('bizbill:back', onBack);
+    return () => window.removeEventListener('bizbill:back', onBack);
+  }, [showStaffModal]);
 
   // Custom role creator / editor
   const [rolesDraft, setRolesDraft] = useState<RoleDefinition[]>(tenant.customRoles);
