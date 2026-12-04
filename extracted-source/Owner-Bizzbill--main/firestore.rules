@@ -70,7 +70,7 @@ service cloud.firestore {
     }
 
     function canWriteTenant(tenantId) {
-      return isSuperAdmin() || (canAccessTenant(tenantId) && isTenantOperational(tenantId));
+      return canAccessTenant(tenantId) && isTenantOperational(tenantId);
     }
 
     function isStr(val, maxLen) {
@@ -427,7 +427,7 @@ service cloud.firestore {
         allow get: if isValidId(tenantId) && isValidId(staffId) && canAccessTenant(tenantId);
         allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(staffId) &&
-          isValidStaff(incoming(), tenantId) && (isSuperAdmin() || (isTenantOwner(tenantId) && isTenantOperational(tenantId)));
+          isValidStaff(incoming(), tenantId) && (isTenantOwner(tenantId) && isTenantOperational(tenantId));
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(staffId) &&
           isValidStaff(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
@@ -450,8 +450,7 @@ service cloud.firestore {
           isValidProduct(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (isSuperAdmin() || (
-            canWriteTenant(tenantId) &&
+          (canWriteTenant(tenantId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'sku', 'barcode', 'category', 'brand', 'hsn', 'gstRate',
               'gstInclusive', 'purchasePrice', 'sellingPrice', 'mrp', 'unit',
@@ -481,7 +480,7 @@ service cloud.firestore {
               'taxTotal', 'grandTotal', 'estimatedCost', 'estimatedProfit', 'updatedAt'
             ])
           ));
-        allow delete: if isSuperAdmin() && isValidId(tenantId) && isValidId(invoiceId);
+        allow delete: if isTenantOwner(tenantId) && isTenantOperational(tenantId) && isValidId(invoiceId);
       }
 
       match /purchases/{purchaseId} {
@@ -497,7 +496,7 @@ service cloud.firestore {
             canWriteTenant(tenantId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['amountPaid', 'balanceDue', 'paymentStatus', 'notes'])
           ));
-        allow delete: if isSuperAdmin() && isValidId(tenantId) && isValidId(purchaseId);
+        allow delete: if isTenantOwner(tenantId) && isTenantOperational(tenantId) && isValidId(purchaseId);
       }
 
       match /customers/{customerId} {
@@ -562,7 +561,7 @@ service cloud.firestore {
         allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(movementId) &&
           isValidStockMovement(incoming(), tenantId) && canWriteTenant(tenantId);
-        allow update, delete: if isSuperAdmin() && isValidId(tenantId) && isValidId(movementId);
+        allow update, delete: if isTenantOwner(tenantId) && isTenantOperational(tenantId) && isValidId(movementId);
       }
 
       match /auditLogs/{logId} {
