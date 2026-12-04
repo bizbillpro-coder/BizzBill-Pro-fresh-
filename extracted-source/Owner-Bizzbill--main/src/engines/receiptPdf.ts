@@ -148,10 +148,12 @@ export async function exportInvoicePdf(
     y += 4;
   }
 
-  // Business Name
-  doc.setFontSize(baseFs * 1.45);
-  doc.text(tenant.businessName || 'BizBill Pro Store', widthMm / 2, y, { align: 'center' });
-  y += isThermal ? 4.5 : 6;
+  // Optional shop name
+  if (cfg.showBusinessName !== false) {
+    doc.setFontSize(baseFs * 1.45);
+    doc.text(tenant.businessName || 'BizBill Pro Store', widthMm / 2, y, { align: 'center' });
+    y += isThermal ? 4.5 : 6;
+  }
 
   doc.setFont(pdfFont, 'normal');
   doc.setFontSize(baseFs * 0.9);
