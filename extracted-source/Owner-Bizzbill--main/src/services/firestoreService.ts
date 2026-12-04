@@ -1103,40 +1103,35 @@ export async function createStaffLoginMember(
 export async function saveStaffMember(
   tenantId: string,
   staff: Omit<StaffMember, 'id' | 'tenantId' | 'createdAt'>,
-  existingId?: string
+  existingId: string
 ): Promise<string> {
-  const id = existingId || makeId('stf');
+  if (!existingId) {
+    throw new Error('Staff records must be linked to a Firebase login. Use the staff account creation flow.');
+  }
+  const id = existingId;
   const now = new Date().toISOString();
   try {
-    if (existingId) {
-      const staffRef = doc(db, `tenants/${tenantId}/staff`, id);
-      await updateDoc(staffRef, stripUndefined({
-        name: staff.name,
-        email: staff.email,
-        phone: staff.phone,
-        role: staff.role,
-        active: staff.active,
-        permissions: staff.permissions,
-      }));
-      const staffSnap = await getDoc(staffRef);
-      const uid = staffSnap.exists() ? staffSnap.data().uid as string | undefined : undefined;
-      if (uid) {
-        const directoryRef = doc(db, 'userDirectory', uid);
-        const directorySnap = await getDoc(directoryRef);
-        if (directorySnap.exists()) {
-          await updateDoc(directoryRef, { role: staff.role, updatedAt: now });
-        }
+    const staffRef = doc(db, `tenants/${tenantId}/staff`, id);
+    await updateDoc(staffRef, stripUndefined({
+      name: staff.name,
+      email: staff.email,
+      phone: staff.phone,
+      role: staff.role,
+      active: staff.active,
+      permissions: staff.permissions,
+    }));
+    const staffSnap = await getDoc(staffRef);
+    const uid = staffSnap.exists() ? staffSnap.data().uid as string | undefined : undefined;
+    if (uid) {
+      const directoryRef = doc(db, 'userDirectory', uid);
+      const directorySnap = await getDoc(directoryRef);
+      if (directorySnap.exists()) {
+        await updateDoc(directoryRef, { role: staff.role, updatedAt: now });
       }
-    } else {
-      await setDoc(doc(db, `tenants/${tenantId}/staff`, id), stripUndefined({
-        ...staff,
-        tenantId,
-        createdAt: now,
-      }));
     }
     return id;
   } catch (err) {
-    handleFirestoreError(err, existingId ? OperationType.UPDATE : OperationType.CREATE, `tenants/${tenantId}/staff/${id}`);
+    handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/staff/${id}`);
   }
 }
 
