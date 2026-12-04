@@ -48,6 +48,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const [cancelRefundMethod, setCancelRefundMethod] = useState('cash');
   const [collectTarget, setCollectTarget] = useState<Invoice | null>(null);
   const [collectAmount, setCollectAmount] = useState(0);
+  const [collectAmountDraft, setCollectAmountDraft] = useState<string | null>(null);
   const [collectMethod, setCollectMethod] = useState('cash');
   const [collectPaymentId, setCollectPaymentId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -102,6 +103,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         collectPaymentId || makeId('payment')
       );
       setCollectTarget(null);
+      setCollectAmountDraft(null);
       setCollectPaymentId('');
     } finally {
       setBusy(false);
@@ -219,6 +221,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                             onClick={() => {
                               setCollectTarget(inv);
                               setCollectAmount(inv.balanceDue);
+                              setCollectAmountDraft(null);
                               setCollectPaymentId(makeId('payment'));
                             }}
                             className="p-1.5 rounded-md border border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
@@ -353,8 +356,15 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                   step="0.01"
                   min="0.01"
                   max={collectTarget.balanceDue}
-                  value={collectAmount === 0 ? '' : collectAmount}
-                  onChange={(e) => { setCollectAmount(parseFloat(e.target.value) || 0); setCollectPaymentId(makeId('payment')); }}
+                  value={collectAmountDraft ?? (collectAmount === 0 ? '' : String(collectAmount))}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setCollectAmountDraft(raw);
+                    const parsed = Number.parseFloat(raw);
+                    setCollectAmount(Number.isFinite(parsed) ? parsed : 0);
+                    setCollectPaymentId(makeId('payment'));
+                  }}
+                  onBlur={() => setCollectAmountDraft(null)}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono-tabular"
                 />
               </label>
@@ -375,7 +385,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => { setCollectTarget(null); setCollectPaymentId(''); }}
+                onClick={() => { setCollectTarget(null); setCollectAmountDraft(null); setCollectPaymentId(''); }}
                 className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
               >
                 Cancel
