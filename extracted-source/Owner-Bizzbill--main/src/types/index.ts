@@ -215,6 +215,7 @@ export interface Tenant {
   ownerEmail: string;
   clientUserId?: string;
   businessName: string;
+  shopCode: string;
   businessType: string;
   gstin: string;
   phone: string;
