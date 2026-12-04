@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Ban, CheckCircle2, Eye, Search, X } from 'lucide-react';
 import { formatDateDisplay, formatINR } from '../engines/financial';
 import {
   cancelInvoiceWithStockRestore,
   collectInvoicePayment,
+  makeId,
 } from '../services/firestoreService';
 import { ReceiptPreview } from './ReceiptPreview';
 import type { Customer, Invoice, Product, RolePermissions, Tenant } from '../types';
@@ -32,11 +33,24 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+
+  useEffect(() => {
+    const handleNestedBack = (event: Event) => {
+      if (!selectedInvoice) return;
+      event.preventDefault();
+      setSelectedInvoice(null);
+    };
+    window.addEventListener('bizbill:back', handleNestedBack);
+    return () => window.removeEventListener('bizbill:back', handleNestedBack);
+  }, [selectedInvoice]);
   const [cancelTarget, setCancelTarget] = useState<Invoice | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [cancelRefundMethod, setCancelRefundMethod] = useState('cash');
   const [collectTarget, setCollectTarget] = useState<Invoice | null>(null);
   const [collectAmount, setCollectAmount] = useState(0);
+  const [collectAmountDraft, setCollectAmountDraft] = useState<string | null>(null);
   const [collectMethod, setCollectMethod] = useState('cash');
+  const [collectPaymentId, setCollectPaymentId] = useState('');
   const [busy, setBusy] = useState(false);
 
   const filtered = useMemo(() => {
@@ -63,7 +77,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         products,
         cancelReason.trim(),
         actorUid,
-        actorName
+        actorName,
+        cancelRefundMethod
       );
       setCancelTarget(null);
       setCancelReason('');
@@ -84,9 +99,12 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         collectMethod,
         cust,
         actorUid,
-        actorName
+        actorName,
+        collectPaymentId || makeId('payment')
       );
       setCollectTarget(null);
+      setCollectAmountDraft(null);
+      setCollectPaymentId('');
     } finally {
       setBusy(false);
     }
@@ -101,7 +119,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search invoice #, customer, cashier..."
+            placeholder="Scan invoice barcode or search invoice #, customer..."
             className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
           />
         </div>
@@ -203,6 +221,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                             onClick={() => {
                               setCollectTarget(inv);
                               setCollectAmount(inv.balanceDue);
+                              setCollectAmountDraft(null);
+                              setCollectPaymentId(makeId('payment'));
                             }}
                             className="p-1.5 rounded-md border border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
                             title="Collect Balance Payment"
@@ -213,9 +233,10 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                         {permissions.cancelBills && inv.status !== 'cancelled' && (
                           <button
                             type="button"
-                            onClick={() => setCancelTarget(inv)}
-                            className="p-1.5 rounded-md border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                            title="Cancel Bill & Restore Stock"
+                            onClick={() => { setCancelTarget(inv); setCancelReason(''); setCancelRefundMethod('cash'); }}
+                            disabled={Boolean(inv.offlineCreated && !inv.offlineSynced)}
+                            className="p-1.5 rounded-md border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-40 disabled:cursor-not-allowed"
+                            title={inv.offlineCreated && !inv.offlineSynced ? 'Wait for this offline invoice to finish syncing before cancelling.' : 'Cancel Bill & Restore Stock'}
                           >
                             <Ban className="w-3.5 h-3.5" />
                           </button>
@@ -266,8 +287,29 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
               Cancel Invoice {cancelTarget.invoiceNumber}
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Cancelling restores all sold quantities (including decimal weight stock) back to inventory and records an immutable audit log entry.
+              Cancelling restores sold stock, reverses the customer ledger and records an immutable audit entry.
             </p>
+            {(Number(cancelTarget.amountPaid) || 0) > 0 && (
+              <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 space-y-2">
+                <p className="text-xs text-amber-900 dark:text-amber-200">
+                  Confirm that <strong>{formatINR(cancelTarget.amountPaid)}</strong> already collected has been refunded to the customer. BizBill Pro records the refund; it does not transfer money.
+                </p>
+                <label className="flex flex-col gap-1 text-xs font-medium">
+                  Refund method
+                  <select
+                    value={cancelRefundMethod}
+                    onChange={(e) => setCancelRefundMethod(e.target.value)}
+                    className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
+                  >
+                    <option value="cash">Cash</option>
+                    <option value="upi">UPI</option>
+                    <option value="bank_transfer">Bank Transfer</option>
+                    <option value="debit_card">Debit Card</option>
+                    <option value="credit_card">Credit Card</option>
+                  </select>
+                </label>
+              </div>
+            )}
             <input
               type="text"
               value={cancelReason}
@@ -314,8 +356,15 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                   step="0.01"
                   min="0.01"
                   max={collectTarget.balanceDue}
-                  value={collectAmount}
-                  onChange={(e) => setCollectAmount(parseFloat(e.target.value) || 0)}
+                  value={collectAmountDraft ?? (collectAmount === 0 ? '' : String(collectAmount))}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setCollectAmountDraft(raw);
+                    const parsed = Number.parseFloat(raw);
+                    setCollectAmount(Number.isFinite(parsed) ? parsed : 0);
+                    setCollectPaymentId(makeId('payment'));
+                  }}
+                  onBlur={() => setCollectAmountDraft(null)}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono-tabular"
                 />
               </label>
@@ -323,7 +372,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 Method
                 <select
                   value={collectMethod}
-                  onChange={(e) => setCollectMethod(e.target.value)}
+                  onChange={(e) => { setCollectMethod(e.target.value); setCollectPaymentId(makeId('payment')); }}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
                 >
                   <option value="cash">Cash</option>
@@ -336,7 +385,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setCollectTarget(null)}
+                onClick={() => { setCollectTarget(null); setCollectAmountDraft(null); setCollectPaymentId(''); }}
                 className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
               >
                 Cancel

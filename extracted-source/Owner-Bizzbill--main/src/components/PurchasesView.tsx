@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { formatDateDisplay, formatINR, getTodayIST, roundMoney } from '../engines/financial';
 import { createPurchaseWithStockUpdate } from '../services/firestoreService';
@@ -22,12 +22,25 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
   actorName,
 }) => {
   const [showModal, setShowModal] = useState(false);
+
+  useEffect(() => {
+    const handleNestedBack = (event: Event) => {
+      if (!showModal) return;
+      event.preventDefault();
+      setShowModal(false);
+    };
+    window.addEventListener('bizbill:back', handleNestedBack);
+    return () => window.removeEventListener('bizbill:back', handleNestedBack);
+  }, [showModal]);
   const [type, setType] = useState<'purchase' | 'return'>('purchase');
+  const [purchaseRefNumber, setPurchaseRefNumber] = useState('');
   const [supplierId, setSupplierId] = useState('');
   const [date, setDate] = useState(getTodayIST());
   const [items, setItems] = useState<PurchaseItem[]>([]);
   const [discount, setDiscount] = useState(0);
   const [amountPaid, setAmountPaid] = useState(0);
+  const [discountDraft, setDiscountDraft] = useState<string | null>(null);
+  const [amountPaidDraft, setAmountPaidDraft] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [selectedProdId, setSelectedProdId] = useState('');
   const [qtyInput, setQtyInput] = useState('10');
@@ -71,11 +84,14 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
 
   const openModal = (mode: 'purchase' | 'return') => {
     setType(mode);
+    setPurchaseRefNumber(`${mode === 'return' ? 'PRTN' : 'PUR'}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`);
     setSupplierId(suppliers[0]?.id || '');
     setDate(getTodayIST());
     setItems([]);
     setDiscount(0);
     setAmountPaid(0);
+    setDiscountDraft(null);
+    setAmountPaidDraft(null);
     setNotes('');
     setShowModal(true);
   };
@@ -86,7 +102,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
     setSaving(true);
     try {
       const sup = suppliers.find((s) => s.id === supplierId);
-      const purchaseNumber = `${type === 'return' ? 'PRTN' : 'PUR'}-${Date.now().toString().slice(-5)}`;
+      const purchaseNumber = purchaseRefNumber;
       const paymentStatus: Purchase['paymentStatus'] =
         summary.balanceDue <= 0 ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid';
 
@@ -328,8 +344,14 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={discount}
-                  onChange={(e) => setDiscount(parseFloat(e.target.value) || 0)}
+                  value={discountDraft ?? (discount === 0 ? '' : String(discount))}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setDiscountDraft(raw);
+                    const parsed = Number.parseFloat(raw);
+                    setDiscount(Number.isFinite(parsed) ? Math.max(0, parsed) : 0);
+                  }}
+                  onBlur={() => setDiscountDraft(null)}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
@@ -338,8 +360,14 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={amountPaid}
-                  onChange={(e) => setAmountPaid(parseFloat(e.target.value) || 0)}
+                  value={amountPaidDraft ?? (amountPaid === 0 ? '' : String(amountPaid))}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setAmountPaidDraft(raw);
+                    const parsed = Number.parseFloat(raw);
+                    setAmountPaid(Number.isFinite(parsed) ? Math.max(0, parsed) : 0);
+                  }}
+                  onBlur={() => setAmountPaidDraft(null)}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>

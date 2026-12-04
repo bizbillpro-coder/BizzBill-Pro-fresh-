@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Bluetooth,
@@ -29,6 +29,8 @@ import type {
   ThermalPaperWidth,
   ThermalPrintDensity,
   ThermalQrMode,
+  ThermalFontMode,
+  ThermalRasterFontFamily,
 } from '../types';
 
 interface ThermalPrinterSettingsProps {
@@ -102,6 +104,29 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
   } | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
+  const [bleChunkSizeDraft, setBleChunkSizeDraft] = useState(String(config.bleChunkSize));
+  const [bleChunkDelayDraft, setBleChunkDelayDraft] = useState(String(config.bleChunkDelayMs));
+  const [printerPortDraft, setPrinterPortDraft] = useState(String(config.printerPort));
+
+  useEffect(() => {
+    setBleChunkSizeDraft(String(config.bleChunkSize));
+    setBleChunkDelayDraft(String(config.bleChunkDelayMs));
+    setPrinterPortDraft(String(config.printerPort));
+  }, [config.bleChunkSize, config.bleChunkDelayMs, config.printerPort]);
+
+  const commitBoundedInteger = (
+    raw: string,
+    min: number,
+    max: number,
+    fallback: number,
+    update: (value: number) => void,
+    setDraft: (value: string) => void
+  ) => {
+    const parsed = raw.trim() === '' ? fallback : Number.parseInt(raw, 10);
+    const safe = Number.isFinite(parsed) ? Math.max(min, Math.min(max, parsed)) : fallback;
+    update(safe);
+    setDraft(String(safe));
+  };
 
   const isConnected = info.status === 'connected';
   const isBusy = info.status === 'connecting' || info.status === 'printing';
@@ -476,12 +501,9 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                       type="number"
                       min={20}
                       max={512}
-                      value={config.bleChunkSize}
-                      onChange={(e) =>
-                        updateConfig({
-                          bleChunkSize: Math.max(20, Math.min(512, parseInt(e.target.value, 10) || 100)),
-                        })
-                      }
+                      value={bleChunkSizeDraft}
+                      onChange={(e) => setBleChunkSizeDraft(e.target.value)}
+                      onBlur={() => commitBoundedInteger(bleChunkSizeDraft, 20, 512, 100, (value) => updateConfig({ bleChunkSize: value }), setBleChunkSizeDraft)}
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                     />
                   </label>
@@ -491,15 +513,9 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                       type="number"
                       min={5}
                       max={150}
-                      value={config.bleChunkDelayMs}
-                      onChange={(e) =>
-                        updateConfig({
-                          bleChunkDelayMs: Math.max(
-                            5,
-                            Math.min(150, parseInt(e.target.value, 10) || 25)
-                          ),
-                        })
-                      }
+                      value={bleChunkDelayDraft}
+                      onChange={(e) => setBleChunkDelayDraft(e.target.value)}
+                      onBlur={() => commitBoundedInteger(bleChunkDelayDraft, 5, 150, 25, (value) => updateConfig({ bleChunkDelayMs: value }), setBleChunkDelayDraft)}
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                     />
                   </label>
@@ -556,10 +572,9 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                     ESC/POS TCP Port
                     <input
                       type="number"
-                      value={config.printerPort}
-                      onChange={(e) =>
-                        updateConfig({ printerPort: parseInt(e.target.value, 10) || 9100 })
-                      }
+                      value={printerPortDraft}
+                      onChange={(e) => setPrinterPortDraft(e.target.value)}
+                      onBlur={() => commitBoundedInteger(printerPortDraft, 1, 65535, 9100, (value) => updateConfig({ printerPort: value }), setPrinterPortDraft)}
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                     />
                   </label>
@@ -685,6 +700,43 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
               </label>
 
               <label className="flex flex-col gap-1 font-medium">
+                Physical Receipt Font Mode
+                <select
+                  value={config.printFontMode || 'native_escpos'}
+                  onChange={(e) => updateConfig({ printFontMode: e.target.value as ThermalFontMode })}
+                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
+                >
+                  <option value="native_escpos">Native ESC/POS Fonts (fastest)</option>
+                  <option value="raster_font">Raster Font — choose font family</option>
+                  <option value="raster_monospace">Fully Monospace Raster (consistent)</option>
+                </select>
+              </label>
+
+              {config.printFontMode === 'raster_font' && (
+                <label className="flex flex-col gap-1 font-medium">
+                  Raster Font Family
+                  <select
+                    value={config.rasterFontFamily || 'DejaVu Sans Mono'}
+                    onChange={(e) => updateConfig({ rasterFontFamily: e.target.value as ThermalRasterFontFamily })}
+                    className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
+                  >
+                    <option value="DejaVu Sans Mono">DejaVu Sans Mono</option>
+                    <option value="Liberation Mono">Liberation Mono</option>
+                    <option value="Courier New">Courier New</option>
+                    <option value="Arial">Arial</option>
+                  </select>
+                </label>
+              )}
+
+              <div className="sm:col-span-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-3 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                <strong>Native ESC/POS</strong> uses the printer's built-in font and is usually fastest.
+                <strong> Raster Font</strong> prints using the selected app font. <strong>Fully Monospace Raster</strong>
+                converts every receipt text line to bitmap dots for a consistent fixed-width appearance.
+                Raster modes can take longer and send more data. Font availability depends on the Android WebView;
+                unavailable families fall back to a generic font.
+              </div>
+
+              <label className="flex flex-col gap-1 font-medium">
                 Character Size (ESC/POS Font)
                 <select
                   value={config.characterSize}
@@ -731,6 +783,24 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                   }
                 />
               </label>
+              {(config.printFontMode === 'raster_font' || config.printFontMode === 'raster_monospace') && (
+                <label className="flex flex-col gap-1 font-medium sm:col-span-2">
+                  Raster Line Height: {(config.rasterLineHeight ?? 1.25).toFixed(2)}×
+                  <input
+                    type="range"
+                    min={1}
+                    max={1.8}
+                    step={0.05}
+                    value={config.rasterLineHeight ?? 1.25}
+                    onChange={(e) => updateConfig({ rasterLineHeight: Math.max(1, Math.min(1.8, parseFloat(e.target.value) || 1)) })}
+                  />
+                  <span className="text-[10px] text-slate-500">
+                    1.00 = tightest spacing · 1.25 = recommended starting point · 1.80 = more spacing.
+                    Applies only to raster font modes; font size and item-table columns remain unchanged.
+                  </span>
+                </label>
+              )}
+
               <label className="flex flex-col gap-1 font-medium">
                 Printed Line Spacing: {config.lineSpacingDots} dots
                 <input
@@ -744,42 +814,33 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
               </label>
 
               <div className="flex flex-col justify-center gap-2 pt-1">
-                <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
-                  <input
-                    type="checkbox"
-                    checked={config.autoCut && config.cutMode === 'full'}
-                    onChange={(e) => updateConfig({
-                      autoCut: e.target.checked,
-                      cutMode: e.target.checked ? 'full' : 'none',
-                    })}
-                    className="rounded text-emerald-600"
-                  />
-                  Full cut (GS V 65 0)
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
-                  <input
-                    type="checkbox"
-                    checked={config.autoCut && config.cutMode === 'partial'}
-                    onChange={(e) => updateConfig({
-                      autoCut: e.target.checked,
-                      cutMode: e.target.checked ? 'partial' : 'none',
-                    })}
-                    className="rounded text-emerald-600"
-                  />
-                  Partial cut (GS V 66 0)
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
-                  <input
-                    type="checkbox"
-                    checked={!config.autoCut || config.cutMode === 'none'}
-                    onChange={(e) => updateConfig({ autoCut: !e.target.checked, cutMode: e.target.checked ? 'none' : 'partial' })}
-                    className="rounded text-emerald-600"
-                  />
-                  No automatic cut (tear manually)
+                <label className="flex flex-col gap-1 font-medium">
+                  Paper cutter mode
+                  <select
+                    value={!config.autoCut || config.cutMode === 'none' ? 'none' : config.cutMode}
+                    onChange={(e) => {
+                      const mode = e.target.value as 'full' | 'partial' | 'none';
+                      updateConfig({ autoCut: mode !== 'none', cutMode: mode });
+                    }}
+                    className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
+                  >
+                    <option value="partial">Partial cut</option>
+                    <option value="full">Full cut</option>
+                    <option value="none">No automatic cut (tear manually)</option>
+                  </select>
                 </label>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                  Select one cutter mode. The printer must have a compatible cutter; some models ignore full-cut commands.
+                  Use only if your printer has a compatible cutter. Some models ignore full-cut commands.
                 </p>
+                <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
+                  <input
+                    type="checkbox"
+                    checked={config.boldItemDetails !== false}
+                    onChange={(e) => updateConfig({ boldItemDetails: e.target.checked })}
+                    className="rounded text-emerald-600"
+                  />
+                  Print item details in bold (serial numbers always bold)
+                </label>
                 <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
                   <input
                     type="checkbox"

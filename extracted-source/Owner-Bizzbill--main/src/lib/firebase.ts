@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { getApps, initializeApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
   getAuth,
   initializeAuth,
   indexedDBLocalPersistence,
@@ -26,6 +27,7 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const CLIENT_AUTH_DOMAIN = 'client.bizbill.pro';
+export const STAFF_AUTH_DOMAIN = 'staff.bizbill.pro';
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 
 /**
@@ -48,6 +50,28 @@ export function normalizeClientUserId(raw: string): string {
 /**
  * Signs in a provisioned shop client using their User ID and Password.
  */
+export function normalizeStaffLoginId(raw: string): string {
+  return raw.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 60);
+}
+
+export function normalizeShopCode(raw: string): string {
+  return raw.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 60);
+}
+
+export function resolveStaffLoginEmail(shopCode: string, userId: string): string {
+  const shop = normalizeShopCode(shopCode);
+  const staff = normalizeStaffLoginId(userId);
+  return shop && staff ? `${shop}.${staff}@${STAFF_AUTH_DOMAIN}` : '';
+}
+
+export async function signInStaffWithUserId(shopCode: string, userId: string, password: string) {
+  const authEmail = resolveStaffLoginEmail(shopCode, userId);
+  if (!authEmail) {
+    throw new Error('Enter a valid Staff User ID');
+  }
+  return signInWithEmailAndPassword(auth, authEmail, password);
+}
+
 export async function signInClientWithUserId(userIdOrEmail: string, password: string) {
   const authEmail = resolveClientLoginEmail(userIdOrEmail);
   if (!authEmail) {
@@ -57,13 +81,72 @@ export async function signInClientWithUserId(userIdOrEmail: string, password: st
 }
 
 /**
+ * Creates a staff account in a separate login namespace so staff IDs cannot
+ * collide with shop-owner Client User IDs.
+ */
+export async function provisionStaffAuthUser(
+  shopCode: string,
+  userIdOrEmail: string,
+  password: string,
+  staffName: string
+): Promise<{
+  uid: string;
+  authEmail: string;
+  loginUserId: string;
+  complete: () => Promise<void>;
+  rollback: () => Promise<void>;
+}> {
+  const loginUserId = normalizeStaffLoginId(userIdOrEmail);
+  const authEmail = resolveStaffLoginEmail(shopCode, loginUserId);
+  if (!loginUserId || !authEmail) {
+    throw new Error('Staff Login ID must contain letters or numbers (e.g. cashier01).');
+  }
+  if (password.length < 6) {
+    throw new Error('Password must be at least 6 characters long.');
+  }
+
+  const secondaryName = 'BizBillStaffProvisioner';
+  const secondaryApp =
+    getApps().find((a) => a.name === secondaryName) ||
+    initializeApp(firebaseConfig, secondaryName);
+  const secondaryAuth = getAuth(secondaryApp);
+  const cred = await createUserWithEmailAndPassword(secondaryAuth, authEmail, password);
+  try {
+    await updateProfile(cred.user, { displayName: staffName.slice(0, 120) });
+  } catch {
+    // Optional profile metadata; account creation remains valid.
+  }
+
+  let finished = false;
+  const complete = async () => {
+    if (finished) return;
+    finished = true;
+    await signOut(secondaryAuth).catch(() => undefined);
+  };
+  const rollback = async () => {
+    if (finished) return;
+    finished = true;
+    await deleteUser(cred.user).catch(() => undefined);
+    await signOut(secondaryAuth).catch(() => undefined);
+  };
+
+  return { uid: cred.user.uid, authEmail, loginUserId, complete, rollback };
+}
+
+/**
  * Creates a client account using a secondary Firebase App.
  */
 export async function provisionClientAuthUser(
   userIdOrEmail: string,
   password: string,
   businessName: string
-): Promise<{ uid: string; authEmail: string; clientUserId: string }> {
+): Promise<{
+  uid: string;
+  authEmail: string;
+  clientUserId: string;
+  complete: () => Promise<void>;
+  rollback: () => Promise<void>;
+}> {
   const clientUserId = normalizeClientUserId(userIdOrEmail);
   const authEmail = resolveClientLoginEmail(clientUserId);
 
@@ -82,29 +165,43 @@ export async function provisionClientAuthUser(
 
   const secondaryAuth = getAuth(secondaryApp);
 
-  try {
-    const cred = await createUserWithEmailAndPassword(
-      secondaryAuth,
-      authEmail,
-      password
-    );
-
-    try {
-      await updateProfile(cred.user, {
-        displayName: businessName.slice(0, 120),
-      });
-    } catch {
-      // Optional display name update
-    }
-
-    return {
-      uid: cred.user.uid,
-      authEmail,
-      clientUserId,
-    };
-  } finally {
+  const cred = await createUserWithEmailAndPassword(
+    secondaryAuth,
+    authEmail,
+    password
+  ).catch(async (error) => {
     await signOut(secondaryAuth).catch(() => undefined);
+    throw error;
+  });
+
+  try {
+    await updateProfile(cred.user, {
+      displayName: businessName.slice(0, 120),
+    });
+  } catch {
+    // Optional display name update
   }
+
+  let finished = false;
+  const complete = async () => {
+    if (finished) return;
+    finished = true;
+    await signOut(secondaryAuth).catch(() => undefined);
+  };
+  const rollback = async () => {
+    if (finished) return;
+    finished = true;
+    await deleteUser(cred.user).catch(() => undefined);
+    await signOut(secondaryAuth).catch(() => undefined);
+  };
+
+  return {
+    uid: cred.user.uid,
+    authEmail,
+    clientUserId,
+    complete,
+    rollback,
+  };
 }
 
 export enum OperationType {

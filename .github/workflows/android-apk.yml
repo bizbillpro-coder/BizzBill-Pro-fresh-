@@ -13,6 +13,12 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest build for this branch/PR running. This prevents every
+# small fix from consuming a separate full Android/Gradle build in parallel.
+concurrency:
+  group: bizbill-pro-android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 defaults:
   run:
     working-directory: extracted-source/Owner-Bizzbill--main
@@ -39,10 +45,22 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Install Project Dependencies
         run: |
           bun install
           bun add @capacitor/core@^8 @capacitor/cli@^8 @capacitor/android@^8 @capacitor-firebase/authentication@^8
+
+      - name: Run Regression Tests
+        run: bunx vitest run
+
+      - name: TypeScript Validation
+        run: bun run lint
+
+      - name: Compile Firestore Security Rules
+        run: bunx firebase-tools emulators:exec --only firestore --project demo-bizbillpro "echo Firestore rules compiled successfully"
 
       - name: Build Web Application
         run: CAPACITOR_BUILD=1 bun run build
@@ -214,8 +232,13 @@ jobs:
 
           import android.Manifest
           import android.content.pm.PackageManager
+          import android.graphics.Color
           import android.os.Build
           import android.os.Bundle
+          import androidx.activity.OnBackPressedCallback
+          import androidx.core.view.ViewCompat
+          import androidx.core.view.WindowCompat
+          import androidx.core.view.WindowInsetsCompat
           import com.getcapacitor.BridgeActivity
           import com.bizbillpro.hardware.BizBillHardwareBridge
 
@@ -226,9 +249,38 @@ jobs:
                   super.onCreate(savedInstanceState)
 
                   val webView = bridge?.webView ?: return
+                  webView.settings.setSupportZoom(false)
+                  webView.settings.builtInZoomControls = false
+                  webView.settings.displayZoomControls = false
+                  webView.settings.textZoom = 100
+
+                  WindowCompat.setDecorFitsSystemWindows(window, false)
+                  window.statusBarColor = Color.TRANSPARENT
+                  window.navigationBarColor = Color.TRANSPARENT
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                      window.isStatusBarContrastEnforced = false
+                      window.isNavigationBarContrastEnforced = false
+                      window.navigationBarDividerColor = Color.TRANSPARENT
+                  }
+                  ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+                      val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                      view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                      insets
+                  }
+
                   val nativeBridge = BizBillHardwareBridge(this, webView)
                   hardwareBridge = nativeBridge
                   webView.addJavascriptInterface(nativeBridge, "BizBillAndroidHardware")
+
+                  onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+                      override fun handleOnBackPressed() {
+                          webView.evaluateJavascript(
+                              "if (window.history && window.history.state && window.history.state.bizBillPro) { window.history.back(); } else { window.dispatchEvent(new PopStateEvent('popstate')); }",
+                              null
+                          )
+                      }
+                  })
+
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                       val required = arrayOf(
                           Manifest.permission.BLUETOOTH_CONNECT,
@@ -256,19 +308,23 @@ jobs:
       - name: Set Android app version for existing installations
         run: |
           python3 - <<'PY'
+          import os
           from pathlib import Path
 
           gradle = Path("android/app/build.gradle")
           if not gradle.exists():
               raise SystemExit("Expected android/app/build.gradle was not generated")
 
+          # Every CI build must be installable over the previous APK.
+          run_number = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
+          version_code = 910 + run_number
           lines = gradle.read_text().splitlines()
           code_count = 0
           name_count = 0
           for index, line in enumerate(lines):
               value = line.strip()
               if value.startswith("versionCode "):
-                  lines[index] = "    versionCode 910"
+                  lines[index] = f"    versionCode {version_code}"
                   code_count += 1
               elif value.startswith("versionName "):
                   lines[index] = '    versionName "1.0.13"'
@@ -278,7 +334,7 @@ jobs:
               raise SystemExit("Could not safely set Android version: code entries=" + str(code_count) + ", name entries=" + str(name_count))
 
           gradle.write_text(chr(10).join(lines) + chr(10))
-          print("Configured versionName 1.0.13 and versionCode 910")
+          print(f"Configured versionName 1.0.13 and versionCode {version_code}")
           PY
 
       - name: Restore Android Debug Keystore
@@ -308,12 +364,32 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew signingReport
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon signingReport; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Gradle dependency resolution failed; retrying in $((attempt * 20)) seconds..."
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "Unable to generate Android SHA fingerprints after three attempts."
+          exit 1
 
       - name: Build Android APK
         run: |
           cd android
-          ./gradlew clean assembleDebug
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon clean assembleDebug; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Android build failed; retrying in $((attempt * 20)) seconds..."
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "Android APK build failed after three attempts."
+          exit 1
 
       - name: Verify APK Signature and Certificate
         run: |

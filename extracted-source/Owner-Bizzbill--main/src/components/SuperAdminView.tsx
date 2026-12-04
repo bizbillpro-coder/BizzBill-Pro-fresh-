@@ -15,12 +15,12 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { formatINR, getTodayIST } from '../engines/financial';
+import { addCalendarDays, formatINR, getTodayIST } from '../engines/financial';
 import { db, FIREBASE_PROJECT_ID, normalizeClientUserId } from '../lib/firebase';
 import {
   superAdminCreateTenant,
-  superAdminDeleteTenant,
-  superAdminRecordPayment,
+  superAdminSuspendTenant,
+  superAdminRecordPaymentAndRenewTenant,
   superAdminUpdateTenant,
 } from '../services/firestoreService';
 import type { PlanStatus, PlanType, SubscriptionPayment, Tenant } from '../types';
@@ -85,6 +85,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
     expiresAt: string;
   } | null>(null);
   const [copiedCreds, setCopiedCreds] = useState(false);
+  const [copiedAccountId, setCopiedAccountId] = useState('');
 
   const [deleteTarget, setDeleteTarget] = useState<Tenant | null>(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
@@ -97,6 +98,26 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   const [pricingMessage, setPricingMessage] = useState('');
   // Keep the field as text while editing so clearing it never snaps back to zero.
   const [dayInputs, setDayInputs] = useState<Record<string, string>>({});
+  const migratedExpiryIds = useRef<Set<string>>(new Set());
+
+  // Backfill an exact server-enforced expiry timestamp for older tenant records.
+  useEffect(() => {
+    tenants.forEach((tenant) => {
+      if (
+        tenant.subscriptionEndsAt &&
+        !tenant.subscriptionEndsAtTimestamp &&
+        !migratedExpiryIds.current.has(tenant.id)
+      ) {
+        migratedExpiryIds.current.add(tenant.id);
+        void superAdminUpdateTenant(tenant.id, {
+          subscriptionEndsAt: tenant.subscriptionEndsAt,
+        }).catch((error) => {
+          migratedExpiryIds.current.delete(tenant.id);
+          console.error('Unable to migrate subscription expiry', error);
+        });
+      }
+    });
+  }, [tenants]);
 
   useEffect(() => {
     let alive = true;
@@ -293,15 +314,34 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
     }
   };
 
+  const handleCopyAccountId = async (accountId: string) => {
+    try {
+      await navigator.clipboard.writeText(accountId);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = accountId;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand('copy');
+      textarea.remove();
+      if (!copied) return;
+    }
+    setCopiedAccountId(accountId);
+    setTimeout(() => setCopiedAccountId(''), 2000);
+  };
+
   const handleAdjustSubscriptionDays = async (t: Tenant, days: number) => {
     if (!Number.isInteger(days) || days === 0) return;
-    const parsedExpiry = t.subscriptionEndsAt ? new Date(`${t.subscriptionEndsAt}T00:00:00`).getTime() : Date.now();
-    const baseMs = Number.isFinite(parsedExpiry) ? parsedExpiry : Date.now();
-    const adjustedMs = Math.max(Date.now(), baseMs) + days * 86400000;
-    const nextDate = new Date(adjustedMs).toISOString().slice(0, 10);
+    const today = getTodayIST();
+    const baseDate = t.subscriptionEndsAt && t.subscriptionEndsAt > today
+      ? t.subscriptionEndsAt
+      : today;
+    const nextDate = addCalendarDays(baseDate, days);
     await superAdminUpdateTenant(t.id, {
       subscriptionEndsAt: nextDate,
-      planStatus: adjustedMs <= Date.now() ? 'expired' : 'active',
+      planStatus: nextDate < today ? 'expired' : 'active',
     });
     onRefresh();
   };
@@ -332,21 +372,16 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   const handleRecordPayment = async () => {
     if (!payTarget) return;
     const planMeta = planPrices[payPlan];
-    await superAdminRecordPayment({
+    const reference = payRef.trim() || `SUB-${Date.now()}`;
+    await superAdminRecordPaymentAndRenewTenant({
       tenantId: payTarget.id,
       businessName: payTarget.businessName,
       planType: payPlan,
       amount: planMeta.fee,
       paymentMethod: 'UPI / Bank',
-      reference: payRef || `SUB-${Date.now().toString().slice(-5)}`,
+      reference,
       date: getTodayIST(),
-    });
-    await handleAdjustSubscriptionDays(payTarget, planMeta.days);
-    await superAdminUpdateTenant(payTarget.id, {
-      planType: payPlan,
-      monthlyFee: planMeta.fee,
-      planStatus: 'active',
-    });
+    }, planMeta.days);
     setPayTarget(null);
     setPayRef('');
     onRefresh();
@@ -354,7 +389,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget || deleteConfirmText.trim() !== deleteTarget.businessName.trim()) return;
-    await superAdminDeleteTenant(deleteTarget.id);
+    await superAdminSuspendTenant(deleteTarget.id);
     setDeleteTarget(null);
     setDeleteConfirmText('');
     onRefresh();
@@ -457,7 +492,19 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
               </div>
               <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3 text-xs space-y-1">
                 <div><span className="text-slate-500">Client User ID: </span><strong className="font-mono">{t.clientUserId || '—'}</strong></div>
-                <div className="break-all"><span className="text-slate-500">Account ID: </span><span className="font-mono">{t.id}</span></div>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-slate-500 shrink-0">Shop Code:</span>
+                  <span className="font-mono break-all min-w-0">{t.id}</span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyAccountId(t.id)}
+                    className="shrink-0 p-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    title="Copy shop code"
+                    aria-label="Copy shop code"
+                  >
+                    {copiedAccountId === t.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
                 <div><span className="text-slate-500">Expiry: </span>{t.subscriptionEndsAt || '—'}</div>
               </div>
               <label className="block text-xs font-medium space-y-1">
@@ -499,7 +546,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
                   <button type="button" onClick={() => void handleApplyDayInput(t)} className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs font-semibold">Apply</button>
                 </div>
                 <button type="button" onClick={() => { setPayTarget(t); setPayPlan(t.planType === 'trial' ? 'monthly' : t.planType); }} className="rounded-lg bg-emerald-600 text-white px-3 py-2 text-xs font-semibold">Log Payment</button>
-                <button type="button" onClick={() => { setDeleteTarget(t); setDeleteConfirmText(''); }} className="rounded-lg border border-rose-200 dark:border-rose-800 text-rose-600 px-3 py-2 text-xs font-semibold">Delete</button>
+                <button type="button" onClick={() => { setDeleteTarget(t); setDeleteConfirmText(''); }} className="rounded-lg border border-rose-200 dark:border-rose-800 text-rose-600 px-3 py-2 text-xs font-semibold">Suspend</button>
               </div>
             </section>
           ))}
@@ -601,7 +648,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
                           setDeleteConfirmText('');
                         }}
                         className="p-1.5 rounded border border-rose-200 dark:border-rose-800 text-rose-600"
-                        title="Delete Tenant (Safeguarded)"
+                        title="Suspend Tenant (Safeguarded)"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -655,8 +702,8 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
               {(Object.keys(planPrices) as PlanType[]).map((key) => (
                 <div key={key} className="grid grid-cols-[1fr_100px_100px] gap-2 items-center">
                   <div className="text-sm font-semibold capitalize">{key.replace('_', ' ')}</div>
-                  <label className="text-[10px] text-slate-500">Price (₹)<input type="number" min="0" step="1" value={planPrices[key].fee} onChange={(e) => setPlanPrices((prev) => ({ ...prev, [key]: { ...prev[key], fee: Number(e.target.value) } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
-                  <label className="text-[10px] text-slate-500">Days<input type="number" min="1" step="1" value={planPrices[key].days} onChange={(e) => setPlanPrices((prev) => ({ ...prev, [key]: { ...prev[key], days: Number(e.target.value) } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
+                  <label className="text-[10px] text-slate-500">Price (₹)<input type="number" min="0" step="1" value={planPrices[key].fee === 0 ? '' : planPrices[key].fee} onChange={(e) => setPlanPrices((prev) => ({ ...prev, [key]: { ...prev[key], fee: Number(e.target.value) } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
+                  <label className="text-[10px] text-slate-500">Days<input type="number" min="1" step="1" value={planPrices[key].days === 0 ? '' : planPrices[key].days} onChange={(e) => setPlanPrices((prev) => ({ ...prev, [key]: { ...prev[key], days: Number(e.target.value) } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
                 </div>
               ))}
             </div>
@@ -931,17 +978,16 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
         </div>
       )}
 
-      {/* SAFEGUARDED DELETE MODAL */}
+      {/* SAFEGUARDED SUSPENSION MODAL */}
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-800 p-5 space-y-3 text-xs">
             <div className="flex items-center gap-2 text-rose-600 font-bold text-sm">
               <ShieldAlert className="w-5 h-5" />
-              Safeguarded Account Deletion
+              Safeguarded Account Suspension
             </div>
             <p className="text-slate-600 dark:text-slate-400">
-              Type <strong>{deleteTarget.businessName}</strong> exactly to permanently remove this
-              tenant account record.
+              Type <strong>{deleteTarget.businessName}</strong> exactly to suspend this shop. Its data and login are preserved; you can reactivate it later.
             </p>
             <input
               value={deleteConfirmText}
@@ -962,7 +1008,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
                 onClick={() => void handleConfirmDelete()}
                 className="px-4 py-2 rounded-lg bg-rose-600 text-white font-semibold disabled:opacity-40"
               >
-                Delete Account
+                Suspend Account
               </button>
             </div>
           </div>

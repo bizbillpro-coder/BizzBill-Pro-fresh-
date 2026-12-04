@@ -13,7 +13,9 @@
  */
 
 import QRCode from 'qrcode';
+import JsBarcode from 'jsbarcode';
 import { formatDateDisplay, formatQty } from './financial';
+import { createReceiptLayoutModel, getReceiptColumnWidths } from './receiptLayout';
 import { buildUpiUri } from './receiptPdf';
 import {
   SAMPLE_SHOP_LOGO_URL,
@@ -29,13 +31,6 @@ import {
 const ESC = 0x1b;
 const GS = 0x1d;
 const LF = 0x0a;
-
-const MEASUREMENT_SHORT: Record<string, string> = {
-  manual_weight: 'Manual Wt',
-  direct_scale: 'Live Scale',
-  barcode_weight_label: 'Scale Label(Wt)',
-  barcode_price_label: 'Scale Label(Amt)',
-};
 
 export function getPaperColumnWidth(
   paperWidth: ThermalPaperWidth,
@@ -185,10 +180,17 @@ export class EscPosEncoder {
   public readonly cols: number;
   public readonly maxDots: number;
   private activeDensity: ThermalPrintDensity = 'normal';
+  private activeBold = false;
+  private activeAlign: 'left' | 'center' | 'right' = 'left';
+  private activeScaleWidth: 1 | 2 = 1;
+  private activeScaleHeight: 1 | 2 = 1;
 
   constructor(
     public readonly paperWidth: ThermalPaperWidth,
-    public readonly charSize: ThermalCharSize
+    public readonly charSize: ThermalCharSize,
+    private readonly fontMode: 'native_escpos' | 'raster_font' | 'raster_monospace' = 'native_escpos',
+    private readonly rasterFontFamily: string = 'DejaVu Sans Mono',
+    private readonly rasterLineHeight: number = 1.25
   ) {
     this.cols = getPaperColumnWidth(paperWidth, charSize);
     this.maxDots = getPaperMaxDots(paperWidth);
@@ -238,6 +240,8 @@ export class EscPosEncoder {
   }
 
   applyBaseFont(): this {
+    this.activeScaleWidth = 1;
+    this.activeScaleHeight = 1;
     if (this.charSize === 'compact') {
       // ESC M 1 (Font B - narrow), GS ! 0x00 (normal scale)
       return this.raw(ESC, 0x4d, 0x01, GS, 0x21, 0x00);
@@ -256,30 +260,74 @@ export class EscPosEncoder {
   }
 
   align(mode: 'left' | 'center' | 'right'): this {
+    this.activeAlign = mode;
     const n = mode === 'center' ? 1 : mode === 'right' ? 2 : 0;
     return this.raw(ESC, 0x61, n);
   }
 
   bold(on: boolean): this {
+    this.activeBold = on;
     return this.raw(ESC, 0x45, on ? 1 : 0);
   }
 
   scale(widthMult: 1 | 2, heightMult: 1 | 2): this {
+    this.activeScaleWidth = widthMult;
+    this.activeScaleHeight = heightMult;
     const n = ((widthMult - 1) << 4) | (heightMult - 1);
     return this.raw(GS, 0x21, n);
   }
 
+  private rasterTextLine(text: string): this {
+    if (typeof document === 'undefined') return this;
+    const baseSize = this.charSize === 'compact' ? 17 : this.charSize === 'large' ? 22 : 19;
+    const fontSize = baseSize * this.activeScaleHeight;
+    const canvas = document.createElement('canvas');
+    canvas.width = this.maxDots;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return this;
+    const family = this.fontMode === 'raster_monospace'
+      ? '"DejaVu Sans Mono", "Noto Sans Kannada", monospace'
+      : '"' + this.rasterFontFamily + '", "Noto Sans Kannada", sans-serif';
+    ctx.font = (this.activeBold ? '700 ' : '400 ') + fontSize + 'px ' + family;
+    const metrics = ctx.measureText(text || ' ');
+    const glyphHeight = (metrics.actualBoundingBoxAscent || fontSize * 0.8) +
+      (metrics.actualBoundingBoxDescent || fontSize * 0.2);
+    const height = Math.max(1, Math.ceil(glyphHeight + 2), Math.ceil(fontSize * this.rasterLineHeight));
+    canvas.height = height;
+    // Setting canvas height resets its 2D context, so restore the selected font.
+    ctx.font = (this.activeBold ? '700 ' : '400 ') + fontSize + 'px ' + family;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000000';
+    ctx.textAlign = this.activeAlign;
+    ctx.textBaseline = 'middle';
+    const widthScale = this.activeScaleWidth;
+    const x = (this.activeAlign === 'left' ? 4 : this.activeAlign === 'right' ? this.maxDots - 4 : this.maxDots / 2) / widthScale;
+    ctx.scale(widthScale, 1);
+    ctx.fillText(text, x, height / 2, (this.maxDots - 8) / widthScale);
+    return this.rasterImageData(ctx.getImageData(0, 0, canvas.width, canvas.height), this.activeDensity);
+  }
+
   line(text = ''): this {
     const clean = toThermalAscii(text);
+    if (!clean) {
+      this.raw(LF);
+      return this;
+    }
+
+    // Raster modes bitmap every printable line, including headers, metadata,
+    // totals, payments and footer—not just the item table.
+    if (this.fontMode !== 'native_escpos' && typeof document !== 'undefined') {
+      return this.rasterTextLine(clean);
+    }
+
     if (/[^\x00-\x7f]/.test(clean)) {
-      // Unsupported printer code-page characters (e.g. Kannada) are rendered
-      // as monochrome raster text so the words are preserved rather than dropped.
       if (typeof document !== 'undefined') {
         const fontSize = this.charSize === 'compact' ? 18 : this.charSize === 'large' ? 28 : 22;
         const measureCanvas = document.createElement('canvas');
         const measureContext = measureCanvas.getContext('2d');
         if (measureContext) {
-          measureContext.font = `${fontSize}px "Noto Sans Kannada", "Noto Sans", monospace`;
+          measureContext.font = fontSize + 'px "Noto Sans Kannada", "Noto Sans", monospace';
           const measuredWidth = Math.ceil(measureContext.measureText(clean).width) + 6;
           const scale = Math.min(1, this.maxDots / Math.max(1, measuredWidth));
           const canvas = document.createElement('canvas');
@@ -290,7 +338,7 @@ export class EscPosEncoder {
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             ctx.fillStyle = '#000000';
-            ctx.font = `${fontSize}px "Noto Sans Kannada", "Noto Sans", monospace`;
+            ctx.font = fontSize + 'px "Noto Sans Kannada", "Noto Sans", monospace';
             ctx.textBaseline = 'alphabetic';
             ctx.scale(scale, 1);
             ctx.fillText(clean, 3, fontSize + 1);
@@ -299,8 +347,7 @@ export class EscPosEncoder {
           }
         }
       }
-      // In non-DOM runtimes retain a visible marker rather than silently erase text.
-      const fallback = clean.replace(/[^\x20-\x7e]/g, '?');
+      const fallback = clean.replace(/[^\\x20-\\x7e]/g, '?');
       for (let i = 0; i < fallback.length; i++) this.chunks.push(fallback.charCodeAt(i) & 0x7f);
       this.chunks.push(LF);
       return this;
@@ -323,16 +370,34 @@ export class EscPosEncoder {
 
   rule(style: ReceiptConfig['borderArtwork'] | 'single' | 'double' = 'dashed'): this {
     if (style === 'none') return this;
-    if (style === 'double-line' || style === 'double') {
-      return this.line('='.repeat(this.cols));
+
+    // Encode a solid separator directly as ESC/POS raster bytes. This avoids
+    // browser ImageData dependencies and prevents character-based broken lines.
+    const widthBytes = Math.ceil(this.maxDots / 8);
+    const isDouble = style === 'double-line' || style === 'double';
+    const height = isDouble ? 7 : 3;
+    const raster = new Uint8Array(widthBytes * height);
+    const solidRows = isDouble ? [0, 1, 5, 6] : [0, 1, 2];
+
+    for (const y of solidRows) {
+      raster.fill(0xff, y * widthBytes, (y + 1) * widthBytes);
     }
-    if (style === 'geometric') {
-      return this.line('<>'.repeat(Math.floor(this.cols / 2)).slice(0, this.cols));
-    }
-    if (style === 'scalloped') {
-      return this.line('* '.repeat(Math.floor(this.cols / 2)).slice(0, this.cols));
-    }
-    return this.line('-'.repeat(this.cols));
+
+    // GS v 0, normal-density raster bit image. Both supported paper widths
+    // are multiples of 8 dots (384 / 576), so no partial trailing byte exists.
+    this.raw(
+      GS,
+      0x76,
+      0x30,
+      0x00,
+      widthBytes & 0xff,
+      (widthBytes >> 8) & 0xff,
+      height & 0xff,
+      (height >> 8) & 0xff
+    );
+    this.rawArray(raster);
+    this.raw(LF);
+    return this;
   }
 
   /**
@@ -442,7 +507,8 @@ export class EscPosEncoder {
 async function loadImageToMonochromeImageData(
   src: string,
   targetWidthPx: number,
-  maxDots: number
+  maxDots: number,
+  targetHeightPx?: number
 ): Promise<ImageData | null> {
   if (typeof document === 'undefined' || !src) return null;
   return new Promise((resolve) => {
@@ -452,9 +518,11 @@ async function loadImageToMonochromeImageData(
     img.onload = () => {
       clearTimeout(timeout);
       try {
-        const clampedW = Math.max(48, Math.min(maxDots, Math.floor(targetWidthPx / 8) * 8));
-        const ratio = img.height / Math.max(1, img.width);
-        const targetH = Math.max(24, Math.min(240, Math.round(clampedW * ratio)));
+        const clampedW = Math.max(8, Math.min(maxDots, Math.floor(targetWidthPx / 8) * 8));
+        const naturalRatio = img.height / Math.max(1, img.width);
+        const targetH = targetHeightPx
+          ? Math.max(8, Math.min(480, Math.round(targetHeightPx)))
+          : Math.max(24, Math.min(240, Math.round(clampedW * naturalRatio)));
         const canvas = document.createElement('canvas');
         canvas.width = clampedW;
         canvas.height = targetH;
@@ -462,7 +530,11 @@ async function loadImageToMonochromeImageData(
         if (!ctx) return resolve(null);
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, clampedW, targetH);
-        ctx.drawImage(img, 0, 0, clampedW, targetH);
+        // Match CSS object-fit: contain used by the receipt preview.
+        const fitScale = Math.min(clampedW / img.width, targetH / img.height);
+        const drawW = Math.max(1, Math.round(img.width * fitScale));
+        const drawH = Math.max(1, Math.round(img.height * fitScale));
+        ctx.drawImage(img, Math.floor((clampedW - drawW) / 2), Math.floor((targetH - drawH) / 2), drawW, drawH);
         resolve(ctx.getImageData(0, 0, clampedW, targetH));
       } catch {
         resolve(null);
@@ -476,26 +548,66 @@ async function loadImageToMonochromeImageData(
   });
 }
 
-function renderMonogramLogoImageData(text: string, maxDots: number): ImageData | null {
+function renderMonogramLogoImageData(text: string, widthPx: number, heightPx: number, maxDots: number): ImageData | null {
   if (typeof document === 'undefined') return null;
-  const size = Math.min(128, Math.floor(maxDots / 3 / 8) * 8);
+  const width = Math.max(8, Math.min(maxDots, Math.floor(widthPx / 8) * 8));
+  const height = Math.max(8, Math.min(480, Math.round(heightPx)));
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = '#000000';
+  const inset = Math.max(2, Math.round(Math.min(width, height) * 0.04));
   ctx.beginPath();
-  ctx.roundRect(4, 4, size - 8, size - 8, 12);
+  ctx.roundRect(inset, inset, width - inset * 2, height - inset * 2, Math.min(12, height * 0.12));
   ctx.fill();
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = `bold ${Math.round(size * 0.42)}px monospace`;
+  ctx.font = `bold ${Math.max(8, Math.round(height * 0.4))}px monospace`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText((text || 'BP').slice(0, 4).toUpperCase(), size / 2, size / 2 + 2);
-  return ctx.getImageData(0, 0, size, size);
+  ctx.fillText((text || 'BP').slice(0, 4).toUpperCase(), width / 2, height / 2 + 1, width - inset * 4);
+  return ctx.getImageData(0, 0, width, height);
+}
+
+async function renderInvoiceBarcodeImageData(
+  invoiceNumber: string,
+  maxDots: number
+): Promise<ImageData | null> {
+  if (typeof document === 'undefined' || !invoiceNumber.trim()) return null;
+  try {
+    const source = document.createElement('canvas');
+    JsBarcode(source, invoiceNumber.trim(), {
+      format: 'CODE128',
+      displayValue: true,
+      width: 2,
+      height: 44,
+      margin: 4,
+      font: 'monospace',
+      fontSize: 12,
+      textMargin: 2,
+      background: '#FFFFFF',
+      lineColor: '#000000',
+    });
+    const targetWidth = Math.min(maxDots - 24, source.width);
+    if (targetWidth < 80) return null;
+    const targetHeight = Math.max(1, Math.round(source.height * (targetWidth / source.width)));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, targetWidth, targetHeight);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(source, 0, 0, targetWidth, targetHeight);
+    return ctx.getImageData(0, 0, targetWidth, targetHeight);
+  } catch {
+    // An invalid/unsupported invoice number must never prevent bill printing.
+    return null;
+  }
 }
 
 async function renderQrRasterImageData(
@@ -521,6 +633,152 @@ async function renderQrRasterImageData(
 }
 
 /**
+ * Render the complete 80mm item table as one monochrome bitmap.
+ * A single raster block keeps every vertical rule physically continuous
+ * across row boundaries (text '|' glyphs were broken by line-feed spacing).
+ */
+function render80mmItemTableImageData(
+  items: Array<{ name: string; quantity: string; mrp: number; rate: number; amount: number; metadata: string[] }>,
+  columns: ReturnType<typeof getReceiptColumnWidths>,
+  charSize: ThermalCharSize,
+  maxDots: number,
+  boldItemDetails: boolean,
+  rasterFontFamily: string = 'DejaVu Sans Mono'
+): ImageData | null {
+  if (typeof document === 'undefined') return null;
+  const cell = maxDots / columns.total;
+  const fontPx = charSize === 'compact' ? 18 : 22;
+  const rowH = charSize === 'compact' ? 26 : 32;
+  const nameRows = items.map((item) => wrapText(item.name, columns.item));
+  // GST/HSN/discount metadata belongs under the item name, never in the serial-number column.
+  const metadataRows = items.map((item) => item.metadata.length
+    ? wrapText(item.metadata.join(' | '), columns.item)
+    : []);
+  const contentRows = items.reduce((sum, item, i) =>
+    sum + Math.max(1, nameRows[i].length) + metadataRows[i].length, 0);
+  const height = 4 + rowH * (1 + contentRows) + 4;
+  const canvas = document.createElement('canvas');
+  canvas.width = maxDots;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, maxDots, height);
+  ctx.fillStyle = '#000000';
+  ctx.textBaseline = 'middle';
+
+  const widths = [columns.serial, columns.item, columns.qty, columns.mrp, columns.rate, columns.amount];
+  const starts: number[] = [];
+  let cursor = 0;
+  widths.forEach((width, i) => {
+    starts.push(cursor * cell);
+    cursor += width + (i < widths.length - 1 ? 1 : 0);
+  });
+  const drawCell = (value: string, col: number, y: number, align: 'left' | 'right' = 'left', bold = false, size = fontPx) => {
+    const x = starts[col];
+    const w = widths[col] * cell;
+    ctx.font = (bold ? '900 ' : '400 ') + size + 'px "' + rasterFontFamily + '", monospace';
+    ctx.textAlign = align;
+    ctx.fillText(value, align === 'right' ? x + w - 3 : x + 3, y, Math.max(1, w - 6));
+  };
+
+  const line = (y: number, thickness: number) => {
+    ctx.fillRect(0, y, maxDots, thickness);
+  };
+  line(0, 3);
+  const headers = ['NO.', 'ITEM', 'QTY', 'MRP', 'RATE', 'AMOUNT'];
+  headers.forEach((value, i) => drawCell(value, i, 3 + rowH / 2, i === 1 ? 'left' : 'right', true));
+  line(3 + rowH, 3);
+
+  let y = 3 + rowH;
+  items.forEach((item, index) => {
+    const lines = nameRows[index].length ? nameRows[index] : [''];
+    lines.forEach((nameLine, lineIndex) => {
+      const mid = y + rowH / 2;
+      if (lineIndex === 0) {
+        drawCell(String(index + 1), 0, mid, 'right', true);
+        drawCell(nameLine, 1, mid, 'left', boldItemDetails);
+        drawCell(item.quantity, 2, mid, 'right', boldItemDetails);
+        drawCell(formatNum(item.mrp), 3, mid, 'right', boldItemDetails);
+        drawCell(formatNum(item.rate), 4, mid, 'right', boldItemDetails);
+        drawCell(formatNum(item.amount), 5, mid, 'right', boldItemDetails);
+      } else {
+        drawCell(nameLine, 1, mid, 'left');
+      }
+      y += rowH;
+    });
+    metadataRows[index].forEach((metadataLine) => {
+      drawCell(metadataLine, 1, y + rowH / 2, 'left', boldItemDetails, fontPx - 2);
+      y += rowH;
+    });
+    line(y, 2);
+  });
+
+  // Draw heavier rules last so the approved full-width grid remains continuous.
+  let boundaryCells = columns.serial;
+  const boundaries = [(boundaryCells + 0.5) * cell];
+  for (const width of [columns.item, columns.qty, columns.mrp, columns.rate]) {
+    boundaryCells += 1 + width;
+    boundaries.push((boundaryCells + 0.5) * cell);
+  }
+  boundaries.forEach((x, i) => {
+    const thickness = i === 0 ? 4 : 2;
+    ctx.fillRect(Math.round(x) - Math.floor(thickness / 2), 0, thickness, y + 3);
+  });
+  line(y + 3, 3);
+  return ctx.getImageData(0, 0, maxDots, y + 6);
+}
+
+
+/**
+ * Full-width 80mm GRAND TOTAL row. Raster text gives the amount a true
+ * right edge independent of printer character-width/scale quirks.
+ */
+function render80mmGrandTotalImageData(label: string, amount: string, maxDots: number, rasterFontFamily: string = 'DejaVu Sans Mono'): ImageData | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = maxDots;
+  canvas.height = 48;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, maxDots, canvas.height);
+  ctx.fillStyle = '#000000';
+  ctx.font = '900 30px "' + rasterFontFamily + '", monospace';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'right';
+  // Keep the label and amount together as one right-aligned total block.
+  ctx.fillText(`${label}  ${amount}`, maxDots - 5, 24, maxDots - 10);
+  return ctx.getImageData(0, 0, maxDots, canvas.height);
+}
+
+/**
+ * Render a monochrome receipt stamp as bitmap artwork so it prints consistently
+ * across native ESC/POS fonts and printer code pages.
+ */
+function renderReceiptStampImageData(label: string, maxDots: number): ImageData | null {
+  if (typeof document === 'undefined' || !label) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = maxDots;
+  canvas.height = 62;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, maxDots, canvas.height);
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(8, 5, maxDots - 16, 52);
+  const text = label.toUpperCase();
+  const fontSize = Math.max(14, Math.min(34, Math.floor((maxDots - 36) / Math.max(3, text.length) * 1.45)));
+  ctx.fillStyle = '#000000';
+  ctx.font = `900 ${fontSize}px "DejaVu Sans Mono", monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, maxDots / 2, 31, maxDots - 30);
+  return ctx.getImageData(0, 0, maxDots, canvas.height);
+}
+
+/**
  * Builds the complete ESC/POS binary buffer for an actual BizBill Pro Invoice.
  */
 export async function buildInvoiceEscPosBytes(
@@ -530,32 +788,57 @@ export async function buildInvoiceEscPosBytes(
   receiptCfgOverride?: ReceiptConfig
 ): Promise<Uint8Array> {
   const cfg = receiptCfgOverride || tenant.receiptConfig;
-  const enc = new EscPosEncoder(printerCfg.paperWidth, printerCfg.characterSize);
+  const layout = createReceiptLayoutModel(invoice, tenant, cfg, printerCfg.paperWidth);
+  const rasterFontFamily = printerCfg.printFontMode === 'raster_font'
+    ? printerCfg.rasterFontFamily || 'DejaVu Sans Mono'
+    : 'DejaVu Sans Mono';
+  const enc = new EscPosEncoder(
+    printerCfg.paperWidth,
+    printerCfg.characterSize,
+    printerCfg.printFontMode || 'native_escpos',
+    rasterFontFamily,
+    Math.max(1, Math.min(1.8, Number(printerCfg.rasterLineHeight) || 1.25))
+  );
   const is58 = printerCfg.paperWidth === '58mm';
 
   enc.initialize().applyDensity(printerCfg.printDensity).applyBaseFont().lineSpacing(printerCfg.lineSpacingDots || 30);
 
   // 1. Optional Shop Logo Raster Bitmap
-  if (cfg.showLogo && printerCfg.printLogoRaster) {
+  if (layout.header.showLogo && printerCfg.printLogoRaster) {
     let logoImg: ImageData | null = null;
-    const targetPx = Math.min(enc.maxDots - 32, Math.max(96, Math.round(cfg.logoWidthPx * 2.2)));
-    if (cfg.logoMode === 'text_monogram') {
+    // ReceiptPreview uses the same 3:2 printable-dot ratio for both paper widths.
+    // Convert its configured artwork width to the printer's actual dot width.
+    const previewWidthPx = is58 ? (340 * 384) / 576 : 340;
+    const targetPx = Math.min(
+      enc.maxDots - 32,
+      Math.max(48, Math.round(layout.header.logoWidthPx * (enc.maxDots / previewWidthPx)))
+    );
+    if (layout.header.logoMode === 'text_monogram') {
+      const previewWidthPx = is58 ? (340 * 384) / 576 : 340;
+      const dotScale = enc.maxDots / previewWidthPx;
       logoImg = renderMonogramLogoImageData(
-        cfg.logoMonogramText || tenant.businessName.slice(0, 2),
+        layout.header.logoMonogramText || tenant.businessName.slice(0, 2),
+        layout.header.logoWidthPx * dotScale,
+        layout.header.logoHeightPx * dotScale,
         enc.maxDots
       );
     } else {
       const src =
-        cfg.logoMode === 'uploaded_png' && cfg.logoDataUrl
-          ? cfg.logoDataUrl
+        layout.header.logoMode === 'uploaded_png' && layout.header.logoDataUrl
+          ? layout.header.logoDataUrl
           : SAMPLE_SHOP_LOGO_URL;
-      logoImg = await loadImageToMonochromeImageData(src, targetPx, enc.maxDots);
+      logoImg = await loadImageToMonochromeImageData(
+        src,
+        targetPx,
+        enc.maxDots,
+        layout.header.logoHeightPx * (enc.maxDots / previewWidthPx)
+      );
     }
     if (logoImg) {
       enc.align(
-        cfg.logoPlacement === 'top-left'
+        layout.header.logoPlacement === 'top-left'
           ? 'left'
-          : cfg.logoPlacement === 'top-right'
+          : layout.header.logoPlacement === 'top-right'
           ? 'right'
           : 'center'
       );
@@ -564,68 +847,78 @@ export async function buildInvoiceEscPosBytes(
   }
 
   const extraArtwork = async () => {
-    if (!cfg.extraArtworkDataUrl) return null;
-    const targetWidth = Math.min(enc.maxDots - 24, Math.max(40, Math.round((cfg.extraArtworkWidthPx || 56) * 2.2)));
-    return loadImageToMonochromeImageData(cfg.extraArtworkDataUrl, targetWidth, enc.maxDots);
+    if (!layout.artwork.dataUrl) return null;
+    const previewWidthPx = is58 ? (340 * 384) / 576 : 340;
+    const targetWidth = Math.min(
+      enc.maxDots - 24,
+      Math.max(40, Math.round((layout.artwork.widthPx || 56) * (enc.maxDots / previewWidthPx)))
+    );
+    return loadImageToMonochromeImageData(layout.artwork.dataUrl, targetWidth, enc.maxDots);
   };
 
-  if (cfg.extraArtworkPlacement === 'header-right') {
+  if (layout.artwork.placement === 'header-right') {
     const artwork = await extraArtwork();
     if (artwork) enc.align('right').rasterImageData(artwork, printerCfg.printDensity);
   }
 
   // 2. Header Block (Invoice Title, Business Name, Tagline, Address, Phone, GSTIN)
-  enc.align('center');
-  if (cfg.invoiceTitle) {
-    enc.bold(true).line(cfg.headerUppercase ? cfg.invoiceTitle.toUpperCase() : cfg.invoiceTitle).bold(false);
+  // Re-assert ESC/POS center alignment for every shop-detail line. Some printer
+  // firmware resets alignment after raster/logo and font-size commands.
+  const centeredLines = (text: string) => {
+    for (const wrappedLine of wrapText(text, enc.cols)) {
+      enc.align('center').line(wrappedLine);
+    }
+  };
+  if (layout.header.invoiceTitle) {
+    enc.align('center').bold(true).line(cfg.headerUppercase ? layout.header.invoiceTitle.toUpperCase() : layout.header.invoiceTitle).bold(false);
   }
 
   const shopName = cfg.headerUppercase
-    ? tenant.businessName.toUpperCase()
-    : tenant.businessName;
-  enc.bold(cfg.headerBold !== false);
-  // Double height + double width if it fits cleanly, otherwise double height
+    ? layout.header.businessName.toUpperCase()
+    : layout.header.businessName;
+  enc.align('center').bold(cfg.headerBold !== false);
+  // Keep the shop name centered while allowing a long name to wrap safely.
   if (shopName.length <= Math.floor(enc.cols / 2)) {
-    enc.scale(2, 2).line(shopName);
+    enc.align('center').scale(2, 2).line(shopName);
   } else {
-    enc.scale(1, 2).wrapped(shopName);
+    enc.align('center').scale(1, 2);
+    centeredLines(shopName);
   }
   enc.applyBaseFont().bold(false);
 
-  if (cfg.businessTagline) {
-    enc.wrapped(cfg.businessTagline);
+  if (layout.header.tagline) centeredLines(layout.header.tagline);
+  if (layout.header.address) centeredLines(layout.header.address);
+  if (layout.header.phone) centeredLines(`Ph: ${layout.header.phone}`);
+  if (layout.header.gstin) {
+    enc.align('center').bold(true);
+    centeredLines(`GSTIN: ${layout.header.gstin}`);
+    enc.bold(false);
   }
-  if (tenant.address) {
-    enc.wrapped(tenant.address);
-  }
-  if (tenant.phone) {
-    enc.line(`Ph: ${tenant.phone}`);
-  }
-  if (cfg.showGstin && tenant.gstin) {
-    enc.bold(true).line(`GSTIN: ${tenant.gstin}`).bold(false);
-  }
-  if (cfg.promoBannerText) {
-    enc.rule('single').bold(true).wrapped(cfg.promoBannerText).bold(false);
+  if (layout.header.promoBanner) {
+    enc.rule('single').bold(true).wrapped(layout.header.promoBanner).bold(false);
   }
 
-  enc.align('left').rule(cfg.borderArtwork);
+  enc.align('left').rule(layout.artwork.border);
 
   // 3. Invoice Meta & Customer Details
-  const formattedDate = formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat);
-  enc.bold(true).leftRight(`Bill: ${invoice.invoiceNumber}`, formattedDate).bold(false);
-
-  if (cfg.showCustomerDetails) {
-    enc.wrapped(`Cust: ${invoice.customerName || 'Walk-in Customer'}`);
-    if (invoice.customerPhone) {
-      enc.line(`Phone: ${invoice.customerPhone}`);
-    }
-    if (invoice.customerGstin) {
-      enc.line(`Cust GSTIN: ${invoice.customerGstin}`);
-    }
+  const billLabel = `Bill: ${layout.invoiceMeta.number}`;
+  const billDate = layout.invoiceMeta.date || '';
+  const billTime = layout.invoiceMeta.time || '';
+  const billDateTime = [billDate, billTime].filter(Boolean).join(' ');
+  // Keep the date/time on the right. If the bill label leaves insufficient room,
+  // place the date and time on separate right-aligned lines instead of squeezing them.
+  if (thermalTextWidth(billLabel) + thermalTextWidth(billDateTime) + 1 <= enc.cols) {
+    enc.bold(true).leftRight(billLabel, billDateTime).bold(false);
+  } else {
+    enc.bold(true).line(billLabel).bold(false);
+    if (billDate) enc.align('right').line(billDate);
+    if (billTime) enc.align('right').line(billTime);
+    enc.align('left');
   }
-  if (cfg.showCashierName && invoice.cashierName) {
-    enc.line(`Cashier: ${invoice.cashierName}`);
-  }
+  if (layout.invoiceMeta.customerName) enc.wrapped(`Cust: ${layout.invoiceMeta.customerName}`);
+  if (layout.invoiceMeta.customerPhone) enc.line(`Phone: ${layout.invoiceMeta.customerPhone}`);
+  if (layout.invoiceMeta.customerGstin) enc.line(`Cust GSTIN: ${layout.invoiceMeta.customerGstin}`);
+  if (layout.invoiceMeta.cashierName) enc.leftRight('Cashier:', layout.invoiceMeta.cashierName);
 
   enc.rule('single');
 
@@ -633,63 +926,42 @@ export async function buildInvoiceEscPosBytes(
   if (is58) {
     enc.bold(true).leftRight('ITEM / QTY x RATE', 'AMOUNT').bold(false);
     enc.rule('single');
-    for (const item of invoice.items) {
-      enc.bold(true).wrapped(item.productName).bold(false);
-      const qtyRate = `${formatQty(item.enteredQty, item.enteredUnit)} x ${formatNum(item.unitPrice)}/${item.baseUnit.toUpperCase()}`;
-      enc.leftRight(` ${qtyRate}`, formatNum(item.lineTotal));
-      const metaBits: string[] = [];
-      if (cfg.showHsn && item.hsn) metaBits.push(`HSN:${item.hsn}`);
-      if (item.gstRate > 0) metaBits.push(`GST ${item.gstRate}%`);
-      if (item.discountAmount > 0) metaBits.push(`Disc -${formatNum(item.discountAmount)}`);
-      if (cfg.showWeightMethodTag && item.measurementMethod !== 'standard') {
-        metaBits.push(MEASUREMENT_SHORT[item.measurementMethod] || item.measurementMethod);
-      }
-      if (metaBits.length > 0) {
-        enc.wrapped(` ${metaBits.join(' | ')}`);
-      }
+    for (const [index, item] of layout.items.entries()) {
+      // 58mm keeps the compact two-line row, with the serial number prefixed
+      // to the item name so the narrow paper remains readable.
+      enc.bold(true).wrapped(`${index + 1}. ${item.name}`).bold(false);
+      const qtyRate = `${item.quantity} x ${formatNum(item.rate)}/${item.unit}`;
+      enc.bold(printerCfg.boldItemDetails !== false).leftRight(` ${qtyRate}`, formatNum(item.amount)).bold(false);
+      if (item.metadata.length > 0) enc.bold(printerCfg.boldItemDetails !== false).wrapped(` ${item.metadata.join(' | ')}`).bold(false);
     }
   } else {
     // 80mm wide format (48 or 64 cols)
-    const amtCol = 10;
-    const rateCol = 10;
-    const qtyCol = 9;
-    const nameCol = Math.max(15, enc.cols - amtCol - rateCol - qtyCol - 3);
+    const tableCols = getReceiptColumnWidths(printerCfg.paperWidth, printerCfg.characterSize);
+    const serialCol = tableCols.serial;
+    const amtCol = tableCols.amount;
+    const rateCol = tableCols.rate;
+    const mrpCol = tableCols.mrp;
+    const qtyCol = tableCols.qty;
+    const nameCol = tableCols.item;
 
-    const padR = (s: string, len: number) => fitThermalText(s, len, 'left');
-    const padL = (s: string, len: number) => fitThermalText(s, len, 'right');
-
-    enc
-      .bold(true)
-      .line(
-        `${padR('ITEM', nameCol)} ${padL('QTY', qtyCol)} ${padL('RATE', rateCol)} ${padL('AMOUNT', amtCol)}`
-      )
-      .bold(false);
-    enc.rule('single');
-
-    for (const item of invoice.items) {
-      const nameLines = wrapText(item.productName, nameCol);
-      const qtyStr = formatQty(item.enteredQty, item.enteredUnit);
-      const rateStr = formatNum(item.unitPrice);
-      const amtStr = formatNum(item.lineTotal);
-
-      // First line carries item name line 1 + Qty + Rate + Amount
-      enc.line(
-        `${padR(nameLines[0] || item.productName, nameCol)} ${padL(qtyStr, qtyCol)} ${padL(rateStr, rateCol)} ${padL(amtStr, amtCol)}`
-      );
-      // Additional wrapped product name lines
-      for (let i = 1; i < nameLines.length; i++) {
-        enc.line(nameLines[i]);
-      }
-
-      const metaBits: string[] = [];
-      if (cfg.showHsn && item.hsn) metaBits.push(`HSN:${item.hsn}`);
-      if (item.gstRate > 0) metaBits.push(`GST ${item.gstRate}%`);
-      if (item.discountAmount > 0) metaBits.push(`Disc -${formatNum(item.discountAmount)}`);
-      if (cfg.showWeightMethodTag && item.measurementMethod !== 'standard') {
-        metaBits.push(MEASUREMENT_SHORT[item.measurementMethod] || item.measurementMethod);
-      }
-      if (metaBits.length > 0) {
-        enc.wrapped(`  ${metaBits.join(' | ')}`);
+    const tableImage = render80mmItemTableImageData(
+      layout.items,
+      tableCols,
+      printerCfg.characterSize,
+      enc.maxDots,
+      printerCfg.boldItemDetails !== false,
+      rasterFontFamily
+    );
+    if (tableImage) {
+      enc.align('left').rasterImageData(tableImage, printerCfg.printDensity);
+    } else {
+      // Safe fallback: retain a readable text table if canvas rendering is unavailable.
+      const row = (serial: string, name: string, qty: string, mrp: string, rate: string, amount: string) =>
+        [fitThermalText(serial, serialCol, 'right'), fitThermalText(name, nameCol), fitThermalText(qty, qtyCol, 'right'), fitThermalText(mrp, mrpCol, 'right'), fitThermalText(rate, rateCol, 'right'), fitThermalText(amount, amtCol, 'right')].join('|');
+      enc.bold(true).line(row('NO.', 'ITEM', 'QTY', 'MRP', 'RATE', 'AMOUNT')).bold(false);
+      enc.rule('single');
+      for (const [index, item] of layout.items.entries()) {
+        enc.line(row(String(index + 1), item.name, item.quantity, formatNum(item.mrp), formatNum(item.rate), formatNum(item.amount)));
       }
     }
   }
@@ -697,79 +969,50 @@ export async function buildInvoiceEscPosBytes(
   enc.rule('single');
 
   // 5. Totals, Discounts & GST Breakup
-  enc.leftRight(`Subtotal (${invoice.items.length} items)`, formatRs(invoice.subtotal));
-
-  const totalDiscount = (invoice.itemDiscountTotal || 0) + (invoice.billDiscount || 0);
-  if (totalDiscount > 0) {
-    enc.leftRight('Total Discount', `-${formatRs(totalDiscount)}`);
-  }
-
-  if (cfg.showGstBreakup && invoice.taxTotal > 0) {
-    enc.leftRight('Taxable Value', formatRs(invoice.taxableTotal));
-    if (invoice.isInterState) {
-      enc.leftRight('IGST', formatRs(invoice.igstTotal));
-    } else {
-      enc.leftRight('CGST', formatRs(invoice.cgstTotal));
-      enc.leftRight('SGST', formatRs(invoice.sgstTotal));
-    }
+  for (const total of layout.totals) {
+    const amount = total.amount < 0 ? `-${formatRs(Math.abs(total.amount))}` : formatRs(total.amount);
+    enc.leftRight(total.label, amount);
   }
 
   enc.rule('double');
-  enc.bold(true).scale(1, 2);
-  enc.leftRight('GRAND TOTAL', formatRs(invoice.grandTotal));
-  enc.applyBaseFont().bold(false);
-  if (cfg.extraArtworkPlacement === 'beside-total') {
+  const grandTotalText = formatRs(layout.grandTotal);
+  if (!is58) {
+    const grandTotalImage = render80mmGrandTotalImageData('GRAND TOTAL', grandTotalText, enc.maxDots, rasterFontFamily);
+    if (grandTotalImage) {
+      enc.align('left').rasterImageData(grandTotalImage, printerCfg.printDensity);
+    } else {
+      enc.bold(true).leftRight('GRAND TOTAL', grandTotalText).bold(false);
+    }
+  } else {
+    enc.bold(true).scale(1, 2).leftRight('GRAND TOTAL', grandTotalText);
+    enc.applyBaseFont().bold(false);
+  }
+  if (layout.artwork.placement === 'beside-total') {
     const artwork = await extraArtwork();
     if (artwork) enc.align('right').rasterImageData(artwork, printerCfg.printDensity).align('left');
   }
   enc.rule('double');
 
   // 6. Payment Method & Split Breakdown
-  const methodLabel = invoice.paymentMethod.replace(/_/g, ' ').toUpperCase();
-  enc.leftRight(`Paid (${methodLabel})`, formatRs(invoice.amountPaid));
-
-  if (invoice.paymentSplits && invoice.paymentSplits.length > 1) {
-    for (const sp of invoice.paymentSplits) {
-      enc.leftRight(`  - ${sp.method.replace(/_/g, ' ').toUpperCase()}`, formatRs(sp.amount));
-    }
+  for (const payment of layout.payments) {
+    const line = payment.amount < 0 ? `-${formatRs(Math.abs(payment.amount))}` : formatRs(payment.amount);
+    if (payment.emphasized) enc.bold(true).leftRight(payment.label, line).bold(false);
+    else enc.leftRight(payment.label, line);
   }
 
-  if (invoice.balanceDue > 0) {
-    enc.bold(true).leftRight('Balance Due', formatRs(invoice.balanceDue)).bold(false);
-  }
-
-  const mrpSavings = invoice.items.reduce(
-    (acc, it) => acc + Math.max(0, (it.mrp - it.unitPrice) * it.baseQty),
-    0
-  );
-  if (cfg.showSavingsSummary && mrpSavings > 0.5) {
-    enc.align('center').bold(true).line(`You Saved ${formatRs(mrpSavings)} on MRP!`).bold(false).align('left');
-  }
-
-  // Optional Stamp Label
-  const stampLabel =
-    cfg.stampPreset === 'none'
-      ? ''
-      : cfg.stampPreset === 'CUSTOM'
-      ? cfg.customStampText
-      : cfg.stampPreset;
-  if (stampLabel) {
-    enc.align('center').bold(true).line(`[ ${stampLabel.toUpperCase()} ]`).bold(false).align('left');
+  if (layout.savings > 0) {
+    enc.align('center').bold(true).line(`You Saved ${formatRs(layout.savings)} on MRP!`).bold(false).align('left');
   }
 
   // 7. UPI QR Code (when UPI is selected or UPI split/balance QR is enabled)
-  const usesUpi =
-    invoice.paymentMethod === 'upi' ||
-    (invoice.paymentSplits || []).some((s) => s.method === 'upi' && s.amount > 0);
-  const qrAmount = invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal;
-  if (cfg.showUpiQr && tenant.upiId && qrAmount > 0 && (usesUpi || invoice.balanceDue > 0)) {
+  if (layout.upi.visible) {
     const upiUri = buildUpiUri(
-      tenant.upiId,
-      tenant.upiMerchantName || tenant.businessName,
-      qrAmount,
-      invoice.invoiceNumber
+      layout.upi.id,
+      layout.upi.merchantName,
+      layout.upi.amount,
+      layout.invoiceMeta.number
     );
-    enc.rule('single').align('center').bold(true).line(`Scan UPI QR - ${formatRs(qrAmount)}`).bold(false);
+    enc.rule('single').align('center').bold(true).line(`Scan UPI QR - ${formatRs(layout.upi.amount)}`).bold(false);
 
     if (printerCfg.qrMode === 'raster_bitmap') {
       const qrImg = await renderQrRasterImageData(upiUri, printerCfg.paperWidth);
@@ -781,32 +1024,38 @@ export async function buildInvoiceEscPosBytes(
     } else {
       enc.qrCodeNative(upiUri);
     }
-    enc.line(tenant.upiId).align('left');
+    enc.line(layout.upi.id).align('left');
   }
 
   // 8. Signature Box
-  if (cfg.showSignatureBox) {
-    enc.line('').line('').align('right').line('____________________').line(cfg.signatureLabel || 'Authorized Signatory').align('left');
+  if (layout.signature.visible) {
+    enc.line('').line('').align('right').line('____________________').line(layout.signature.label).align('left');
   }
 
-  if (invoice.notes?.trim()) {
-    enc.rule('single').align('left').wrapped(`Note: ${invoice.notes}`);
-  }
+  if (layout.note) enc.rule('single').align('left').wrapped(`Note: ${layout.note}`);
 
-  // 9. Footer (Thank you, Exchange/Terms, Footer Note)
-  if (cfg.extraArtworkPlacement === 'footer') {
+  // 9. Footer artwork and separator are emitted before the final barcode.
+  if (layout.artwork.placement === 'footer') {
     const artwork = await extraArtwork();
-    if (artwork) enc.align('center').rasterImageData(artwork, printerCfg.printDensity);
+    if (artwork) enc.align('center').rasterImageData(artwork, printerCfg.printDensity).align('left');
   }
-  enc.rule(cfg.borderArtwork).align('center');
-  if (cfg.thankYouMessage) {
-    enc.bold(true).wrapped(cfg.thankYouMessage).bold(false);
-  }
-  if (cfg.termsText) {
-    enc.wrapped(cfg.termsText);
-  }
-  if (cfg.footerNote) {
-    enc.line(cfg.footerNote);
+  enc.rule(layout.artwork.border);
+
+  // Barcode is the final bill element immediately before footer text.
+  const invoiceBarcode = await renderInvoiceBarcodeImageData(invoice.invoiceNumber, enc.maxDots);
+  if (invoiceBarcode) enc.align('center').rasterImageData(invoiceBarcode, printerCfg.printDensity).align('left');
+
+  // 10. Footer (Thank you, Exchange/Terms, Footer Note)
+  enc.align('center');
+  if (layout.footer.thankYou) enc.bold(true).wrapped(layout.footer.thankYou).bold(false);
+  if (layout.footer.terms) enc.wrapped(layout.footer.terms);
+  if (layout.footer.note) enc.line(layout.footer.note);
+
+  // PAID/custom stamp is the final receipt artwork, after barcode and footer.
+  if (layout.stampLabel) {
+    const stamp = renderReceiptStampImageData(layout.stampLabel, enc.maxDots);
+    if (stamp) enc.feed(1).align('center').rasterImageData(stamp, printerCfg.printDensity).align('left');
+    else enc.align('center').bold(true).line(`[ ${layout.stampLabel.toUpperCase()} ]`).bold(false).align('left');
   }
 
   enc.raw(ESC, 0x32);
@@ -827,7 +1076,15 @@ export async function buildTestReceiptEscPosBytes(
   printerCfg: ThermalPrinterConfig,
   connectedPrinterName: string
 ): Promise<Uint8Array> {
-  const enc = new EscPosEncoder(printerCfg.paperWidth, printerCfg.characterSize);
+  const rasterFontFamily = printerCfg.printFontMode === 'raster_font'
+    ? printerCfg.rasterFontFamily || 'DejaVu Sans Mono'
+    : 'DejaVu Sans Mono';
+  const enc = new EscPosEncoder(
+    printerCfg.paperWidth,
+    printerCfg.characterSize,
+    printerCfg.printFontMode || 'native_escpos',
+    rasterFontFamily
+  );
   const nowStr = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
 
   enc.initialize().applyDensity(printerCfg.printDensity).applyBaseFont().lineSpacing(printerCfg.lineSpacingDots || 30);

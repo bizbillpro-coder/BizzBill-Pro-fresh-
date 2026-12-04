@@ -25,6 +25,7 @@ import { exportTableCSV } from '../engines/receiptPdf';
 import {
   adjustProductStock,
   deleteProductDoc,
+  makeId,
   recordAuditLog,
   saveProduct,
 } from '../services/firestoreService';
@@ -44,6 +45,7 @@ interface ProductsInventoryViewProps {
   actorUid: string;
   actorName: string;
   permissions: RolePermissions;
+  onProductStockChanged?: (productId: string, newStock: number) => void;
 }
 
 const EMPTY_FORM: Omit<Product, 'id' | 'tenantId' | 'createdAt' | 'updatedAt'> = {
@@ -75,6 +77,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
   actorUid,
   actorName,
   permissions,
+  onProductStockChanged,
 }) => {
   const [subTab, setSubTab] = useState<'catalog' | 'movements'>('catalog');
   const subTabHistoryRef = useRef<Array<'catalog' | 'movements'>>([]);
@@ -92,6 +95,25 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
   const [deleteError, setDeleteError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  type NumericProductField = 'purchasePrice' | 'sellingPrice' | 'mrp' | 'currentStock' | 'minStock';
+  const [numericDrafts, setNumericDrafts] = useState<Partial<Record<NumericProductField, string>>>({});
+  const updateNumericDraft = (field: NumericProductField, raw: string) => {
+    setNumericDrafts((prev) => ({ ...prev, [field]: raw }));
+    const parsed = Number.parseFloat(raw);
+    const value = Number.isFinite(parsed) ? parsed : 0;
+    setForm((prev) => ({
+      ...prev,
+      [field]: value,
+      ...(field === 'currentStock' && !editingProduct ? { openingStock: value } : {}),
+    }));
+  };
+  const clearNumericDraft = (field: NumericProductField) => {
+    setNumericDrafts((prev) => {
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
   const [saving, setSaving] = useState(false);
   const [importingCsv, setImportingCsv] = useState(false);
   const [csvImportStatus, setCsvImportStatus] = useState<string | null>(null);
@@ -100,6 +122,8 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
   const [adjustTarget, setAdjustTarget] = useState<Product | null>(null);
   const [adjustDelta, setAdjustDelta] = useState('0');
   const [adjustNote, setAdjustNote] = useState('');
+  const [adjustError, setAdjustError] = useState('');
+  const adjustAttemptRef = useRef<{ fingerprint: string; key: string; reference: string } | null>(null);
 
   // Dedicated Barcode Label Printing Studio modal (single or multi-product batch)
   const [showLabelStudio, setShowLabelStudio] = useState(false);
@@ -201,6 +225,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
   const openNewForm = (focusScanner = false) => {
     stopCamera();
     setEditingProduct(null);
+    setNumericDrafts({});
     setScanInput('');
     setScanStatus(null);
     setCameraError(null);
@@ -220,6 +245,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
   const openEditForm = (p: Product) => {
     stopCamera();
     setEditingProduct(p);
+    setNumericDrafts({});
     setScanInput(p.barcode || '');
     setScanStatus(null);
     setCameraError(null);
@@ -406,6 +432,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
         `Rate ₹${form.sellingPrice}/${form.unit} · GST ${form.gstRate}% · Stock ${form.currentStock}`
       );
       setShowForm(false);
+      setNumericDrafts({});
       setSelectedProduct(null);
     } finally {
       setSaving(false);
@@ -431,27 +458,40 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
     if (!adjustTarget) return;
     const delta = parseFloat(adjustDelta);
     if (!Number.isFinite(delta) || delta === 0) return;
+    const note = adjustNote || 'Manual stock adjustment';
+    const fingerprint = JSON.stringify({ tenantId: tenant.id, productId: adjustTarget.id, delta, note });
+    const previousAttempt = adjustAttemptRef.current;
+    const attempt = previousAttempt?.fingerprint === fingerprint
+      ? previousAttempt
+      : { fingerprint, key: makeId('stk'), reference: `ADJ-${Date.now().toString(36).toUpperCase()}` };
+    adjustAttemptRef.current = attempt;
     setSaving(true);
+    setAdjustError('');
     try {
-      await adjustProductStock(
+      const nextStock = await adjustProductStock(
         tenant.id,
         adjustTarget,
         delta,
         'adjustment',
-        `ADJ-${Date.now().toString().slice(-4)}`,
-        adjustNote || 'Manual stock adjustment'
+        attempt.reference,
+        note,
+        attempt.key
       );
+      onProductStockChanged?.(adjustTarget.id, nextStock);
       await recordAuditLog(
         tenant.id,
         actorUid,
         actorName,
         'STOCK_ADJUSTED',
         adjustTarget.name,
-        `Delta ${delta > 0 ? '+' : ''}${delta} ${adjustTarget.unit} (${adjustNote || 'Manual'})`
+        `Delta ${delta > 0 ? '+' : ''}${delta} ${adjustTarget.unit} (${note})`
       );
+      adjustAttemptRef.current = null;
       setAdjustTarget(null);
       setAdjustDelta('0');
       setAdjustNote('');
+    } catch (error) {
+      setAdjustError(error instanceof Error ? error.message : 'Stock adjustment failed. Retry without closing this form.');
     } finally {
       setSaving(false);
     }
@@ -759,7 +799,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                           {permissions.adjustStock && (
                             <button
                               type="button"
-                              onClick={() => setAdjustTarget(p)}
+                              onClick={() => { adjustAttemptRef.current = null; setAdjustError(''); setAdjustTarget(p); }}
                               className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                               title="Adjust Stock"
                             >
@@ -876,6 +916,9 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400">
               This removes the product from your active catalogue. Past invoices and stock movement records are not deleted. This action cannot be undone from this screen.
+            </p>
+            <p className="text-xs text-amber-700 dark:text-amber-300">
+              Deletion is allowed only when stock is exactly zero and no offline sales or stock changes are waiting to sync.
             </p>
             {deleteError && <p role="alert" className="text-xs text-rose-600">{deleteError}</p>}
             <div className="flex justify-end gap-2">
@@ -1142,8 +1185,9 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={form.purchasePrice}
-                  onChange={(e) => setForm({ ...form, purchasePrice: parseFloat(e.target.value) || 0 })}
+                  value={numericDrafts.purchasePrice ?? (form.purchasePrice === 0 ? '' : String(form.purchasePrice))}
+                  onChange={(e) => updateNumericDraft('purchasePrice', e.target.value)}
+                  onBlur={() => clearNumericDraft('purchasePrice')}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
@@ -1153,8 +1197,9 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                   type="number"
                   step="0.01"
                   required
-                  value={form.sellingPrice}
-                  onChange={(e) => setForm({ ...form, sellingPrice: parseFloat(e.target.value) || 0 })}
+                  value={numericDrafts.sellingPrice ?? (form.sellingPrice === 0 ? '' : String(form.sellingPrice))}
+                  onChange={(e) => updateNumericDraft('sellingPrice', e.target.value)}
+                  onBlur={() => clearNumericDraft('sellingPrice')}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
@@ -1163,8 +1208,9 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={form.mrp}
-                  onChange={(e) => setForm({ ...form, mrp: parseFloat(e.target.value) || 0 })}
+                  value={numericDrafts.mrp ?? (form.mrp === 0 ? '' : String(form.mrp))}
+                  onChange={(e) => updateNumericDraft('mrp', e.target.value)}
+                  onBlur={() => clearNumericDraft('mrp')}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
@@ -1195,14 +1241,9 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.001"
-                  value={form.currentStock}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      currentStock: parseFloat(e.target.value) || 0,
-                      openingStock: editingProduct ? form.openingStock : parseFloat(e.target.value) || 0,
-                    })
-                  }
+                  value={numericDrafts.currentStock ?? (form.currentStock === 0 ? '' : String(form.currentStock))}
+                  onChange={(e) => updateNumericDraft('currentStock', e.target.value)}
+                  onBlur={() => clearNumericDraft('currentStock')}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
@@ -1211,8 +1252,9 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.001"
-                  value={form.minStock}
-                  onChange={(e) => setForm({ ...form, minStock: parseFloat(e.target.value) || 0 })}
+                  value={numericDrafts.minStock ?? (form.minStock === 0 ? '' : String(form.minStock))}
+                  onChange={(e) => updateNumericDraft('minStock', e.target.value)}
+                  onBlur={() => clearNumericDraft('minStock')}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
@@ -1304,10 +1346,15 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
               />
             </label>
+            {adjustError && (
+              <div className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                {adjustError}
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setAdjustTarget(null)}
+                onClick={() => { adjustAttemptRef.current = null; setAdjustTarget(null); setAdjustError(''); }}
                 className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs"
               >
                 Cancel

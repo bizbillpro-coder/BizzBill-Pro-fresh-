@@ -1,8 +1,10 @@
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
+import JsBarcode from 'jsbarcode';
 import { formatDateDisplay, formatINR, formatQty } from './financial';
 import { getAndroidNativeBridge, isAndroidDevice } from './hardwarePermissions';
 import type { Invoice, ReceiptConfig, ReceiptPaperSize, Tenant } from '../types';
+import { createReceiptLayoutModel } from './receiptLayout';
 
 export function buildUpiUri(upiId: string, merchantName: string, amount: number, note: string): string {
   const pa = encodeURIComponent(upiId.trim());
@@ -81,6 +83,12 @@ export async function exportInvoicePdf(
   const paper = paperSizeOverride || cfg.defaultPaperSize || '80mm';
   const [widthMm, heightMm] = getPaperDimensionsMm(paper, cfg.customWidthMm);
   const isThermal = paper === '58mm' || paper === '80mm' || (paper === 'custom' && widthMm <= 95);
+  const layout = createReceiptLayoutModel(
+    invoice,
+    tenant,
+    cfg,
+    paper === '58mm' || (paper === 'custom' && widthMm <= 60) ? '58mm' : '80mm'
+  );
 
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -120,116 +128,192 @@ export async function exportInvoicePdf(
   const ensureSpace = (required: number) => {
     if (y + required > pageBottom) addContinuationPage();
   };
+  const addExtraArtwork = (placement: 'header-right' | 'beside-total' | 'footer') => {
+    if (layout.artwork.placement !== placement || !layout.artwork.dataUrl.startsWith('data:image/')) return;
+    try {
+      const image = doc.getImageProperties(layout.artwork.dataUrl);
+      if (!image.width || !image.height) return;
+      const imageWidth = Math.min(contentWidth * 0.42, Math.max(8, layout.artwork.widthPx * 0.26));
+      const imageHeight = imageWidth * image.height / image.width;
+      ensureSpace(imageHeight + 2);
+      const imageX = placement === 'footer'
+        ? (widthMm - imageWidth) / 2
+        : widthMm - margin - imageWidth;
+      const format = layout.artwork.dataUrl.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
+      doc.addImage(layout.artwork.dataUrl, format, imageX, y, imageWidth, imageHeight);
+      y += imageHeight + 2;
+    } catch {
+      // Invalid or unsupported optional artwork must not break receipt export.
+    }
+  };
 
   doc.setFont(pdfFont, 'bold');
   doc.setTextColor(15, 23, 42);
 
-  // Optional logo in PDF when uploaded PNG data URL is present
-  if (cfg.showLogo && cfg.logoMode === 'uploaded_png' && cfg.logoDataUrl.startsWith('data:image/')) {
+  // Header uses the same shared receipt model as preview and ESC/POS.
+  if (layout.header.showLogo && layout.header.logoMode === 'uploaded_png' && layout.header.logoDataUrl.startsWith('data:image/')) {
     try {
-      const logoW = Math.min(contentWidth * 0.45, Math.max(8, cfg.logoWidthPx * 0.26));
-      const logoH = Math.min(28, Math.max(8, cfg.logoHeightPx * 0.26));
+      const logoW = Math.min(contentWidth * 0.45, Math.max(8, layout.header.logoWidthPx * 0.26));
+      const logoH = Math.min(28, Math.max(8, layout.header.logoHeightPx * 0.26));
       let logoX = margin + (contentWidth - logoW) / 2;
-      if (cfg.logoPlacement === 'top-left' || cfg.logoPlacement === 'header-split') logoX = margin;
-      if (cfg.logoPlacement === 'top-right') logoX = widthMm - margin - logoW;
-      doc.addImage(cfg.logoDataUrl, 'PNG', logoX, y, logoW, logoH);
+      if (layout.header.logoPlacement === 'top-left' || layout.header.logoPlacement === 'header-split') logoX = margin;
+      if (layout.header.logoPlacement === 'top-right') logoX = widthMm - margin - logoW;
+      doc.addImage(layout.header.logoDataUrl, 'PNG', logoX, y, logoW, logoH);
       y += logoH + 3;
     } catch {
-      // Skip invalid image data safely
+      // Skip invalid image data safely.
     }
+  } else if (layout.header.showLogo && layout.header.logoMode !== 'uploaded_png') {
+    const monogram = (layout.header.logoMonogramText || 'BP').slice(0, 4).toUpperCase();
+    doc.setDrawColor(0, 0, 0);
+    doc.circle(widthMm / 2, y + 4, 4, 'S');
+    doc.setFont(pdfFont, 'bold');
+    doc.setFontSize(baseFs * 0.8);
+    doc.text(monogram, widthMm / 2, y + 5, { align: 'center' });
+    y += 11;
   }
 
-  // Invoice Super Title
-  if (cfg.invoiceTitle) {
+  if (layout.header.invoiceTitle) {
+    doc.setFont(pdfFont, cfg.headerBold ? 'bold' : 'normal');
     doc.setFontSize(baseFs);
-    doc.text(cfg.headerUppercase ? cfg.invoiceTitle.toUpperCase() : cfg.invoiceTitle, widthMm / 2, y, {
-      align: 'center',
-    });
+    doc.text(cfg.headerUppercase ? layout.header.invoiceTitle.toUpperCase() : layout.header.invoiceTitle, widthMm / 2, y, { align: 'center' });
     y += 4;
   }
 
-  // Business Name
-  doc.setFontSize(baseFs * 1.45);
-  doc.text(tenant.businessName || 'BizBill Pro Store', widthMm / 2, y, { align: 'center' });
-  y += isThermal ? 4.5 : 6;
+  if (layout.header.businessName) {
+    doc.setFont(pdfFont, cfg.headerBold ? 'bold' : 'normal');
+    doc.setFontSize(baseFs * 1.45);
+    doc.text(layout.header.businessName, widthMm / 2, y, { align: 'center' });
+    y += isThermal ? 4.5 : 6;
+  }
 
   doc.setFont(pdfFont, 'normal');
   doc.setFontSize(baseFs * 0.9);
-  if (cfg.businessTagline) {
-    doc.text(cfg.businessTagline, widthMm / 2, y, { align: 'center' });
+  if (layout.header.tagline) {
+    doc.text(layout.header.tagline, widthMm / 2, y, { align: 'center' });
     y += 3.5;
   }
-  if (tenant.address) {
-    const addrLines = doc.splitTextToSize(tenant.address, contentWidth);
+  if (layout.header.address) {
+    const addrLines = doc.splitTextToSize(layout.header.address, contentWidth);
     doc.text(addrLines, widthMm / 2, y, { align: 'center' });
     y += addrLines.length * 3.5;
   }
-  const contactLine = [tenant.phone ? `Ph: ${tenant.phone}` : '', cfg.showGstin && tenant.gstin ? `GSTIN: ${tenant.gstin}` : '']
-    .filter(Boolean)
-    .join(' | ');
+  const contactLine = [
+    layout.header.phone ? `Ph: ${layout.header.phone}` : '',
+    layout.header.gstin ? `GSTIN: ${layout.header.gstin}` : '',
+  ].filter(Boolean).join(' | ');
   if (contactLine) {
     doc.text(contactLine, widthMm / 2, y, { align: 'center' });
     y += 4;
   }
+  if (layout.header.promoBanner) {
+    ensureSpace(6);
+    doc.setDrawColor(0, 0, 0);
+    doc.line(margin, y, widthMm - margin, y);
+    y += 3;
+    doc.setFont(pdfFont, 'bold');
+    doc.text(layout.header.promoBanner, widthMm / 2, y, { align: 'center' });
+    y += 4;
+  }
+  addExtraArtwork('header-right');
 
   doc.setDrawColor(180, 180, 180);
   doc.line(margin, y, widthMm - margin, y);
   y += 4;
 
-  // Invoice Meta
+  // Invoice metadata and cashier fields are shared with the thermal receipt.
   doc.setFontSize(baseFs * 0.9);
-  doc.text(`Bill: ${invoice.invoiceNumber}`, margin, y);
-  doc.text(formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat), widthMm - margin, y, {
-    align: 'right',
-  });
+  doc.text(`Bill: ${layout.invoiceMeta.number}`, margin, y);
+  doc.text(
+    [layout.invoiceMeta.date, layout.invoiceMeta.time].filter(Boolean).join(' '),
+    widthMm - margin,
+    y,
+    { align: 'right' }
+  );
   y += 4;
-
-  if (cfg.showCustomerDetails) {
-    doc.text(`Cust: ${invoice.customerName || 'Walk-in'}`, margin, y);
-    if (cfg.showCashierName && invoice.cashierName) {
-      doc.text(`Cashier: ${invoice.cashierName}`, widthMm - margin, y, { align: 'right' });
-    }
+  if (layout.invoiceMeta.customerName) {
+    doc.text(`Cust: ${layout.invoiceMeta.customerName}`, margin, y);
     y += 4;
-    if (invoice.customerPhone) {
-      doc.text(`Ph: ${invoice.customerPhone}`, margin, y);
-      y += 3.8;
-    }
-    if (invoice.customerGstin) {
-      doc.text(`Cust GSTIN: ${invoice.customerGstin}`, margin, y);
-      y += 3.8;
-    }
+  }
+  if (layout.invoiceMeta.customerPhone) {
+    doc.text(`Phone: ${layout.invoiceMeta.customerPhone}`, margin, y);
+    y += 3.8;
+  }
+  if (layout.invoiceMeta.customerGstin) {
+    doc.text(`Cust GSTIN: ${layout.invoiceMeta.customerGstin}`, margin, y);
+    y += 3.8;
+  }
+  if (layout.invoiceMeta.cashierName) {
+    ensureSpace(4);
+    doc.text(`Cashier: ${layout.invoiceMeta.cashierName}`, widthMm - margin, y, { align: 'right' });
+    y += 4;
   }
 
   doc.line(margin, y, widthMm - margin, y);
   y += 4;
 
-  // Items Header
+  // PDF rows are rendered from the same normalized item model as preview and ESC/POS.
   doc.setFont(pdfFont, 'bold');
-  doc.text('Item', margin, y);
-  doc.text('Qty x Rate', widthMm - margin - (isThermal ? 16 : 32), y, { align: 'right' });
-  doc.text('Amt', widthMm - margin, y, { align: 'right' });
+  const thermalSixColumns = layout.paperWidth === '80mm' && paper === '80mm';
+  const serialX = margin + 5;
+  const itemX = margin + 7;
+  const qtyX = margin + contentWidth * 0.61;
+  const mrpX = margin + contentWidth * 0.72;
+  const rateX = margin + contentWidth * 0.85;
+  const amountX = widthMm - margin;
+  const tableTopY = y - 1;
+  if (thermalSixColumns) {
+    doc.text('NO.', serialX, y, { align: 'right' });
+    doc.text('ITEM', itemX, y);
+    doc.text('QTY', qtyX, y, { align: 'right' });
+    doc.text('MRP', mrpX, y, { align: 'right' });
+    doc.text('RATE', rateX, y, { align: 'right' });
+    doc.text('AMOUNT', amountX, y, { align: 'right' });
+  } else {
+    doc.text('ITEM', margin, y);
+    doc.text('QTY x RATE', widthMm - margin - (isThermal ? 16 : 32), y, { align: 'right' });
+    doc.text('AMOUNT', amountX, y, { align: 'right' });
+  }
   y += 3.5;
-  doc.line(margin, y, widthMm - margin, y);
+  doc.line(margin, y, amountX, y);
   y += 3.5;
 
-  // Line items: wrap long names and continue cleanly onto additional pages.
   doc.setFont(pdfFont, 'normal');
-  for (const item of invoice.items) {
-    const title = cfg.showHsn && item.hsn ? `${item.productName} [${item.hsn}]` : item.productName;
-    const wrapped = doc.splitTextToSize(title, contentWidth * 0.55);
+  for (let index = 0; index < layout.items.length; index += 1) {
+    const item = layout.items[index];
+    const titleWidth = thermalSixColumns ? contentWidth * 0.43 : contentWidth * 0.55;
+    const wrapped = doc.splitTextToSize(item.name, titleWidth);
     for (let lineIndex = 0; lineIndex < wrapped.length; lineIndex += 1) {
       ensureSpace(4);
-      doc.text(wrapped[lineIndex], margin, y);
+      if (lineIndex === 0 && thermalSixColumns) {
+        doc.text(String(index + 1), serialX, y, { align: 'right' });
+      }
+      doc.text(wrapped[lineIndex], thermalSixColumns ? itemX : margin, y);
       if (lineIndex === 0) {
-        doc.text(
-          `${formatQty(item.enteredQty, item.enteredUnit)} x ${item.unitPrice.toFixed(2)}`,
-          widthMm - margin - (isThermal ? 16 : 32),
-          y,
-          { align: 'right' }
-        );
-        doc.text(item.lineTotal.toFixed(2), widthMm - margin, y, { align: 'right' });
+        if (thermalSixColumns) {
+          doc.text(item.quantity, qtyX, y, { align: 'right' });
+          doc.text(item.mrp.toFixed(2), mrpX, y, { align: 'right' });
+          doc.text(item.rate.toFixed(2), rateX, y, { align: 'right' });
+        } else {
+          doc.text(`${item.quantity} x ${item.rate.toFixed(2)}`, widthMm - margin - (isThermal ? 16 : 32), y, { align: 'right' });
+        }
+        doc.text(item.amount.toFixed(2), amountX, y, { align: 'right' });
       }
       y += 3.8;
+    }
+    if (item.metadata.length) {
+      ensureSpace(3.5);
+      doc.setFontSize(baseFs * 0.78);
+      doc.text(item.metadata.join(' | '), thermalSixColumns ? itemX : margin + 2, y);
+      doc.setFontSize(baseFs * 0.9);
+      y += 3.5;
+    }
+  }
+  if (thermalSixColumns) {
+    const tableBottomY = y;
+    doc.setDrawColor(0, 0, 0);
+    for (const x of [margin + 6, qtyX + 1, mrpX + 1, rateX + 1]) {
+      doc.line(x, tableTopY, x, tableBottomY);
     }
   }
 
@@ -238,7 +322,7 @@ export async function exportInvoicePdf(
   doc.line(margin, y, widthMm - margin, y);
   y += 4;
 
-  // Totals
+  // Totals and split payments come from the shared receipt content model.
   const row = (label: string, value: string, bold = false) => {
     ensureSpace(bold ? 5 : 4);
     doc.setFont(pdfFont, bold ? 'bold' : 'normal');
@@ -247,36 +331,35 @@ export async function exportInvoicePdf(
     y += bold ? 5 : 4;
   };
 
-  row('Subtotal', `Rs. ${invoice.subtotal.toFixed(2)}`);
-  if (invoice.itemDiscountTotal + invoice.billDiscount > 0) {
-    row('Total Discount', `-Rs. ${(invoice.itemDiscountTotal + invoice.billDiscount).toFixed(2)}`);
-  }
-  if (cfg.showGstBreakup && invoice.taxTotal > 0) {
-    row('Taxable Value', `Rs. ${invoice.taxableTotal.toFixed(2)}`);
-    if (invoice.isInterState) {
-      row('IGST', `Rs. ${invoice.igstTotal.toFixed(2)}`);
-    } else {
-      row('CGST', `Rs. ${invoice.cgstTotal.toFixed(2)}`);
-      row('SGST', `Rs. ${invoice.sgstTotal.toFixed(2)}`);
-    }
+  for (const total of layout.totals) {
+    const value = total.amount < 0
+      ? `-Rs. ${Math.abs(total.amount).toFixed(2)}`
+      : `Rs. ${total.amount.toFixed(2)}`;
+    row(total.label, value);
   }
   doc.line(margin, y - 1, widthMm - margin, y - 1);
   y += 2;
   doc.setFontSize(baseFs * 1.2);
-  row('GRAND TOTAL', `Rs. ${invoice.grandTotal.toFixed(2)}`, true);
+  row('GRAND TOTAL', `Rs. ${layout.grandTotal.toFixed(2)}`, true);
   doc.setFontSize(baseFs * 0.9);
-  row(`Paid (${invoice.paymentMethod.toUpperCase()})`, `Rs. ${invoice.amountPaid.toFixed(2)}`);
-  if (invoice.balanceDue > 0) {
-    row('Balance Due', `Rs. ${invoice.balanceDue.toFixed(2)}`, true);
+  addExtraArtwork('beside-total');
+  for (const payment of layout.payments) {
+    row(payment.label, `${payment.amount < 0 ? '-' : ''}Rs. ${Math.abs(payment.amount).toFixed(2)}`, Boolean(payment.emphasized));
   }
 
-  // Optional UPI QR
-  if (cfg.showUpiQr && tenant.upiId && invoice.grandTotal > 0) {
-    const qrAmount = invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal;
+  if (layout.savings > 0) {
+    ensureSpace(5);
+    doc.setFont(pdfFont, 'bold');
+    doc.text(`You Saved Rs. ${layout.savings.toFixed(2)} on MRP!`, widthMm / 2, y, { align: 'center' });
+    doc.setFont(pdfFont, 'normal');
+    y += 5;
+  }
+  // UPI QR visibility, amount and merchant details are shared with preview/ESC-POS.
+  if (layout.upi.visible) {
     const qrDataUrl = await generateUpiQrDataUrl(
-      tenant.upiId,
-      tenant.upiMerchantName || tenant.businessName,
-      qrAmount,
+      layout.upi.id,
+      layout.upi.merchantName,
+      layout.upi.amount,
       invoice.invoiceNumber
     );
     const qrSize = isThermal ? 22 : 28;
@@ -286,27 +369,110 @@ export async function exportInvoicePdf(
       doc.addImage(qrDataUrl, 'PNG', (widthMm - qrSize) / 2, y, qrSize, qrSize);
       y += qrSize + 4;
       doc.setFont(pdfFont, 'normal');
-      doc.text(`Scan UPI QR: ${tenant.upiId}`, widthMm / 2, y, { align: 'center' });
+      doc.text(`Scan UPI QR: ${layout.upi.id}`, widthMm / 2, y, { align: 'center' });
       y += 4;
     }
   }
 
-  if (cfg.thankYouMessage) {
+  if (layout.signature.visible) {
+    ensureSpace(16);
+    y += 7;
+    doc.line(widthMm - margin - 30, y, widthMm - margin, y);
+    y += 4;
+    doc.setFont(pdfFont, 'normal');
+    doc.text(layout.signature.label, widthMm - margin - 15, y, { align: 'center' });
+    y += 4;
+  }
+  if (layout.note) {
+    ensureSpace(6);
+    doc.setFont(pdfFont, 'bold');
+    doc.text('Note:', margin, y);
+    doc.setFont(pdfFont, 'normal');
+    const noteLines = doc.splitTextToSize(layout.note, contentWidth - 10);
+    doc.text(noteLines, margin + 10, y);
+    y += Math.max(4, noteLines.length * 3.5);
+  }
+
+  // Footer artwork precedes the invoice barcode, matching preview/ESC-POS.
+  addExtraArtwork('footer');
+
+  // Invoice barcode is the last bill element immediately before footer text.
+  if (invoice.invoiceNumber?.trim()) {
+    try {
+      const barcodeCanvas = document.createElement('canvas');
+      JsBarcode(barcodeCanvas, invoice.invoiceNumber.trim(), {
+        format: 'CODE128',
+        displayValue: true,
+        width: 2,
+        height: 44,
+        margin: 4,
+        font: 'monospace',
+        fontSize: 12,
+        textMargin: 2,
+        background: '#FFFFFF',
+        lineColor: '#000000',
+      });
+      const barcodeWidth = Math.min(contentWidth * 0.88, isThermal ? 54 : 100);
+      const barcodeHeight = Math.max(10, barcodeWidth * (barcodeCanvas.height / barcodeCanvas.width));
+      ensureSpace(barcodeHeight + 4);
+      doc.setDrawColor(0, 0, 0);
+      doc.line(margin, y, widthMm - margin, y);
+      y += 2;
+      doc.addImage(
+        barcodeCanvas.toDataURL('image/png'),
+        'PNG',
+        (widthMm - barcodeWidth) / 2,
+        y,
+        barcodeWidth,
+        barcodeHeight
+      );
+      y += barcodeHeight + 3;
+    } catch {
+      // A barcode rendering failure must not prevent receipt download.
+    }
+  }
+
+  if (layout.footer.thankYou) {
     ensureSpace(7);
     y += 2;
     doc.setFont(pdfFont, 'bold');
-    doc.text(cfg.thankYouMessage, widthMm / 2, y, { align: 'center' });
+    doc.text(layout.footer.thankYou, widthMm / 2, y, { align: 'center' });
     y += 4;
   }
-  if (cfg.termsText) {
+  if (layout.footer.terms) {
     doc.setFont(pdfFont, 'normal');
     doc.setFontSize(baseFs * 0.78);
-    const termsLines = doc.splitTextToSize(cfg.termsText, contentWidth);
+    const termsLines = doc.splitTextToSize(layout.footer.terms, contentWidth);
     for (const line of termsLines) {
       ensureSpace(4);
       doc.text(line, widthMm / 2, y, { align: 'center' });
       y += 3.5;
     }
+  }
+  if (layout.footer.note) {
+    doc.setFont(pdfFont, 'normal');
+    doc.setFontSize(baseFs * 0.78);
+    const footerLines = doc.splitTextToSize(layout.footer.note, contentWidth);
+    for (const line of footerLines) {
+      ensureSpace(4);
+      doc.text(line, widthMm / 2, y, { align: 'center' });
+      y += 3.5;
+    }
+  }
+
+  if (layout.stampLabel) {
+    ensureSpace(14);
+    const stampWidth = Math.min(contentWidth * 0.72, Math.max(30, layout.stampLabel.length * 4.4));
+    const stampHeight = 10;
+    const stampX = (widthMm - stampWidth) / 2;
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.7);
+    doc.rect(stampX, y - 7, stampWidth, stampHeight);
+    doc.setFont(pdfFont, 'bold');
+    doc.setFontSize(Math.max(8, Math.min(15, 150 / Math.max(4, layout.stampLabel.length))));
+    doc.text(layout.stampLabel.toUpperCase(), widthMm / 2, y, { align: 'center' });
+    doc.setFont(pdfFont, 'normal');
+    y += 9;
   }
 
   if (delivery === 'print') {

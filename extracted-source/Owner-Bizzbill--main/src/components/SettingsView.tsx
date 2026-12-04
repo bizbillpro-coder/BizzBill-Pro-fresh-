@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
 import {
   CloudUpload,
   Download,
@@ -20,6 +21,7 @@ import {
   generateSampleScaleBarcode,
 } from '../engines/barcodeScale';
 import { formatINR, getTodayIST } from '../engines/financial';
+import { auth } from '../lib/firebase';
 import { triggerJsonDownload } from '../engines/offlineSync';
 import {
   createScaleAdapter,
@@ -34,6 +36,7 @@ import {
 import { PWAInstallButton } from './PWAInstallButton';
 import { ReceiptPreview } from './ReceiptPreview';
 import { ThermalPrinterSettings } from './ThermalPrinterSettings';
+import { useThermalPrinter } from '../context/ThermalPrinterContext';
 import type {
   BarcodeScaleRule,
   BorderArtworkStyle,
@@ -42,7 +45,6 @@ import type {
   LogoPlacement,
   Product,
   ReceiptConfig,
-  ReceiptPaperSize,
   RegionalConfig,
   ScaleConfig,
   StampPreset,
@@ -52,6 +54,7 @@ import type {
 export type SettingsSubTab = 'receipt' | 'printer' | 'scale' | 'profile' | 'offline' | 'regional';
 
 interface SettingsViewProps {
+  isActive?: boolean;
   tenant: Tenant;
   products: Product[];
   invoices: Invoice[];
@@ -90,6 +93,7 @@ function compressImageFileToDataUrl(file: File, maxDim = 280): Promise<string> {
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
+  isActive = true,
   tenant,
   products,
   invoices,
@@ -102,12 +106,80 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSyncComplete,
 }) => {
   const [subTab, setSubTab] = useState<SettingsSubTab>(initialSubTab || 'receipt');
+  const subTabHistoryRef = useRef<SettingsSubTab[]>([]);
+  const navigateSettingsTo = (next: SettingsSubTab) => {
+    if (next === subTab) return;
+    subTabHistoryRef.current.push(subTab);
+    setSubTab(next);
+  };
+
+  useEffect(() => {
+    if (!isActive) return;
+    const handleNestedBack = (event: Event) => {
+      if (!subTabHistoryRef.current.length) return;
+      event.preventDefault();
+      setSubTab(subTabHistoryRef.current.pop()!);
+    };
+    window.addEventListener('bizbill:back', handleNestedBack);
+    return () => window.removeEventListener('bizbill:back', handleNestedBack);
+  }, [isActive]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordMessage, setPasswordMessage] = useState('');
+  const [passwordError, setPasswordError] = useState('');
 
   useEffect(() => {
     if (initialSubTab) setSubTab(initialSubTab);
   }, [initialSubTab]);
+
+  const handleChangeOwnPassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const currentUser = auth.currentUser;
+    if (!currentUser?.email || !currentUser.providerData.some((provider) => provider.providerId === 'password')) {
+      setPasswordError('This login does not use an in-app password. Manage it through the linked sign-in provider.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordError('Use at least 8 characters for the new password.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError('The new password and confirmation do not match.');
+      return;
+    }
+    if (currentPassword === newPassword) {
+      setPasswordError('Choose a new password different from your current password.');
+      return;
+    }
+
+    setPasswordSaving(true);
+    setPasswordError('');
+    setPasswordMessage('');
+    try {
+      const credential = EmailAuthProvider.credential(currentUser.email, currentPassword);
+      await reauthenticateWithCredential(currentUser, credential);
+      await updatePassword(currentUser, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setPasswordMessage('Your login password was updated successfully.');
+    } catch (error) {
+      const code = (error as { code?: string })?.code;
+      setPasswordError(
+        code === 'auth/wrong-password' || code === 'auth/invalid-credential'
+          ? 'Current password is incorrect.'
+          : error instanceof Error
+            ? error.message
+            : 'Password could not be changed. Please try again.'
+      );
+    } finally {
+      setPasswordSaving(false);
+    }
+  };
 
   // Editable drafts
   const [profile, setProfile] = useState({
@@ -124,6 +196,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   });
 
   const [receiptCfg, setReceiptCfg] = useState<ReceiptConfig>(tenant.receiptConfig);
+  const { config: activePrinterConfig } = useThermalPrinter();
   const [scaleCfg, setScaleCfg] = useState<ScaleConfig>(tenant.scaleConfig);
   const [rules, setRules] = useState<BarcodeScaleRule[]>(tenant.barcodeScaleRules);
   const [regionalCfg, setRegionalCfg] = useState<RegionalConfig>(tenant.regionalConfig);
@@ -234,6 +307,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     return { ...res, matchedProd };
   }, [testBarcodeInput, rules, products]);
 
+  const hasUnsavedSettings = useMemo(() => {
+    const originalProfile = {
+      businessName: tenant.businessName,
+      businessType: tenant.businessType,
+      gstin: tenant.gstin,
+      phone: tenant.phone,
+      email: tenant.email,
+      address: tenant.address,
+      state: tenant.state,
+      upiId: tenant.upiId,
+      upiMerchantName: tenant.upiMerchantName,
+      invoicePrefix: tenant.invoicePrefix,
+    };
+    return (
+      JSON.stringify(profile) !== JSON.stringify(originalProfile) ||
+      JSON.stringify(receiptCfg) !== JSON.stringify(tenant.receiptConfig) ||
+      JSON.stringify(scaleCfg) !== JSON.stringify(tenant.scaleConfig) ||
+      JSON.stringify(rules) !== JSON.stringify(tenant.barcodeScaleRules) ||
+      JSON.stringify(regionalCfg) !== JSON.stringify(tenant.regionalConfig)
+    );
+  }, [profile, receiptCfg, scaleCfg, rules, regionalCfg, tenant]);
+
+  // Warn before a browser/WebView refresh or close if any settings draft is unsaved.
+  useEffect(() => {
+    if (!hasUnsavedSettings) return;
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [hasUnsavedSettings]);
+
   const showSaved = (msg: string) => {
     setMessage(msg);
     setTimeout(() => setMessage(''), 3000);
@@ -333,7 +439,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             key={key}
             type="button"
-            onClick={() => setSubTab(key)}
+            onClick={() => navigateSettingsTo(key)}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
               subTab === key
                 ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
@@ -468,22 +574,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <h4 className="font-semibold text-sm text-slate-900 dark:text-white border-b border-slate-200 dark:border-slate-800 pb-2">
                 2. Receipt Paper & Printable Heading
               </h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="flex flex-col gap-1 font-medium">
-                  Default Paper Size (PDF / document printing)
-                  <select
-                    value={receiptCfg.defaultPaperSize}
-                    onChange={(e) => setReceiptCfg({ ...receiptCfg, defaultPaperSize: e.target.value as ReceiptPaperSize })}
-                    className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
-                  >
-                    <option value="58mm">58mm Thermal Roll</option>
-                    <option value="80mm">80mm Thermal Roll</option>
-                    <option value="A5">A5 Half-Sheet</option>
-                    <option value="A4">A4 Full GST Tax Invoice</option>
-                    <option value="custom">Custom Width (mm)</option>
-                  </select>
-                </label>
-              </div>
+              <p className="text-[11px] text-slate-500">
+                Paper width follows the active setting in Thermal Printer. The preview uses that same 58mm / 80mm width as the physical print.
+              </p>
               <div className="flex flex-wrap items-center gap-4 pt-1">
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={receiptCfg.headerBold}
@@ -639,6 +732,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 {(
                   [
+                    ['showShopName', 'Show Shop Name'],
                     ['showGstin', 'Show GSTIN'],
                     ['showHsn', 'Show HSN Codes'],
                     ['showGstBreakup', 'GST Breakup'],
@@ -669,7 +763,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   void persistPatch(
                     { receiptConfig: receiptCfg },
                     'RECEIPT_DESIGN_UPDATED',
-                    `Updated printable receipt content, logo (${receiptCfg.showLogo ? receiptCfg.logoPlacement : 'off'}), paper (${receiptCfg.defaultPaperSize})`
+                    `Updated printable receipt content, logo (${receiptCfg.showLogo ? receiptCfg.logoPlacement : 'off'}), active printer paper (${activePrinterConfig.paperWidth})`
                   )
                 }
                 className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 inline-flex items-center justify-center gap-1.5"
@@ -689,8 +783,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               invoice={sampleInvoice}
               tenant={{ ...tenant, ...profile, receiptConfig: receiptCfg }}
               configOverride={receiptCfg}
-              paperSizeOverride={receiptCfg.defaultPaperSize}
-              onOpenPrinterSettings={() => setSubTab('printer')}
+              paperSizeOverride={activePrinterConfig.paperWidth}
+              onOpenPrinterSettings={() => navigateSettingsTo('printer')}
             />
           </div>
         </div>
@@ -873,7 +967,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="flex gap-1">
                       <input
                         type="number"
-                        value={r.productCodeStart}
+                        value={r.productCodeStart === 0 ? '' : r.productCodeStart}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
@@ -885,11 +979,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       />
                       <input
                         type="number"
-                        value={r.productCodeLength}
+                        value={r.productCodeLength === 0 ? '' : r.productCodeLength}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
-                              i === idx ? { ...x, productCodeLength: parseInt(e.target.value, 10) || 1 } : x
+                              i === idx ? { ...x, productCodeLength: parseInt(e.target.value, 10) || 0 } : x
                             )
                           )
                         }
@@ -902,7 +996,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="flex gap-1">
                       <input
                         type="number"
-                        value={r.valueStart}
+                        value={r.valueStart === 0 ? '' : r.valueStart}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
@@ -914,11 +1008,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       />
                       <input
                         type="number"
-                        value={r.valueLength}
+                        value={r.valueLength === 0 ? '' : r.valueLength}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
-                              i === idx ? { ...x, valueLength: parseInt(e.target.value, 10) || 1 } : x
+                              i === idx ? { ...x, valueLength: parseInt(e.target.value, 10) || 0 } : x
                             )
                           )
                         }
@@ -926,7 +1020,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       />
                       <input
                         type="number"
-                        value={r.decimalPlaces}
+                        value={r.decimalPlaces === 0 ? '' : r.decimalPlaces}
                         onChange={(e) =>
                           setRules((prev) =>
                             prev.map((x, i) =>
@@ -1104,7 +1198,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-4 flex items-center justify-between">
             <div>
               <div className="font-semibold text-slate-900 dark:text-white">
-                Pending Offline Outbox Items: {pendingSyncCount}
+                Pending Offline Outbox Items: {pendingSyncCount < 0 ? 'Status unavailable' : pendingSyncCount}
               </div>
               <p className="text-slate-500 mt-0.5">
                 Invoices created while offline are stored safely in IndexedDB with unique idempotency keys to prevent duplicates.
@@ -1153,7 +1247,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       )}
 
-      {/* TAB 5: REGIONAL, LANGUAGE, THEME & SUBSCRIPTION */}
+      {/* TAB 5: REGIONAL, LANGUAGE & THEME */}
       {subTab === 'regional' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
@@ -1211,22 +1305,47 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           </div>
 
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+            <div>
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white">Change Your Login Password</h4>
+              <p className="mt-1 text-xs text-slate-500">Update the password for your own shop-owner or staff login. This does not change other users' passwords.</p>
+            </div>
+            {auth.currentUser?.providerData.some((provider) => provider.providerId === 'password') ? (
+              <form onSubmit={handleChangeOwnPassword} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1 text-xs font-medium">
+                  Current password
+                  <input type="password" autoComplete="current-password" required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+                </label>
+                <span />
+                <label className="flex flex-col gap-1 text-xs font-medium">
+                  New password
+                  <input type="password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+                </label>
+                <label className="flex flex-col gap-1 text-xs font-medium">
+                  Confirm new password
+                  <input type="password" autoComplete="new-password" minLength={8} required value={confirmNewPassword} onChange={(e) => setConfirmNewPassword(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+                </label>
+                <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+                  <button type="submit" disabled={passwordSaving} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50">
+                    {passwordSaving ? 'Updating...' : 'Update My Password'}
+                  </button>
+                  {passwordMessage && <span className="text-xs text-emerald-600">{passwordMessage}</span>}
+                  {passwordError && <span className="text-xs text-rose-600">{passwordError}</span>}
+                </div>
+              </form>
+            ) : (
+              <p className="text-xs text-slate-500">This account uses a linked sign-in provider. Change its password with that provider.</p>
+            )}
+          </div>
+
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-2.5">
-            <h4 className="text-sm font-bold text-slate-900 dark:text-white">Active Subscription</h4>
-            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-              <span className="text-slate-500">Plan Tier</span>
-              <span className="font-semibold uppercase">{tenant.planType.replace('_', ' ')}</span>
-            </div>
-            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-              <span className="text-slate-500">Account Status</span>
-              <span className="font-semibold capitalize text-emerald-600">{tenant.planStatus}</span>
-            </div>
-            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-              <span className="text-slate-500">Valid Until</span>
-              <span className="font-mono">{tenant.subscriptionEndsAt || 'Active'}</span>
-            </div>
-            <div className="flex justify-between py-1.5">
-              <span className="text-slate-500">Tenant Workspace ID</span>
+            <h4 className="text-sm font-bold text-slate-900 dark:text-white">Account Support</h4>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              Subscription plans, fees, expiry dates and renewals are managed only by the BizBill Pro administrator.
+              Shop owners and staff cannot view or change subscription records inside this workspace. Contact your administrator for renewal or account assistance.
+            </p>
+            <div className="flex justify-between pt-1.5 border-t border-slate-100 dark:border-slate-800">
+              <span className="text-slate-500">Workspace ID</span>
               <span className="font-mono text-[11px]">{tenant.id}</span>
             </div>
           </div>

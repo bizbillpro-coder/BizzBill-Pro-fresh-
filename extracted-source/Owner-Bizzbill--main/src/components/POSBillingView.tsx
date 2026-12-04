@@ -45,8 +45,10 @@ import {
   createInvoiceWithStockUpdate,
   makeId,
   recordAuditLog,
+  removeHeldInvoiceAfterResume,
   saveCustomer,
 } from '../services/firestoreService';
+import { loadOfflineCache, saveOfflineCache } from '../engines/offlineSync';
 import { ReceiptPreview } from './ReceiptPreview';
 import type {
   Customer,
@@ -62,6 +64,7 @@ import type {
 } from '../types';
 
 interface POSBillingViewProps {
+  isActive?: boolean;
   tenant: Tenant;
   products: Product[];
   customers: Customer[];
@@ -74,6 +77,7 @@ interface POSBillingViewProps {
 }
 
 export const POSBillingView: React.FC<POSBillingViewProps> = ({
+  isActive = true,
   tenant,
   products,
   customers,
@@ -87,7 +91,14 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [cart, setCart] = useState<InvoiceLineItem[]>([]);
+  const [posDraftLoaded, setPosDraftLoaded] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
+  const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>({});
+  const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
+  const [discountDrafts, setDiscountDrafts] = useState<Record<string, string>>({});
+  const [billDiscountDraft, setBillDiscountDraft] = useState<string | null>(null);
+  const [amountPaidDraft, setAmountPaidDraft] = useState<string | null>(null);
+  const [splitAmountDrafts, setSplitAmountDrafts] = useState<Record<number, string>>({});
   const [billCustomerName, setBillCustomerName] = useState('');
   const [billCustomerPhone, setBillCustomerPhone] = useState('');
   const [billCustomerGstin, setBillCustomerGstin] = useState('');
@@ -96,6 +107,35 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const [billDiscount, setBillDiscount] = useState(0);
   const [notes, setNotes] = useState('');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Persist the in-progress cart locally so an app restart or process kill
+  // does not silently discard an unfinished bill.
+  useEffect(() => {
+    let active = true;
+    setPosDraftLoaded(false);
+    void loadOfflineCache<{ items: InvoiceLineItem[]; billDiscount: number }>(tenant.id, 'posDraft')
+      .then((draft) => {
+        if (!active) return;
+        if (draft?.items?.length) {
+          const available = products.length ? new Set(products.map((product) => product.id)) : null;
+          const restored = available
+            ? draft.items.filter((item) => available.has(item.productId))
+            : draft.items;
+          setCart(restored);
+          setBillDiscount(Number.isFinite(draft.billDiscount) ? Math.max(0, draft.billDiscount) : 0);
+        }
+        setPosDraftLoaded(true);
+      })
+      .catch(() => {
+        if (active) setPosDraftLoaded(true);
+      });
+    return () => { active = false; };
+  }, [tenant.id]);
+
+  useEffect(() => {
+    if (!posDraftLoaded) return;
+    void saveOfflineCache(tenant.id, 'posDraft', { items: cart, billDiscount });
+  }, [tenant.id, posDraftLoaded, cart, billDiscount]);
 
   // Weight-based billing modal (Methods A, B, C)
   const [weightProduct, setWeightProduct] = useState<Product | null>(null);
@@ -116,8 +156,9 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [cameraError, setCameraError] = useState('');
 
-  // Held Bills drawer
+  // Held Bills drawer. Keep the source bill until its replacement is saved.
   const [showHeldModal, setShowHeldModal] = useState(false);
+  const [resumedHeldInvoice, setResumedHeldInvoice] = useState<Invoice | null>(null);
 
   // Payment Checkout Modal
   const [showCheckout, setShowCheckout] = useState(false);
@@ -130,11 +171,42 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const [upiQrDataUrl, setUpiQrDataUrl] = useState('');
   const [upiConfirmedManually, setUpiConfirmedManually] = useState(false);
   const [savingBill, setSavingBill] = useState(false);
+  // Keep one idempotency key for the same checkout payload across network
+  // retries. A changed cart/payment/customer gets a fresh key.
+  const checkoutAttemptRef = useRef<{ fingerprint: string; key: string; date: string } | null>(null);
 
   // Completed Invoice Receipt Preview
   const [completedInvoice, setCompletedInvoice] = useState<Invoice | null>(null);
 
+  // Android hardware Back closes POS overlays in stack order before leaving POS.
+  useEffect(() => {
+    if (!isActive) return;
+    const handleNestedBack = (event: Event) => {
+      if (showCameraScanner) {
+        event.preventDefault();
+        setShowCameraScanner(false);
+      } else if (completedInvoice) {
+        event.preventDefault();
+        setCompletedInvoice(null);
+      } else if (showCheckout) {
+        event.preventDefault();
+        setShowCheckout(false);
+      } else if (showHeldModal) {
+        event.preventDefault();
+        setShowHeldModal(false);
+      } else if (weightProduct) {
+        event.preventDefault();
+        setWeightProduct(null);
+      }
+    };
+    window.addEventListener('bizbill:back', handleNestedBack);
+    return () => window.removeEventListener('bizbill:back', handleNestedBack);
+  }, [isActive, showCameraScanner, completedInvoice, showCheckout, showHeldModal, weightProduct]);
+
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const cartPanelRef = useRef<HTMLDivElement | null>(null);
+  const barcodeBufferRef = useRef('');
+  const barcodeLastKeyAtRef = useRef(0);
 
   const showNotice = (text: string, type: 'ok' | 'err' = 'ok') => {
     setToast({ text, type });
@@ -271,9 +343,36 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     };
   }, [showCheckout, paymentMethod, amountPaid, splits, tenant]);
 
-  // Keyboard shortcuts for PC POS billing counters
+  // Global keyboard-wedge scanner capture. A USB/Bluetooth scanner can add
+  // items without the cashier first focusing the product search field.
+  // Normal text fields and modal inputs keep their native keyboard behavior.
   useEffect(() => {
+    if (!isActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      const activeElement = document.activeElement as HTMLElement | null;
+      const isTextEntry = Boolean(activeElement && (
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeElement.tagName) ||
+        activeElement.isContentEditable
+      ));
+      if (!isTextEntry && !showCheckout && !weightProduct && !showCameraScanner) {
+        if (e.key === 'Enter' && barcodeBufferRef.current.length >= 3) {
+          const scannedCode = barcodeBufferRef.current;
+          barcodeBufferRef.current = '';
+          barcodeLastKeyAtRef.current = 0;
+          e.preventDefault();
+          handleBarcodeInput(scannedCode);
+          return;
+        }
+        if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
+          const now = Date.now();
+          if (now - barcodeLastKeyAtRef.current > 120) barcodeBufferRef.current = '';
+          barcodeBufferRef.current += e.key;
+          barcodeLastKeyAtRef.current = now;
+          if (barcodeBufferRef.current.length > 128) barcodeBufferRef.current = '';
+          return;
+        }
+      }
+
       if (e.key === 'F2') {
         e.preventDefault();
         searchInputRef.current?.focus();
@@ -293,9 +392,14 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  // Release the camera when the POS screen is hidden by tab navigation.
+  useEffect(() => {
+    if (!isActive && showCameraScanner) setShowCameraScanner(false);
+  }, [isActive, showCameraScanner]);
+
   // Camera barcode scanner lifecycle
   useEffect(() => {
-    if (!showCameraScanner) return;
+    if (!showCameraScanner || !isActive) return;
     let stream: MediaStream | null = null;
     let rafId = 0;
     let stopped = false;
@@ -593,6 +697,8 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const openCheckoutModal = () => {
     if (cart.length === 0) return;
     setPaymentMethod('cash');
+    setAmountPaidDraft(null);
+    setSplitAmountDrafts({});
     setAmountPaid(totals.grandTotal);
     setSplits([
       { method: 'cash', amount: roundMoney(totals.grandTotal / 2) },
@@ -606,6 +712,16 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     if (cart.length === 0) return;
     setSavingBill(true);
     try {
+      const holdFingerprint = JSON.stringify({
+        tenantId: tenant.id, items: cart, customerId: selectedCustomer?.id || '',
+        customerName: billCustomerName, customerPhone: billCustomerPhone,
+        customerGstin: billCustomerGstin, notes, isInterState,
+      });
+      const previousAttempt = checkoutAttemptRef.current;
+      const holdAttempt = previousAttempt?.fingerprint === holdFingerprint
+        ? previousAttempt
+        : { fingerprint: holdFingerprint, key: makeId('idem'), date: getTodayIST() };
+      checkoutAttemptRef.current = holdAttempt;
       const invNum = `${tenant.invoicePrefix}-HOLD-${Date.now().toString().slice(-4)}`;
       const resolvedCustomerName =
         billCustomerName.trim() || selectedCustomer?.name || 'Walk-in Customer';
@@ -618,7 +734,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
         {
           tenantId: tenant.id,
           invoiceNumber: invNum,
-          idempotencyKey: makeId('idem'),
+          idempotencyKey: holdAttempt.key,
           customerId: selectedCustomer?.id || '',
           customerName: resolvedCustomerName,
           customerPhone: resolvedCustomerPhone,
@@ -644,20 +760,28 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
           status: 'held',
           notes: notes || 'Held at POS counter',
           offlineCreated: !navigator.onLine,
-          date: getTodayIST(),
+          date: holdAttempt.date,
         },
         products,
         selectedCustomer,
         actorUid
       );
+      checkoutAttemptRef.current = null;
       onInvoiceSaved(held);
       setCart([]);
+      setQuantityDrafts({});
+      setPriceDrafts({});
+      setDiscountDrafts({});
+      setBillDiscountDraft(null);
+      setAmountPaidDraft(null);
+      setSplitAmountDrafts({});
       setBillDiscount(0);
       setNotes('');
       setSelectedCustomerId('');
       setBillCustomerName('');
       setBillCustomerPhone('');
       setBillCustomerGstin('');
+      await clearResumedHeldInvoice();
       showNotice(`Bill ${invNum} placed on hold`);
     } catch (err) {
       showNotice(err instanceof Error ? err.message : 'Failed to hold bill', 'err');
@@ -667,6 +791,14 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   };
 
   const resumeHeldBill = (held: Invoice) => {
+    checkoutAttemptRef.current = null;
+    setResumedHeldInvoice(held);
+    setQuantityDrafts({});
+    setPriceDrafts({});
+    setDiscountDrafts({});
+    setBillDiscountDraft(null);
+    setAmountPaidDraft(null);
+    setSplitAmountDrafts({});
     setCart(held.items);
     setSelectedCustomerId(held.customerId || '');
     setBillCustomerName(
@@ -679,6 +811,23 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     setNotes(held.notes || '');
     setShowHeldModal(false);
     showNotice(`Resumed ${held.invoiceNumber}`);
+  };
+
+  const clearResumedHeldInvoice = async () => {
+    const held = resumedHeldInvoice;
+    if (!held) return;
+    try {
+      await removeHeldInvoiceAfterResume(tenant.id, held);
+      // Remove the old held copy from the local invoice list immediately.
+      // If offline, its durable delete operation will finish on reconnect.
+      onInvoiceSaved({ ...held, status: 'cancelled' });
+      setResumedHeldInvoice(null);
+    } catch (error) {
+      showNotice(
+        error instanceof Error ? error.message : 'Could not remove the previous held bill. It remains safely on hold.',
+        'err'
+      );
+    }
   };
 
   const finalizeSale = async () => {
@@ -720,19 +869,30 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
 
     setSavingBill(true);
     try {
-      const invoiceNumber = `${tenant.invoicePrefix}-${tenant.invoiceCounter || 1001}`;
       const resolvedCustomerName =
         billCustomerName.trim() || selectedCustomer?.name || 'Walk-in Customer';
       const resolvedCustomerPhone = billCustomerPhone.trim() || selectedCustomer?.phone || '';
       const resolvedCustomerGstin =
         billCustomerGstin.trim().toUpperCase() || selectedCustomer?.gstin || '';
+      const checkoutFingerprint = JSON.stringify({
+        tenantId: tenant.id, items: cart, totals, paymentMethod, finalSplits,
+        finalPaid, balanceDue, customerId: selectedCustomer?.id || '',
+        customerName: resolvedCustomerName, customerPhone: resolvedCustomerPhone,
+        customerGstin: resolvedCustomerGstin, cashierName, notes, isInterState,
+      });
+      const previousAttempt = checkoutAttemptRef.current;
+      const checkoutAttempt = previousAttempt?.fingerprint === checkoutFingerprint
+        ? previousAttempt
+        : { fingerprint: checkoutFingerprint, key: makeId('idem'), date: getTodayIST() };
+      checkoutAttemptRef.current = checkoutAttempt;
+      const invoiceNumber = `${tenant.invoicePrefix}-${tenant.invoiceCounter || 1001}`;
 
       const saved = await createInvoiceWithStockUpdate(
         tenant,
         {
           tenantId: tenant.id,
           invoiceNumber,
-          idempotencyKey: makeId('idem'),
+          idempotencyKey: checkoutAttempt.key,
           customerId: selectedCustomer?.id || '',
           customerName: resolvedCustomerName,
           customerPhone: resolvedCustomerPhone,
@@ -758,17 +918,25 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
           status,
           notes,
           offlineCreated: typeof navigator !== 'undefined' ? !navigator.onLine : false,
-          date: getTodayIST(),
+          date: checkoutAttempt.date,
         },
         products,
         selectedCustomer,
         actorUid
       );
 
+      checkoutAttemptRef.current = null;
       onInvoiceSaved(saved);
+      await clearResumedHeldInvoice();
       setShowCheckout(false);
       setCompletedInvoice(saved);
       setCart([]);
+      setQuantityDrafts({});
+      setPriceDrafts({});
+      setDiscountDrafts({});
+      setBillDiscountDraft(null);
+      setAmountPaidDraft(null);
+      setSplitAmountDrafts({});
       setBillDiscount(0);
       setNotes('');
       setSelectedCustomerId('');
@@ -834,7 +1002,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search product or scan USB/Bluetooth barcode or scale label (F2)..."
+            title="Search / barcode scan (F2)" placeholder="Search product or scan USB/Bluetooth barcode or scale label (F2)..."
             className="w-full pl-9 pr-24 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
           <button
@@ -904,42 +1072,28 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
           </div>
 
           {/* Product Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[calc(100vh-250px)] overflow-y-auto pr-1">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 max-h-[calc(100vh-250px)] overflow-y-auto pr-1">
             {filteredProducts.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => handleProductClick(p)}
-                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 hover:border-emerald-500 dark:hover:border-emerald-500 transition group flex flex-col justify-between min-h-[116px]"
+                className="text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 hover:border-emerald-500 dark:hover:border-emerald-500 transition flex flex-col justify-between min-h-[88px]"
               >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white leading-snug line-clamp-2">
-                      {p.name}
+                <div className="min-w-0 w-full">
+                  <span className="block text-xs font-semibold text-slate-900 dark:text-white leading-snug line-clamp-2">
+                    {p.name}
+                  </span>
+                  {p.brand?.trim() && (
+                    <span className="block mt-0.5 text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                      {p.brand}
                     </span>
-                    {p.isWeightBased && (
-                      <Scale className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                    )}
-                  </div>
-                  <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    SKU {p.sku} · GST {p.gstRate}%
-                  </div>
+                  )}
                 </div>
-                <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-baseline justify-between gap-1 font-mono-tabular">
+                <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 font-mono-tabular">
                   <span className="text-sm font-bold text-slate-900 dark:text-white">
                     {formatINR(p.sellingPrice)}
-                    <span className="text-[11px] font-normal text-slate-500">/{p.unit}</span>
-                  </span>
-                  <span
-                    className={`text-[11px] font-medium ${
-                      p.currentStock <= 0
-                        ? 'text-rose-600 dark:text-rose-400'
-                        : p.currentStock <= p.minStock
-                        ? 'text-amber-600 dark:text-amber-400'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    {p.currentStock.toFixed(p.isWeightBased ? 2 : 0)} {p.unit}
+                    <span className="text-[10px] font-normal text-slate-500">/{p.unit}</span>
                   </span>
                 </div>
               </button>
@@ -953,7 +1107,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
         </div>
 
         {/* Right: Active Bill Cart */}
-        <div className="xl:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col">
+        <div ref={cartPanelRef} className="xl:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col">
           {/* Start of Bill: Billing Customer Details (Name, Phone, Saved Customer & GST Type) */}
           <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5 bg-slate-50/60 dark:bg-slate-950/30">
             <div className="flex flex-wrap items-center gap-2">
@@ -1070,12 +1224,24 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                       Qty ({item.enteredUnit})
                       <input
                         type="number"
-                        step={item.baseUnit === 'kg' || item.baseUnit === 'l' ? '0.05' : '1'}
+                        step={item.baseUnit === 'kg' || item.baseUnit === 'g' || item.baseUnit === 'l' || item.baseUnit === 'ml' ? '0.001' : '1'}
                         min="0.001"
-                        value={item.enteredQty}
-                        onChange={(e) =>
-                          updateCartItem(item.id, { qty: parseFloat(e.target.value) || 0.001 })
-                        }
+                        value={quantityDrafts[item.id] ?? String(item.enteredQty)}
+                        onChange={(e) => setQuantityDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                        onBlur={() => {
+                          const raw = quantityDrafts[item.id];
+                          if (raw !== undefined) {
+                            const parsed = Number.parseFloat(raw);
+                            if (Number.isFinite(parsed) && parsed >= 0.001) {
+                              updateCartItem(item.id, { qty: parsed });
+                            }
+                            setQuantityDrafts((prev) => {
+                              const next = { ...prev };
+                              delete next[item.id];
+                              return next;
+                            });
+                          }
+                        }}
                         className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono-tabular text-slate-900 dark:text-white"
                       />
                     </label>
@@ -1083,13 +1249,21 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                       Rate (₹/{item.baseUnit})
                       <input
                         type="number"
-                        step="0.5"
+                        step="0.01"
                         min="0"
                         disabled={!permissions.modifyPrices}
-                        value={item.unitPrice}
-                        onChange={(e) =>
-                          updateCartItem(item.id, { unitPrice: parseFloat(e.target.value) || 0 })
-                        }
+                        value={priceDrafts[item.id] ?? (item.unitPrice === 0 ? '' : String(item.unitPrice))}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setPriceDrafts((prev) => ({ ...prev, [item.id]: raw }));
+                          const parsed = Number.parseFloat(raw);
+                          updateCartItem(item.id, { unitPrice: Number.isFinite(parsed) ? parsed : 0 });
+                        }}
+                        onBlur={() => setPriceDrafts((prev) => {
+                          const next = { ...prev };
+                          delete next[item.id];
+                          return next;
+                        })}
                         className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono-tabular text-slate-900 dark:text-white disabled:opacity-50"
                       />
                     </label>
@@ -1101,12 +1275,18 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                         min="0"
                         max="100"
                         disabled={!permissions.applyDiscounts}
-                        value={item.discountPercent}
-                        onChange={(e) =>
-                          updateCartItem(item.id, {
-                            discountPercent: parseFloat(e.target.value) || 0,
-                          })
-                        }
+                        value={discountDrafts[item.id] ?? (item.discountPercent === 0 ? '' : String(item.discountPercent))}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setDiscountDrafts((prev) => ({ ...prev, [item.id]: raw }));
+                          const parsed = Number.parseFloat(raw);
+                          updateCartItem(item.id, { discountPercent: Number.isFinite(parsed) ? parsed : 0 });
+                        }}
+                        onBlur={() => setDiscountDrafts((prev) => {
+                          const next = { ...prev };
+                          delete next[item.id];
+                          return next;
+                        })}
                         className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono-tabular text-slate-900 dark:text-white disabled:opacity-50"
                       />
                     </label>
@@ -1133,10 +1313,16 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
               <input
                 type="number"
                 min="0"
-                step="1"
+                step="0.01"
                 disabled={!permissions.applyDiscounts}
-                value={billDiscount}
-                onChange={(e) => setBillDiscount(Math.max(0, parseFloat(e.target.value) || 0))}
+                value={billDiscountDraft ?? (billDiscount === 0 ? '' : String(billDiscount))}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setBillDiscountDraft(raw);
+                  const parsed = Number.parseFloat(raw);
+                  setBillDiscount(Number.isFinite(parsed) ? Math.max(0, parsed) : 0);
+                }}
+                onBlur={() => setBillDiscountDraft(null)}
                 className="w-24 text-right rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-900 dark:text-white disabled:opacity-50"
               />
             </div>
@@ -1155,37 +1341,54 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 pt-2 font-sans">
-              <button
-                type="button"
-                disabled={cart.length === 0 || savingBill}
-                onClick={() => void handleHoldBill()}
-                className="py-2.5 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
-              >
-                Hold (F8)
-              </button>
-              <button
-                type="button"
-                disabled={cart.length === 0}
-                onClick={() => {
-                  setCart([]);
-                  setBillDiscount(0);
-                }}
-                className="py-2.5 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-40"
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                disabled={cart.length === 0}
-                onClick={openCheckoutModal}
-                className="py-2.5 px-3 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition disabled:opacity-40"
-              >
-                Pay (F9)
-              </button>
-            </div>
+
           </div>
         </div>
+      </div>
+
+      <div className="sticky bottom-0 z-30 grid grid-cols-4 gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur p-2 shadow-lg">
+        <button
+          type="button"
+          onClick={() => cartPanelRef.current?.scrollIntoView({ behavior: 'auto', block: 'nearest' })}
+          className="py-2 px-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+        >
+          Cart ({cart.length})
+        </button>
+        <button
+          type="button"
+          disabled={cart.length === 0 || savingBill}
+          onClick={() => void handleHoldBill()}
+          className="py-2 px-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-40"
+        >
+          Hold (F8)
+        </button>
+        <button
+          type="button"
+          disabled={cart.length === 0 || savingBill}
+          onClick={() => {
+            checkoutAttemptRef.current = null;
+            setResumedHeldInvoice(null);
+            setCart([]);
+            setQuantityDrafts({});
+            setPriceDrafts({});
+            setDiscountDrafts({});
+            setBillDiscountDraft(null);
+            setAmountPaidDraft(null);
+            setSplitAmountDrafts({});
+            setBillDiscount(0);
+          }}
+          className="py-2 px-2 rounded-lg border border-rose-200 dark:border-rose-900 text-xs font-medium text-rose-600 dark:text-rose-400 disabled:opacity-40"
+        >
+          Clear
+        </button>
+        <button
+          type="button"
+          disabled={cart.length === 0 || savingBill}
+          onClick={openCheckoutModal}
+          className="py-2 px-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-40"
+        >
+          Pay (F9)
+        </button>
       </div>
 
       {/* ADVANCED WEIGHT-BASED BILLING MODAL (METHODS A, B & C) */}
@@ -1215,7 +1418,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
               <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
                 <button
                   type="button"
-                  onClick={() => setWeightTab('manual')}
+                  title="Weight / scale billing (F4)" onClick={() => setWeightTab('manual')}
                   className={`py-2 px-3 rounded-lg text-xs font-semibold transition ${
                     weightTab === 'manual'
                       ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
@@ -1511,7 +1714,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                         ))}
                         <input
                           type="number"
-                          step="0.05"
+                          step="0.001"
                           min="0"
                           value={simWeightInput}
                           onChange={(e) => {
@@ -1732,6 +1935,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                   type="button"
                   onClick={() => {
                     setPaymentMethod(m);
+                    setAmountPaidDraft(null);
                     setUpiConfirmedManually(false);
                     if (m === 'credit') setAmountPaid(0);
                     else setAmountPaid(totals.grandTotal);
@@ -1757,8 +1961,14 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                     step="0.01"
                     min="0"
                     max={totals.grandTotal}
-                    value={amountPaid}
-                    onChange={(e) => setAmountPaid(parseFloat(e.target.value) || 0)}
+                    value={amountPaidDraft ?? (amountPaid === 0 ? '' : String(amountPaid))}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setAmountPaidDraft(raw);
+                      const parsed = Number.parseFloat(raw);
+                      setAmountPaid(Number.isFinite(parsed) ? parsed : 0);
+                    }}
+                    onBlur={() => setAmountPaidDraft(null)}
                     className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-base font-mono-tabular font-bold text-slate-900 dark:text-white"
                   />
                 </label>
@@ -1798,20 +2008,29 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                       type="number"
                       step="0.01"
                       min="0"
-                      value={sp.amount}
-                      onChange={(e) =>
+                      value={splitAmountDrafts[idx] ?? (sp.amount === 0 ? '' : String(sp.amount))}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setSplitAmountDrafts((prev) => ({ ...prev, [idx]: raw }));
+                        const parsed = Number.parseFloat(raw);
                         setSplits((prev) =>
-                          prev.map((s, i) =>
-                            i === idx ? { ...s, amount: parseFloat(e.target.value) || 0 } : s
-                          )
-                        )
-                      }
+                          prev.map((s, i) => i === idx ? { ...s, amount: Number.isFinite(parsed) ? parsed : 0 } : s)
+                        );
+                      }}
+                      onBlur={() => setSplitAmountDrafts((prev) => {
+                        const next = { ...prev };
+                        delete next[idx];
+                        return next;
+                      })}
                       className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono-tabular"
                     />
                     {splits.length > 2 && (
                       <button
                         type="button"
-                        onClick={() => setSplits((prev) => prev.filter((_, i) => i !== idx))}
+                        onClick={() => {
+                          setSplitAmountDrafts({});
+                          setSplits((prev) => prev.filter((_, i) => i !== idx));
+                        }}
                         className="p-1.5 text-rose-500"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1904,6 +2123,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
               </button>
             </div>
             <ReceiptPreview
+              isActive={isActive}
               invoice={completedInvoice}
               tenant={tenant}
               onOpenPrinterSettings={

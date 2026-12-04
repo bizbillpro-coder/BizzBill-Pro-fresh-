@@ -130,7 +130,35 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
   const [pickerProductId, setPickerProductId] = useState<string>(
     products.find((p) => p.id !== initialProduct?.id)?.id || products[0]?.id || ''
   );
-  const [pickerCopies, setPickerCopies] = useState<number>(10);
+  const [pickerCopies, setPickerCopies] = useState<string>('10');
+  const [queueCopiesDrafts, setQueueCopiesDrafts] = useState<Record<string, string>>({});
+  const [numericDrafts, setNumericDrafts] = useState({ width: '50', height: '25', columns: '1', gap: '0', darkness: '10' });
+
+  useEffect(() => {
+    setNumericDrafts({
+      width: String(cfg.labelWidthMm),
+      height: String(cfg.labelHeightMm),
+      columns: String(cfg.columns),
+      gap: String(cfg.horizontalGapMm),
+      darkness: String(cfg.darkness),
+    });
+  }, [cfg.labelWidthMm, cfg.labelHeightMm, cfg.columns, cfg.horizontalGapMm, cfg.darkness]);
+
+  const commitNumericDraft = (key: keyof typeof numericDrafts, min: number, max: number, fallback: number, decimals = false) => {
+    const raw = numericDrafts[key].trim();
+    const parsed = raw === '' ? fallback : decimals ? Number.parseFloat(raw) : Number.parseInt(raw, 10);
+    const safe = Number.isFinite(parsed) ? Math.max(min, Math.min(max, parsed)) : fallback;
+    setCfg((prev) => ({
+      ...prev,
+      preset: 'custom',
+      ...(key === 'width' ? { labelWidthMm: safe } : {}),
+      ...(key === 'height' ? { labelHeightMm: safe } : {}),
+      ...(key === 'columns' ? { columns: safe } : {}),
+      ...(key === 'gap' ? { horizontalGapMm: safe } : {}),
+      ...(key === 'darkness' ? { darkness: safe } : {}),
+    }));
+    setNumericDrafts((prev) => ({ ...prev, [key]: String(safe) }));
+  };
   const [showRawPreview, setShowRawPreview] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [sendingSerial, setSendingSerial] = useState(false);
@@ -318,13 +346,13 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     min={1}
                     max={2000}
                     value={pickerCopies}
-                    onChange={(e) => setPickerCopies(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                    onChange={(e) => setPickerCopies(e.target.value)}
                     className="w-20 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs font-mono font-semibold text-center"
                   />
                 </div>
                 <button
                   type="button"
-                  onClick={() => addProductToQueue(pickerProductId, pickerCopies)}
+                  onClick={() => addProductToQueue(pickerProductId, Number.parseInt(pickerCopies, 10) || 0)}
                   className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-slate-900 dark:bg-emerald-600 text-white text-xs font-semibold hover:opacity-90"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add to Queue
@@ -394,10 +422,13 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                           type="number"
                           min={0}
                           max={2000}
-                          value={item.copies}
-                          onChange={(e) =>
-                            updateCopies(item.product.id, parseInt(e.target.value, 10) || 0)
-                          }
+                          value={queueCopiesDrafts[item.product.id] ?? (item.copies === 0 ? '' : String(item.copies))}
+                          onChange={(e) => setQueueCopiesDrafts((prev) => ({ ...prev, [item.product.id]: e.target.value }))}
+                          onBlur={() => {
+                            const raw = queueCopiesDrafts[item.product.id];
+                            if (raw !== undefined) updateCopies(item.product.id, Number.parseInt(raw, 10) || 0);
+                            setQueueCopiesDrafts((prev) => { const next = { ...prev }; delete next[item.product.id]; return next; });
+                          }}
                           className="w-16 text-center rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-1 font-mono font-bold"
                         />
                         <button
@@ -477,10 +508,9 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     step="0.5"
                     min="20"
                     max="150"
-                    value={cfg.labelWidthMm}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, preset: 'custom', labelWidthMm: parseFloat(e.target.value) || 50 })
-                    }
+                    value={numericDrafts.width}
+                    onChange={(e) => setNumericDrafts((prev) => ({ ...prev, width: e.target.value }))}
+                    onBlur={() => commitNumericDraft('width', 20, 150, 50, true)}
                     className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
                   />
                 </label>
@@ -491,10 +521,9 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     step="0.5"
                     min="12"
                     max="120"
-                    value={cfg.labelHeightMm}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, preset: 'custom', labelHeightMm: parseFloat(e.target.value) || 25 })
-                    }
+                    value={numericDrafts.height}
+                    onChange={(e) => setNumericDrafts((prev) => ({ ...prev, height: e.target.value }))}
+                    onBlur={() => commitNumericDraft('height', 12, 120, 25, true)}
                     className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
                   />
                 </label>
@@ -504,10 +533,9 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     type="number"
                     min="1"
                     max="5"
-                    value={cfg.columns}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, preset: 'custom', columns: Math.max(1, parseInt(e.target.value, 10) || 1) })
-                    }
+                    value={numericDrafts.columns}
+                    onChange={(e) => setNumericDrafts((prev) => ({ ...prev, columns: e.target.value }))}
+                    onBlur={() => commitNumericDraft('columns', 1, 5, 1)}
                     className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
                   />
                 </label>
@@ -518,10 +546,9 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     step="0.5"
                     min="0"
                     max="15"
-                    value={cfg.horizontalGapMm}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, preset: 'custom', horizontalGapMm: parseFloat(e.target.value) || 0 })
-                    }
+                    value={numericDrafts.gap}
+                    onChange={(e) => setNumericDrafts((prev) => ({ ...prev, gap: e.target.value }))}
+                    onBlur={() => commitNumericDraft('gap', 0, 15, 0, true)}
                     className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
                   />
                 </label>
@@ -584,10 +611,9 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     type="number"
                     min={1}
                     max={15}
-                    value={cfg.darkness}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, darkness: Math.max(1, Math.min(15, parseInt(e.target.value, 10) || 10)) })
-                    }
+                    value={numericDrafts.darkness}
+                    onChange={(e) => setNumericDrafts((prev) => ({ ...prev, darkness: e.target.value }))}
+                    onBlur={() => commitNumericDraft('darkness', 1, 15, 10)}
                     className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
                   />
                 </label>

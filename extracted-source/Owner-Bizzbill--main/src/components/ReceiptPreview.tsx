@@ -1,15 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
+import JsBarcode from 'jsbarcode';
 import {
   AlertTriangle,
   CheckCircle2,
-  Download,
+  FileDown,
   MessageCircle,
   Printer,
   Settings2,
 } from 'lucide-react';
 import { useThermalPrinter } from '../context/ThermalPrinterContext';
-import { formatDateDisplay, formatINR, formatQty } from '../engines/financial';
-import { isAndroidDevice } from '../engines/hardwarePermissions';
+import { createReceiptLayoutModel, getReceiptColumnWidths } from '../engines/receiptLayout';
 import {
   buildWhatsAppInvoiceUrl,
   exportInvoicePdf,
@@ -21,9 +21,11 @@ import {
   type ReceiptConfig,
   type ReceiptPaperSize,
   type Tenant,
+  type ThermalPaperWidth,
 } from '../types';
 
 interface ReceiptPreviewProps {
+  isActive?: boolean;
   invoice: Invoice;
   tenant: Tenant;
   configOverride?: ReceiptConfig;
@@ -33,37 +35,13 @@ interface ReceiptPreviewProps {
   onOpenPrinterSettings?: () => void;
 }
 
-const FONT_CSS_MAP: Record<ReceiptConfig['fontFamily'], string> = {
-  'JetBrains Mono': "'JetBrains Mono', monospace",
-  'IBM Plex Mono': "'IBM Plex Mono', monospace",
-  'Plus Jakarta Sans': "'Plus Jakarta Sans', 'Noto Sans Kannada', sans-serif",
-  'DM Sans': "'DM Sans', 'Noto Sans Kannada', sans-serif",
-  Manrope: "'Manrope', 'Noto Sans Kannada', sans-serif",
-  'Playfair Display': "'Playfair Display', Georgia, serif",
-  'Noto Sans Kannada': "'Noto Sans Kannada', 'DM Sans', sans-serif",
+const formatThermalRs = (amount: number): string => {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return `Rs.${safe.toFixed(2)}`;
 };
-
-const MEASUREMENT_LABELS: Record<string, string> = {
-  manual_weight: 'Manual Wt',
-  direct_scale: 'Live Scale',
-  barcode_weight_label: 'Scale Barcode (Wt)',
-  barcode_price_label: 'Scale Barcode (Price)',
-};
-
-function readSavedPaperSize(tenantId: string, fallback: ReceiptPaperSize): ReceiptPaperSize {
-  if (typeof window === 'undefined') return fallback;
-  try {
-    const saved = window.localStorage.getItem(`bizbill:receipt-paper-size:${tenantId}`);
-    if (saved && ['58mm', '80mm', 'A4', 'A5', 'custom'].includes(saved)) {
-      return saved as ReceiptPaperSize;
-    }
-  } catch {
-    // Storage may be unavailable in private browsing or restricted WebViews.
-  }
-  return fallback;
-}
 
 export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
+  isActive = true,
   invoice,
   tenant,
   configOverride,
@@ -72,13 +50,27 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   onPaperSizeChange,
   onOpenPrinterSettings,
 }) => {
-  const { info: printerInfo, printInvoice, hasInvoiceBeenPrinted } = useThermalPrinter();
+  const { info: printerInfo, config: printerConfig, updateConfig, saveConfig, printInvoice, hasInvoiceBeenPrinted } = useThermalPrinter();
   const cfg = configOverride || tenant.receiptConfig;
   const [paperSize, setPaperSize] = useState<ReceiptPaperSize>(() =>
-    paperSizeOverride || readSavedPaperSize(tenant.id, cfg.defaultPaperSize || '80mm')
+    paperSizeOverride === '58mm' || paperSizeOverride === '80mm'
+      ? paperSizeOverride
+      : printerConfig.paperWidth
   );
+  // A4/A5/custom are document-preview sizes, not ESC/POS widths. Use the configured
+  // thermal width for shared receipt geometry and physical printer output.
+  const thermalPaperWidth: ThermalPaperWidth = paperSize === '58mm' || paperSize === '80mm'
+    ? paperSize
+    : printerConfig.paperWidth;
+  const layout = createReceiptLayoutModel(invoice, tenant, cfg, thermalPaperWidth);
   const [upiQrUrl, setUpiQrUrl] = useState<string>('');
+  const [invoiceBarcodeUrl, setInvoiceBarcodeUrl] = useState<string>('');
+  const [invoiceBarcodeSize, setInvoiceBarcodeSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const [printing, setPrinting] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [printingDocument, setPrintingDocument] = useState(false);
+  const [documentPaperSize, setDocumentPaperSize] = useState<'A4' | 'A5'>('A4');
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const [confirmingReprint, setConfirmingReprint] = useState(false);
   const [printStatus, setPrintStatus] = useState<{
     kind: 'transmitted' | 'error';
@@ -88,8 +80,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   const previousPrintRecord = hasInvoiceBeenPrinted(invoice.id);
 
   useEffect(() => {
-    if (paperSizeOverride) setPaperSize(paperSizeOverride);
-  }, [paperSizeOverride]);
+    setPaperSize(
+      paperSizeOverride === '58mm' || paperSizeOverride === '80mm'
+        ? paperSizeOverride
+        : printerConfig.paperWidth
+    );
+  }, [paperSizeOverride, printerConfig.paperWidth]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -112,13 +108,43 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!invoice.invoiceNumber?.trim()) {
+      setInvoiceBarcodeUrl('');
+      setInvoiceBarcodeSize({ width: 0, height: 0 });
+      return;
+    }
+    try {
+      const canvas = document.createElement('canvas');
+      JsBarcode(canvas, invoice.invoiceNumber.trim(), {
+        format: 'CODE128',
+        displayValue: true,
+        width: 2,
+        height: 44,
+        margin: 4,
+        font: 'monospace',
+        fontSize: 12,
+        textMargin: 2,
+        background: '#FFFFFF',
+        lineColor: '#000000',
+      });
+      const maxDots = thermalPaperWidth === '58mm' ? 384 : 576;
+      const targetWidth = Math.min(maxDots - 24, canvas.width);
+      const targetHeight = Math.max(1, Math.round(canvas.height * (targetWidth / canvas.width)));
+      setInvoiceBarcodeSize({ width: targetWidth, height: targetHeight });
+      setInvoiceBarcodeUrl(canvas.toDataURL('image/png'));
+    } catch {
+      setInvoiceBarcodeUrl('');
+      setInvoiceBarcodeSize({ width: 0, height: 0 });
+    }
+  }, [invoice.invoiceNumber, paperSize]);
+
+  useEffect(() => {
     let active = true;
-    const qrAmount = invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal;
-    if (cfg.showUpiQr && tenant.upiId && qrAmount > 0) {
+    if (layout.upi.visible) {
       generateUpiQrDataUrl(
-        tenant.upiId,
-        tenant.upiMerchantName || tenant.businessName,
-        qrAmount,
+        layout.upi.id,
+        layout.upi.merchantName,
+        layout.upi.amount,
         invoice.invoiceNumber
       )
         .then((url) => {
@@ -133,53 +159,21 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     return () => {
       active = false;
     };
-  }, [cfg.showUpiQr, tenant.upiId, tenant.upiMerchantName, tenant.businessName, invoice.balanceDue, invoice.grandTotal, invoice.invoiceNumber]);
+  }, [layout.upi.visible, layout.upi.id, layout.upi.merchantName, layout.upi.amount, invoice.invoiceNumber]);
 
-  const handleSizeSelect = (sz: ReceiptPaperSize) => {
+  const handleSizeSelect = (sz: '58mm' | '80mm') => {
     setPaperSize(sz);
+    updateConfig({ paperWidth: sz });
+    void saveConfig({ ...printerConfig, paperWidth: sz }).catch((err) => {
+      setPrintStatus({ kind: 'error', message: err instanceof Error ? err.message : 'Could not save printer paper width.' });
+    });
     setPrintStatus(null);
     setConfirmingReprint(false);
-    if (!paperSizeOverride && typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(`bizbill:receipt-paper-size:${tenant.id}`, sz);
-      } catch {
-        // Keep the current selection for this session if storage is unavailable.
-      }
-    }
     onPaperSizeChange?.(sz);
   };
 
   const handlePrintInvoice = async (allowReprint = false) => {
     setPrintStatus(null);
-    const isDocumentPaper = paperSize === 'A4' || paperSize === 'A5';
-
-    if (isDocumentPaper) {
-      setConfirmingReprint(false);
-      setPrinting(true);
-      try {
-        await exportInvoicePdf(
-          invoice,
-          { ...tenant, receiptConfig: cfg },
-          paperSize,
-          'print'
-        );
-        setPrintStatus({
-          kind: 'transmitted',
-          message: isAndroidDevice()
-            ? 'Android system print dialog opened. Select your Canon G3012 (or another configured printer) and confirm.'
-            : 'Browser print dialog requested for the document invoice.',
-        });
-      } catch (err) {
-        setPrintStatus({
-          kind: 'error',
-          message: err instanceof Error ? err.message : 'Document print job failed.',
-        });
-      } finally {
-        setPrinting(false);
-      }
-      return;
-    }
-
     if (printerInfo.status !== 'connected') {
       setPrintStatus({
         kind: 'error',
@@ -197,7 +191,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     setConfirmingReprint(false);
     setPrinting(true);
     try {
-      const res = await printInvoice(invoice, cfg, allowReprint);
+      const res = await printInvoice(
+        invoice,
+        cfg,
+        allowReprint,
+        { ...printerConfig, paperWidth: thermalPaperWidth }
+      );
       if (res.ok) {
         setPrintStatus({
           kind: 'transmitted',
@@ -219,34 +218,94 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     }
   };
 
-  const widthPx =
-    paperSize === '58mm'
-      ? 264
-      : paperSize === '80mm'
-      ? 340
-      : paperSize === 'A5'
-      ? 480
-      : paperSize === 'A4'
-      ? 620
-      : Math.max(240, Math.min(640, Math.round((cfg.customWidthMm || 80) * 4.2)));
+  const handleDownloadPdf = async () => {
+    setPdfError(null);
+    setExportingPdf(true);
+    try {
+      await exportInvoicePdf(
+        invoice,
+        { ...tenant, receiptConfig: cfg },
+        paperSize,
+        'download'
+      );
+    } catch (error) {
+      setPdfError(error instanceof Error ? error.message : 'Unable to create the PDF receipt.');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
 
-  const isCompactPaper = paperSize === '58mm';
-  const isDocumentPaper = paperSize === 'A4' || paperSize === 'A5';
-  const baseFontPx =
-    (isCompactPaper ? 10 : paperSize === '80mm' ? 11.5 : 12.5) *
-    (cfg.fontSizeScale === 'compact' ? 0.9 : cfg.fontSizeScale === 'large' ? 1.12 : 1);
+  const handlePrintDocument = async () => {
+    setPdfError(null);
+    setPrintingDocument(true);
+    try {
+      await exportInvoicePdf(
+        invoice,
+        { ...tenant, receiptConfig: cfg },
+        documentPaperSize,
+        'print'
+      );
+    } catch (error) {
+      setPdfError(error instanceof Error ? error.message : 'Unable to open the A4/A5 print dialog.');
+    } finally {
+      setPrintingDocument(false);
+    }
+  };
 
-  const accent = cfg.monochromeThermal ? '#0F172A' : cfg.accentColor || '#059669';
+  // Receipt shortcuts: F6 thermal print, F7 download PDF.
+  useEffect(() => {
+    if (!isActive) return;
+    const onReceiptShortcut = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key === 'F6') {
+        event.preventDefault();
+        void handlePrintInvoice();
+      } else if (event.key === 'F7') {
+        event.preventDefault();
+        void handleDownloadPdf();
+      }
+    };
+    window.addEventListener('keydown', onReceiptShortcut);
+    return () => window.removeEventListener('keydown', onReceiptShortcut);
+  });
+
+  const widthPx = thermalPaperWidth === '58mm' ? (340 * 384) / 576 : 340;
+  const isCompactPaper = thermalPaperWidth === '58mm';
+  // Both renderers use the same character-cell column geometry.
+  const receiptColumns = getReceiptColumnWidths(thermalPaperWidth, printerConfig.characterSize);
+  // Column content widths exclude the five divider character-cells. Normalize
+  // against content cells so the six columns occupy the entire printable width.
+  const contentCells = receiptColumns.total - (thermalPaperWidth === '80mm' ? receiptColumns.separator : 0);
+  const previewColumns = {
+    item: `${(receiptColumns.item / contentCells) * 100}%`,
+    serial: `${(receiptColumns.serial / contentCells) * 100}%`,
+    qty: `${(receiptColumns.qty / contentCells) * 100}%`,
+    mrp: `${(receiptColumns.mrp / contentCells) * 100}%`,
+    rate: `${(receiptColumns.rate / contentCells) * 100}%`,
+    amount: `${(receiptColumns.amount / contentCells) * 100}%`,
+    separator: `${(receiptColumns.separator / receiptColumns.total) * 100}%`,
+  };
+  const baseFontPx = printerConfig.characterSize === 'compact' ? 9 : 11.5;
+  const previewFontFamily = printerConfig.printFontMode === 'raster_font'
+    ? '"' + (printerConfig.rasterFontFamily || 'DejaVu Sans Mono') + '", sans-serif'
+    : '"DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
+  const previewColumnCount =
+    thermalPaperWidth === '58mm'
+      ? printerConfig.characterSize === 'compact' ? 42 : 32
+      : printerConfig.characterSize === 'compact' ? 64 : 48;
+  const shopNameDoubleWidth = layout.header.businessName.length <= Math.floor(previewColumnCount / 2);
+
+  // Preview typography and artwork stay in the printer's plain monochrome text style.
+  const accent = '#000000';
 
   const renderLogo = () => {
-    if (!cfg.showLogo) return null;
+    if (!layout.header.showLogo || !printerConfig.printLogoRaster) return null;
     const style: React.CSSProperties = {
-      width: `${cfg.logoWidthPx}px`,
-      height: `${cfg.logoHeightPx}px`,
-      borderRadius: `${cfg.logoBorderRadiusPx}px`,
+      width: `${layout.header.logoWidthPx}px`,
+      height: `${layout.header.logoHeightPx}px`,
     };
 
-    if (cfg.logoMode === 'text_monogram') {
+    if (layout.header.logoMode === 'text_monogram') {
       return (
         <div
           style={{
@@ -256,27 +315,27 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
           }}
           className="inline-flex items-center justify-center font-bold tracking-wider select-none shrink-0"
         >
-          <span style={{ fontSize: `${Math.max(12, Math.round(cfg.logoHeightPx * 0.4))}px` }}>
-            {(cfg.logoMonogramText || tenant.businessName.slice(0, 2)).toUpperCase()}
+          <span style={{ fontSize: `${Math.max(12, Math.round(layout.header.logoHeightPx * 0.4))}px` }}>
+            {(layout.header.logoMonogramText || tenant.businessName.slice(0, 2)).toUpperCase()}
           </span>
         </div>
       );
     }
 
     const src =
-      cfg.logoMode === 'uploaded_png' && cfg.logoDataUrl
-        ? cfg.logoDataUrl
+      layout.header.logoMode === 'uploaded_png' && layout.header.logoDataUrl
+        ? layout.header.logoDataUrl
         : SAMPLE_SHOP_LOGO_URL;
 
     return (
       <img
         src={src}
-        alt={`${tenant.businessName} logo`}
+        alt={`${layout.header.businessName} logo`}
         referrerPolicy="no-referrer"
         style={{
           ...style,
           objectFit: 'contain',
-          filter: cfg.monochromeThermal ? 'grayscale(100%) contrast(140%)' : undefined,
+          filter: 'grayscale(100%) contrast(140%)',
         }}
         className="shrink-0 bg-white"
       />
@@ -284,68 +343,38 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   };
 
   const renderBorderArtwork = () => {
-    if (cfg.borderArtwork === 'none') return null;
-    if (cfg.borderArtwork === 'double-line') {
-      return <div className="my-2 border-y-[3px] border-double" style={{ borderColor: accent }} />;
-    }
-    if (cfg.borderArtwork === 'geometric') {
-      return (
-        <div
-          className="my-2 text-center tracking-[0.25em] text-[9px] select-none overflow-hidden whitespace-nowrap"
-          style={{ color: accent }}
-        >
-          ◆ ◇ ◆ ◇ ◆ ◇ ◆ ◇ ◆ ◇ ◆ ◇ ◆ ◇ ◆ ◇
-        </div>
-      );
-    }
-    if (cfg.borderArtwork === 'scalloped') {
-      return (
-        <div
-          className="my-2 text-center tracking-[0.15em] text-[10px] select-none overflow-hidden whitespace-nowrap"
-          style={{ color: accent }}
-        >
-          • ✦ • ✦ • ✦ • ✦ • ✦ • ✦ • ✦ • ✦ •
-        </div>
-      );
-    }
-    if (cfg.borderArtwork === 'classic-frame') {
-      return <div className="my-2 h-[2px] w-full" style={{ backgroundColor: accent }} />;
-    }
-    return <div className="my-2 border-t border-dashed border-slate-400" />;
+    if (layout.artwork.border === 'none') return null;
+    const isDouble = layout.artwork.border === 'double-line';
+    return (
+      <div className={isDouble ? 'my-0 space-y-[3px]' : 'my-0'} style={{ width: '100%' }}>
+        <div style={{ width: '100%', height: isDouble ? '2px' : '3px', backgroundColor: '#000000' }} />
+        {isDouble && <div style={{ width: '100%', height: '2px', backgroundColor: '#000000' }} />}
+      </div>
+    );
   };
 
-  const stampLabel =
-    cfg.stampPreset === 'none'
-      ? ''
-      : cfg.stampPreset === 'CUSTOM'
-      ? cfg.customStampText
-      : cfg.stampPreset;
-
   const extraArtworkEl =
-    cfg.extraArtworkPlacement !== 'none' && cfg.extraArtworkDataUrl ? (
+    layout.artwork.placement !== 'none' && layout.artwork.dataUrl ? (
       <img
-        src={cfg.extraArtworkDataUrl}
+        src={layout.artwork.dataUrl}
         alt="Custom receipt artwork"
         referrerPolicy="no-referrer"
         style={{
-          width: `${cfg.extraArtworkWidthPx}px`,
+          width: `${layout.artwork.widthPx}px`,
           objectFit: 'contain',
-          filter: cfg.monochromeThermal ? 'grayscale(100%) contrast(130%)' : undefined,
+          filter: 'grayscale(100%) contrast(130%)',
         }}
       />
     ) : null;
 
-  const mrpSavings = invoice.items.reduce(
-    (acc, it) => acc + Math.max(0, (it.mrp - it.unitPrice) * it.baseQty),
-    0
-  );
+  const shouldShowUpiQr = layout.upi.visible;
 
   return (
     <div className="flex flex-col gap-3">
       {showActions && (
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
-            {(['58mm', '80mm', 'A5', 'A4'] as ReceiptPaperSize[]).map((sz) => (
+            {(['58mm', '80mm'] as const).map((sz) => (
               <button
                 key={sz}
                 type="button"
@@ -367,36 +396,52 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               disabled={printing}
               onClick={() => void handlePrintInvoice(false)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50 transition whitespace-nowrap ${
-                isDocumentPaper || printerInfo.status === 'connected'
+                printerInfo.status === 'connected'
                   ? 'bg-emerald-600'
                   : 'bg-slate-800 dark:bg-slate-700'
               }`}
               title={
-                isDocumentPaper
-                  ? isAndroidDevice()
-                    ? `Open Android system print dialog for ${paperSize}`
-                    : `Open browser print dialog for ${paperSize}`
-                  : printerInfo.status === 'connected'
-                  ? `Send ESC/POS receipt to ${printerInfo.printerName}`
+                printerInfo.status === 'connected'
+                  ? `Send ESC/POS receipt to ${printerInfo.printerName} (F6)`
                   : 'Thermal printer disconnected — click to view connection error'
               }
             >
               <Printer className="w-3.5 h-3.5" />
               {printing
                 ? 'Sending to Printer...'
-                : isDocumentPaper
-                ? `Print ${paperSize}`
                 : previousPrintRecord
                 ? 'Reprint Invoice'
                 : 'Print Invoice'}
             </button>
+            <div className="inline-flex items-center gap-1">
+              <select
+                aria-label="Document paper size"
+                value={documentPaperSize}
+                onChange={(e) => setDocumentPaperSize(e.target.value as 'A4' | 'A5')}
+                className="h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-xs"
+              >
+                <option value="A4">A4</option>
+                <option value="A5">A5</option>
+              </select>
+              <button
+                type="button"
+                disabled={printingDocument}
+                onClick={() => void handlePrintDocument()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition whitespace-nowrap"
+                title="Open Android or system document print dialog"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                {printingDocument ? 'Preparing...' : 'Print A4/A5'}
+              </button>
+            </div>
             <button
               type="button"
-              onClick={() => void exportInvoicePdf(invoice, { ...tenant, receiptConfig: cfg }, paperSize)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
+              disabled={exportingPdf}
+              title="Download receipt PDF (F7)" onClick={() => void handleDownloadPdf()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition whitespace-nowrap"
             >
-              <Download className="w-3.5 h-3.5" />
-              Download PDF
+              <FileDown className="w-3.5 h-3.5" />
+              {exportingPdf ? 'Creating PDF...' : 'Download PDF'}
             </button>
             <a
               href={buildWhatsAppInvoiceUrl(invoice, { ...tenant, receiptConfig: cfg })}
@@ -408,6 +453,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               WhatsApp
             </a>
           </div>
+        </div>
+      )}
+
+      {showActions && pdfError && (
+        <div className="rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-[11px] text-rose-800 dark:text-rose-300">
+          PDF / document print failed: {pdfError}
         </div>
       )}
 
@@ -452,7 +503,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
       {showActions && confirmingReprint && previousPrintRecord && (
         <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
           <span>
-            <strong>Duplicate print guard:</strong> Invoice {invoice.invoiceNumber} was already sent
+            <strong>Duplicate print guard:</strong> Invoice {layout.invoiceMeta.number} was already sent
             to <strong>{previousPrintRecord.printerName}</strong> ({previousPrintRecord.printCount}×).
             Print another copy?
           </span>
@@ -511,332 +562,348 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
           ref={receiptRef}
           style={{
             width: `${widthPx}px`,
-            fontFamily: FONT_CSS_MAP[cfg.fontFamily] || FONT_CSS_MAP['JetBrains Mono'],
+            fontFamily: previewFontFamily,
             fontSize: `${baseFontPx}px`,
-            lineHeight: cfg.lineHeight || 1.4,
-            borderColor: cfg.borderArtwork === 'classic-frame' ? accent : undefined,
+            lineHeight: printerConfig.printFontMode === 'raster_font' || printerConfig.printFontMode === 'raster_monospace'
+              ? Math.max(1, Math.min(1.8, Number(printerConfig.rasterLineHeight) || 1.25))
+              : Math.max(8, Math.min(120, Math.round(printerConfig.lineSpacingDots || 30))) / 24,
+            borderColor: layout.artwork.border === 'classic-frame' ? accent : undefined,
           }}
-          className={`relative bg-white text-slate-900 shadow-sm p-4 shrink-0 ${
-            cfg.borderArtwork === 'classic-frame'
-              ? 'border-2 rounded-sm'
-              : 'border border-slate-200 rounded-md'
-          }`}
+          className="relative bg-white text-black shrink-0"
         >
-          {/* Optional Center Watermark Logo */}
-          {cfg.showLogo && cfg.logoPlacement === 'watermark-center' && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-[0.08] overflow-hidden">
-              {renderLogo()}
-            </div>
-          )}
-
           {/* Header Block */}
           <div className="relative z-10">
-            {cfg.invoiceTitle && (
-              <div
-                style={{ color: accent }}
-                className={`text-center tracking-wider mb-1 ${
-                  cfg.headerBold ? 'font-bold' : 'font-medium'
-                } ${cfg.headerUppercase ? 'uppercase' : ''}`}
-              >
-                {cfg.invoiceTitle}
-              </div>
-            )}
-
-            {cfg.logoPlacement === 'header-split' ? (
-              <div className="flex items-center gap-3 mb-2">
-                {renderLogo()}
-                <div className="flex-1 min-w-0">
+            {layout.header.logoPlacement === 'header-split' ? (
+              <div className="flex flex-col items-center text-center">
+                <div
+                  className="w-full flex justify-center"
+                >
+                  {renderLogo()}
+                </div>
+                {layout.artwork.placement === 'header-right' && extraArtworkEl && (
+                  <div className="w-full flex justify-end">{extraArtworkEl}</div>
+                )}
+                {layout.header.invoiceTitle && (
+                  <div className={`text-center font-bold ${cfg.headerUppercase ? 'uppercase' : ''}`}>
+                    {layout.header.invoiceTitle}
+                  </div>
+                )}
+                <div className="w-full min-w-0 text-center">
                   <div
-                    className={`text-[1.25em] leading-tight ${
-                      cfg.headerBold ? 'font-bold' : 'font-semibold'
+                    style={{ fontSize: shopNameDoubleWidth ? '2em' : '1em', lineHeight: shopNameDoubleWidth ? 1 : 2 }}
+                    className={`${
+                      cfg.headerBold !== false ? 'font-bold' : 'font-normal'
                     } ${cfg.headerUppercase ? 'uppercase' : ''}`}
                   >
-                    {tenant.businessName}
+                    {layout.header.businessName}
                   </div>
-                  {cfg.businessTagline && (
-                    <div className="text-[0.85em] text-slate-600">{cfg.businessTagline}</div>
+                  {layout.header.tagline && (
+                    <div className="text-black">{layout.header.tagline}</div>
                   )}
-                  {tenant.address && (
-                    <div className="text-[0.82em] text-slate-600">{tenant.address}</div>
+                  {layout.header.address && (
+                    <div className="text-black">{layout.header.address}</div>
                   )}
                 </div>
-                {cfg.extraArtworkPlacement === 'header-right' && extraArtworkEl}
               </div>
             ) : (
               <div
-                className={`flex flex-col mb-1.5 ${
-                  cfg.logoPlacement === 'top-left'
-                    ? 'items-start text-left'
-                    : cfg.logoPlacement === 'top-right'
-                    ? 'items-end text-right'
-                    : 'items-center text-center'
-                }`}
+                className="flex flex-col items-center text-center"
               >
-                {cfg.showLogo && cfg.logoPlacement !== 'watermark-center' && (
-                  <div className="mb-2 flex items-center justify-between w-full">
+                {(layout.header.showLogo || layout.artwork.placement === 'header-right') && (
+                  <div className="flex flex-col w-full">
                     <div
                       className={`w-full flex ${
-                        cfg.logoPlacement === 'top-left'
+                        layout.header.logoPlacement === 'top-left'
                           ? 'justify-start'
-                          : cfg.logoPlacement === 'top-right'
+                          : layout.header.logoPlacement === 'top-right'
                           ? 'justify-end'
                           : 'justify-center'
                       }`}
                     >
                       {renderLogo()}
                     </div>
-                    {cfg.extraArtworkPlacement === 'header-right' && extraArtworkEl}
+                    {layout.artwork.placement === 'header-right' && extraArtworkEl && (
+                      <div className="w-full flex justify-end">{extraArtworkEl}</div>
+                    )}
+                  </div>
+                )}
+                {layout.header.invoiceTitle && (
+                  <div className={`text-center font-bold ${cfg.headerUppercase ? 'uppercase' : ''}`}>
+                    {layout.header.invoiceTitle}
                   </div>
                 )}
                 <div
-                  className={`w-full text-[1.3em] leading-tight ${
-                    cfg.headerBold ? 'font-bold' : 'font-semibold'
-                  } ${cfg.headerUppercase ? 'uppercase' : ''} ${
-                    cfg.logoPlacement === 'top-left'
-                      ? 'text-left'
-                      : cfg.logoPlacement === 'top-right'
-                      ? 'text-right'
-                      : 'text-center'
-                  }`}
+                  style={{ fontSize: shopNameDoubleWidth ? '2em' : '1em', lineHeight: shopNameDoubleWidth ? 1 : 2 }}
+                  className={`w-full text-center ${
+                    cfg.headerBold !== false ? 'font-bold' : 'font-normal'
+                  } ${cfg.headerUppercase ? 'uppercase' : ''}`}
                 >
-                  {tenant.businessName}
+                  {layout.header.businessName}
                 </div>
-                {cfg.businessTagline && (
-                  <div className="w-full text-[0.85em] text-slate-600 mt-0.5">
-                    {cfg.businessTagline}
+                {layout.header.tagline && (
+                  <div className="w-full text-black">
+                    {layout.header.tagline}
                   </div>
                 )}
-                {tenant.address && (
-                  <div className="w-full text-[0.82em] text-slate-600 mt-0.5">
-                    {tenant.address}
+                {layout.header.address && (
+                  <div className="w-full text-black">
+                    {layout.header.address}
                   </div>
                 )}
               </div>
             )}
 
-            <div className="text-center text-[0.82em] text-slate-700 space-x-2">
-              {tenant.phone && <span>Ph: {tenant.phone}</span>}
-              {cfg.showGstin && tenant.gstin && <span>GSTIN: {tenant.gstin}</span>}
+            <div className="text-center text-black">
+              {layout.header.phone && <div>Ph: {layout.header.phone}</div>}
+              {layout.header.gstin && <div>GSTIN: {layout.header.gstin}</div>}
             </div>
 
-            {cfg.promoBannerText && (
-              <div
-                style={{
-                  borderColor: accent,
-                  color: accent,
-                }}
-                className="mt-2 py-1 px-2 text-center text-[0.85em] font-semibold border border-dashed rounded"
-              >
-                {cfg.promoBannerText}
+            {layout.header.promoBanner && (
+              <div className="text-center">
+                <div className="h-[2px] w-full bg-black" />
+                <div style={{ color: accent }} className="font-bold">
+                  {layout.header.promoBanner}
+                </div>
               </div>
             )}
+
 
             {renderBorderArtwork()}
 
-            {/* Invoice Meta */}
-            <div className="grid grid-cols-2 gap-1 text-[0.86em] tabular-nums">
-              <div>
-                <span className="text-slate-500">Bill: </span>
-                <span className="font-semibold">{invoice.invoiceNumber}</span>
+            {/* Bill date and timestamp stay right-aligned; the timestamp can wrap when needed. */}
+            <div className="tabular-nums">
+              <div className="flex flex-wrap items-start gap-x-2 font-bold">
+                <span className="shrink-0">Bill: {layout.invoiceMeta.number}</span>
+                <span className="ml-auto max-w-full text-right whitespace-normal break-words">
+                  {[layout.invoiceMeta.date, layout.invoiceMeta.time].filter(Boolean).join(' ')}
+                </span>
               </div>
-              <div className="text-right">
-                <span className="text-slate-500">Date: </span>
-                <span>{formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat)}</span>
-              </div>
-              {cfg.showCustomerDetails && (
-                <div className="truncate">
-                  <span className="text-slate-500">Cust: </span>
-                  <span className="font-medium">{invoice.customerName || 'Walk-in'}</span>
-                </div>
+              {layout.invoiceMeta.customerName && (
+                <div>Cust: {layout.invoiceMeta.customerName}</div>
               )}
-              {cfg.showCashierName && (
-                <div className="text-right truncate">
-                  <span className="text-slate-500">Cashier: </span>
-                  <span>{invoice.cashierName || 'Staff'}</span>
-                </div>
+              {layout.invoiceMeta.customerPhone && (
+                <div>Phone: {layout.invoiceMeta.customerPhone}</div>
               )}
-              {cfg.showCustomerDetails && invoice.customerPhone && (
-                <div className="col-span-2 text-[0.85em]">
-                  <span className="text-slate-500">Phone: </span>
-                  <span>{invoice.customerPhone}</span>
-                </div>
+              {layout.invoiceMeta.customerGstin && (
+                <div>Cust GSTIN: {layout.invoiceMeta.customerGstin}</div>
               )}
-              {cfg.showCustomerDetails && invoice.customerGstin && (
-                <div className="col-span-2 text-[0.85em]">
-                  <span className="text-slate-500">Cust GSTIN: </span>
-                  <span>{invoice.customerGstin}</span>
-                </div>
+              {layout.invoiceMeta.cashierName && (
+                <div className="flex justify-between"><span>Cashier:</span><span className="text-right">{layout.invoiceMeta.cashierName}</span></div>
               )}
             </div>
 
-            <div className="my-2 border-t border-dashed border-slate-400" />
+            <div aria-hidden="true" className="h-[2px] w-full bg-black" />
 
-            {/* Line Items Table */}
-            <table className="w-full border-collapse tabular-nums">
+            {/* Item table follows the same 58mm / 80mm row structure as ESC/POS. */}
+            <table className="w-full table-fixed border-collapse tabular-nums" style={{ tableLayout: 'fixed' }}>
+              <colgroup>
+                {thermalPaperWidth === '80mm' ? (
+                  <>
+                    <col style={{ width: previewColumns.serial }} />
+                    <col style={{ width: previewColumns.item }} />
+                    <col style={{ width: previewColumns.qty }} />
+                    <col style={{ width: previewColumns.mrp }} />
+                    <col style={{ width: previewColumns.rate }} />
+                    <col style={{ width: previewColumns.amount }} />
+                  </>
+                ) : (
+                  <>
+                    <col style={{ width: previewColumns.serial }} />
+                    <col style={{ width: previewColumns.item }} />
+                    <col style={{ width: previewColumns.amount }} />
+                  </>
+                )}
+              </colgroup>
               <thead>
-                <tr className="border-b border-slate-300 text-[0.82em] text-slate-600">
-                  <th className="text-left py-1 font-semibold">Item</th>
-                  <th className="text-right py-1 font-semibold">Qty × Rate</th>
-                  <th className="text-right py-1 font-semibold">Total</th>
-                </tr>
+                {thermalPaperWidth === '80mm' ? (
+                  <tr>
+                    <th className="px-[2px] py-[2px] font-bold text-right border-r-2 border-b border-black">NO.</th>
+                    <th className="px-[3px] py-[2px] font-bold text-left border-r border-b border-black">ITEM</th>
+                    <th className="px-[2px] py-[2px] font-bold text-right border-r border-b border-black">QTY</th>
+                    <th className="px-[2px] py-[2px] font-bold text-right border-r border-b border-black">MRP</th>
+                    <th className="px-[2px] py-[2px] font-bold text-right border-r border-b border-black">RATE</th>
+                    <th className="px-[2px] py-[2px] font-bold text-right border-b border-black">AMOUNT</th>
+                  </tr>
+                ) : (
+                  <tr>
+                    <th className="text-right py-0 font-bold">NO.</th>
+                    <th className="text-left py-0 font-bold">ITEM / QTY x RATE</th>
+                    <th className="text-right py-0 font-bold">AMOUNT</th>
+                  </tr>
+                )}
               </thead>
               <tbody>
-                {invoice.items.map((item) => (
-                  <tr key={item.id} className="border-b border-dotted border-slate-200 align-top">
-                    <td className="py-1.5 pr-2">
-                      <div className="font-medium text-slate-900 leading-snug">
-                        {item.productName}
-                      </div>
-                      <div className="text-[0.78em] text-slate-500 flex flex-wrap gap-x-2">
-                        {cfg.showHsn && item.hsn && <span>HSN {item.hsn}</span>}
-                        {item.gstRate > 0 && <span>GST {item.gstRate}%</span>}
-                        {cfg.showWeightMethodTag && item.measurementMethod !== 'standard' && (
-                          <span>· {MEASUREMENT_LABELS[item.measurementMethod] || item.measurementMethod}</span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-1.5 text-right whitespace-nowrap text-[0.88em]">
-                      <div>{formatQty(item.enteredQty, item.enteredUnit)}</div>
-                      <div className="text-[0.82em] text-slate-500">
-                        × ₹{item.unitPrice.toFixed(2)}/{item.baseUnit.toUpperCase()}
-                      </div>
-                    </td>
-                    <td className="py-1.5 text-right font-semibold whitespace-nowrap">
-                      ₹{item.lineTotal.toFixed(2)}
-                    </td>
-                  </tr>
+                <tr aria-hidden="true">
+                  <td colSpan={thermalPaperWidth === '80mm' ? 9 : 3} className="p-0" style={{ height: '2px', backgroundColor: '#000000' }} />
+                </tr>
+                {layout.items.map((item, index) => (
+                  thermalPaperWidth === '80mm' ? (
+                    <React.Fragment key={item.id}>
+                      <tr className={`align-top ${printerConfig.boldItemDetails !== false ? 'font-black' : 'font-normal'}`} style={{ fontSize: printerConfig.characterSize === 'compact' ? '10px' : '12px', lineHeight: 1.25 }}>
+                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap border-r-2 border-b border-black font-black">{index + 1}</td>
+                        <td className="px-[3px] py-[2px] text-left break-words border-r border-b border-black">
+                          <div>{item.name}</div>
+                          {item.metadata.length > 0 && (
+                            <div className={`${printerConfig.boldItemDetails !== false ? 'font-bold' : 'font-normal'} whitespace-normal break-words text-[10px] leading-tight`}>
+                              {item.metadata.join(' | ')}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap border-r border-b border-black">{item.quantity}</td>
+                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap border-r border-b border-black">{item.mrp.toFixed(2)}</td>
+                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap border-r border-b border-black">{item.rate.toFixed(2)}</td>
+                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap border-b border-black">{item.amount.toFixed(2)}</td>
+                      </tr>
+                    </React.Fragment>
+                  ) : (
+                    <React.Fragment key={item.id}>
+                      <tr>
+                        <td className="pt-0 text-right font-black text-black align-top">{index + 1}.</td>
+                        <td colSpan={2} className={`pt-0 text-left text-black break-words ${printerConfig.boldItemDetails !== false ? 'font-bold' : 'font-normal'}`}>{item.name}</td>
+                      </tr>
+                      <tr>
+                        <td />
+                        <td className={`py-0 text-left whitespace-nowrap ${printerConfig.boldItemDetails !== false ? 'font-bold' : 'font-normal'}`}>
+                          {item.quantity} x {item.rate.toFixed(2)}/{item.unit}
+                        </td>
+                        <td className={`py-0 text-right whitespace-nowrap ${printerConfig.boldItemDetails !== false ? 'font-bold' : 'font-normal'}`}>{item.amount.toFixed(2)}</td>
+                      </tr>
+                      {item.metadata.length > 0 && (
+                        <tr>
+                          <td />
+                          <td colSpan={2} className={`pb-0 text-left ${printerConfig.boldItemDetails !== false ? 'font-bold' : 'font-normal'}`} style={{ paddingLeft: '1ch' }}>{item.metadata.join(' | ')}</td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  )
                 ))}
               </tbody>
             </table>
 
-            {/* Totals Block */}
-            <div className="mt-2 pt-1.5 border-t border-slate-300 space-y-1 text-[0.9em] tabular-nums">
-              <div className="flex justify-between">
-                <span className="text-slate-600">Subtotal</span>
-                <span>{formatINR(invoice.subtotal)}</span>
-              </div>
-              {invoice.itemDiscountTotal + invoice.billDiscount > 0 && (
-                <div className="flex justify-between text-emerald-700">
-                  <span>Total Discount</span>
-                  <span>-{formatINR(invoice.itemDiscountTotal + invoice.billDiscount)}</span>
+            {/* Totals Block: the solid rule is also emitted by ESC/POS. */}
+            <div aria-hidden="true" className="h-[2px] w-full bg-black" />
+            <div className="tabular-nums">
+              {layout.totals.map((line, index) => (
+                <div key={index} className={index === 0 ? 'flex justify-between' : 'flex justify-between text-black'}>
+                  <span>{line.label}</span>
+                  <span>{line.amount < 0 ? '-' : ''}{formatThermalRs(Math.abs(line.amount))}</span>
                 </div>
-              )}
-              {cfg.showGstBreakup && invoice.taxTotal > 0 && (
-                <>
-                  <div className="flex justify-between text-[0.85em] text-slate-600">
-                    <span>Taxable Value</span>
-                    <span>{formatINR(invoice.taxableTotal)}</span>
-                  </div>
-                  {invoice.isInterState ? (
-                    <div className="flex justify-between text-[0.85em] text-slate-600">
-                      <span>IGST</span>
-                      <span>{formatINR(invoice.igstTotal)}</span>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="flex justify-between text-[0.85em] text-slate-600">
-                        <span>CGST</span>
-                        <span>{formatINR(invoice.cgstTotal)}</span>
-                      </div>
-                      <div className="flex justify-between text-[0.85em] text-slate-600">
-                        <span>SGST</span>
-                        <span>{formatINR(invoice.sgstTotal)}</span>
-                      </div>
-                    </>
-                  )}
-                </>
-              )}
+              ))}
 
-              <div className="flex items-center justify-between pt-1.5 mt-1 border-t border-slate-900 font-bold text-[1.2em]">
-                <span>GRAND TOTAL</span>
-                <span style={{ color: accent }}>{formatINR(invoice.grandTotal)}</span>
+              <div className="font-bold" style={{ lineHeight: 2 }}>
+                <div aria-hidden="true" className="flex flex-col gap-[3px] w-full">
+                  <div className="h-[2px] w-full bg-black" />
+                  <div className="h-[2px] w-full bg-black" />
+                </div>
+                <div className="flex w-full items-center justify-end gap-2 text-right text-[13px] font-black">
+                  <span className="shrink-0">GRAND TOTAL</span>
+                  <span className="shrink-0 text-right tabular-nums whitespace-nowrap" style={{ color: accent }}>{formatThermalRs(layout.grandTotal)}</span>
+                </div>
+                {layout.artwork.placement === 'beside-total' && extraArtworkEl && (
+                  <div className="w-full flex justify-end">{extraArtworkEl}</div>
+                )}
+                <div aria-hidden="true" className="flex flex-col gap-[3px] w-full">
+                  <div className="h-[2px] w-full bg-black" />
+                  <div className="h-[2px] w-full bg-black" />
+                </div>
               </div>
 
-              <div className="flex justify-between text-[0.88em]">
-                <span className="text-slate-600">
-                  Paid ({invoice.paymentMethod.replace('_', ' ').toUpperCase()})
-                </span>
-                <span className="font-medium">{formatINR(invoice.amountPaid)}</span>
-              </div>
-
-              {invoice.paymentSplits && invoice.paymentSplits.length > 1 && (
-                <div className="text-[0.78em] text-slate-500 pl-2 space-y-0.5">
-                  {invoice.paymentSplits.map((sp, i) => (
-                    <div key={i} className="flex justify-between">
-                      <span>· {sp.method.replace('_', ' ').toUpperCase()}</span>
-                      <span>{formatINR(sp.amount)}</span>
-                    </div>
-                  ))}
+              {layout.payments.map((line, index) => (
+                <div key={index} className={line.emphasized ? 'flex justify-between text-black font-semibold' : 'flex justify-between '}>
+                  <span>{line.label}</span>
+                  <span>{line.amount < 0 ? '-' : ''}{formatThermalRs(Math.abs(line.amount))}</span>
                 </div>
-              )}
+              ))}
 
-              {invoice.balanceDue > 0 && (
-                <div className="flex justify-between text-rose-700 font-semibold">
-                  <span>Balance Due</span>
-                  <span>{formatINR(invoice.balanceDue)}</span>
-                </div>
-              )}
-
-              {cfg.showSavingsSummary && mrpSavings > 0.5 && (
-                <div className="mt-1.5 py-1 text-center text-[0.84em] font-semibold bg-slate-100 rounded">
-                  You Saved {formatINR(mrpSavings)} on MRP!
+              {layout.savings > 0 && (
+                <div className="text-center font-semibold">
+                  You Saved {formatThermalRs(layout.savings)} on MRP!
                 </div>
               )}
             </div>
 
-            {/* Extra Artwork Beside Total or Decorative Stamp */}
-            {(stampLabel || (cfg.extraArtworkPlacement === 'beside-total' && extraArtworkEl)) && (
-              <div className="mt-2.5 flex items-center justify-center gap-3">
-                {stampLabel && (
-                  <div
-                    style={{ borderColor: accent, color: accent }}
-                    className="px-2.5 py-0.5 border-2 rounded text-[0.78em] font-bold tracking-widest uppercase -rotate-2"
-                  >
-                    {stampLabel}
-                  </div>
+            {/* UPI heading, QR and ID follow the same order as ESC/POS output. */}
+            {shouldShowUpiQr && (
+              <div className="flex flex-col items-center">
+                <div aria-hidden="true" className="h-[2px] w-full bg-black" />
+                <div className="font-bold">Scan UPI QR - {formatThermalRs(layout.upi.amount)}</div>
+                {upiQrUrl && (
+                  <img
+                    src={upiQrUrl}
+                    alt="Dynamic UPI Payment QR"
+                    style={{
+                      width: `${(thermalPaperWidth === '58mm' ? 200 : 240) * widthPx / (thermalPaperWidth === '58mm' ? 384 : 576)}px`,
+                      height: `${(thermalPaperWidth === '58mm' ? 200 : 240) * widthPx / (thermalPaperWidth === '58mm' ? 384 : 576)}px`,
+                      objectFit: 'contain',
+                      imageRendering: 'pixelated',
+                    }}
+                  />
                 )}
-                {cfg.extraArtworkPlacement === 'beside-total' && extraArtworkEl}
+                <div className="w-full self-start text-left">{layout.upi.id}</div>
               </div>
             )}
 
-            {/* Dynamic UPI QR */}
-            {cfg.showUpiQr && upiQrUrl && (
-              <div className="mt-3 pt-2 border-t border-dashed border-slate-300 flex flex-col items-center">
-                <img src={upiQrUrl} alt="Dynamic UPI Payment QR" className="w-28 h-28" />
-                <div className="text-[0.78em] font-medium text-slate-700 mt-1">
-                  Scan to Pay {formatINR(invoice.balanceDue > 0 ? invoice.balanceDue : invoice.grandTotal)}
-                </div>
-                <div className="text-[0.74em] text-slate-500">{tenant.upiId}</div>
-              </div>
-            )}
-
-            {/* Signature Line */}
-            {cfg.showSignatureBox && (
-              <div className="mt-5 pt-2 flex justify-end">
+            {/* Signature appears before the invoice note, matching ESC/POS output. */}
+            {layout.signature.visible && (
+              <div className="flex justify-end" style={{ paddingTop: '2.5em' }}>
                 <div className="text-center">
-                  <div className="w-32 border-b border-slate-500 mb-1" />
-                  <div className="text-[0.78em] text-slate-600">{cfg.signatureLabel}</div>
+                  <div className="border-b border-black" style={{ width: '20ch' }} />
+                  <div>{layout.signature.label}</div>
                 </div>
               </div>
+            )}
+
+            {/* Invoice note follows the signature, matching ESC/POS output. */}
+            {layout.note && (
+              <div>
+                <div aria-hidden="true" className="h-[2px] w-full bg-black" />
+                <span className="font-semibold">Note: </span>{layout.note}
+              </div>
+            )}
+
+            {/* Footer artwork and separator precede the final barcode. */}
+            {layout.artwork.placement === 'footer' && (
+              <div className="flex justify-center">{extraArtworkEl}</div>
             )}
 
             {renderBorderArtwork()}
 
+            {/* Barcode is the final bill element immediately before footer text. */}
+            {invoiceBarcodeUrl && (
+              <div className="flex justify-center">
+                <img
+                  src={invoiceBarcodeUrl}
+                  alt={`Invoice barcode ${invoice.invoiceNumber}`}
+                  className="block h-auto max-w-full"
+                  style={{
+                    width: `${invoiceBarcodeSize.width * widthPx / (thermalPaperWidth === '58mm' ? 384 : 576)}px`,
+                    height: `${invoiceBarcodeSize.height * widthPx / (thermalPaperWidth === '58mm' ? 384 : 576)}px`,
+                    imageRendering: 'pixelated',
+                  }}
+                />
+              </div>
+            )}
+
             {/* Footer */}
-            <div className="text-center space-y-1">
-              {cfg.extraArtworkPlacement === 'footer' && (
-                <div className="flex justify-center mb-1.5">{extraArtworkEl}</div>
+            <div className="text-center">
+              {layout.footer.thankYou && (
+                <div className="font-semibold ">{layout.footer.thankYou}</div>
               )}
-              {cfg.thankYouMessage && (
-                <div className="font-semibold text-[0.9em]">{cfg.thankYouMessage}</div>
+              {layout.footer.terms && (
+                <div className="text-black">{layout.footer.terms}</div>
               )}
-              {cfg.termsText && (
-                <div className="text-[0.75em] text-slate-500 leading-tight">{cfg.termsText}</div>
-              )}
-              {cfg.footerNote && (
-                <div className="text-[0.72em] text-slate-400 pt-0.5">{cfg.footerNote}</div>
+              {layout.footer.note && (
+                <div className="">{layout.footer.note}</div>
               )}
             </div>
+
+            {layout.stampLabel && (
+              <div className="flex justify-center pt-2">
+                <div className="border-[3px] border-black px-5 py-1.5 font-black text-[18px] tracking-[0.2em] uppercase">
+                  {layout.stampLabel}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

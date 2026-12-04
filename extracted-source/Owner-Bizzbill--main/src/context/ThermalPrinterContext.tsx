@@ -65,7 +65,8 @@ interface ThermalPrinterContextValue {
   printInvoice: (
     invoice: Invoice,
     receiptCfgOverride?: ReceiptConfig,
-    allowReprint?: boolean
+    allowReprint?: boolean,
+    printerConfigOverride?: ThermalPrinterConfig
   ) => Promise<ThermalPrintResult>;
   printTestReceipt: () => Promise<ThermalPrintResult>;
 }
@@ -283,7 +284,8 @@ export const ThermalPrinterProvider: React.FC<ThermalPrinterProviderProps> = ({
     async (
       invoice: Invoice,
       receiptCfgOverride?: ReceiptConfig,
-      allowReprint = false
+      allowReprint = false,
+      printerConfigOverride?: ThermalPrinterConfig
     ): Promise<ThermalPrintResult> => {
       const now = new Date().toISOString();
 
@@ -316,13 +318,18 @@ export const ThermalPrinterProvider: React.FC<ThermalPrinterProviderProps> = ({
         };
       }
 
+      // Use the exact paper width and printer settings shown by the active receipt preview.
+      // This prevents an 80mm preview from being sent as a 58mm ESC/POS layout.
+      const effectivePrinterConfig = printerConfigOverride
+        ? { ...config, ...printerConfigOverride }
+        : config;
       const bytes = await buildInvoiceEscPosBytes(
         invoice,
         tenant,
-        config,
+        effectivePrinterConfig,
         receiptCfgOverride || tenant.receiptConfig
       );
-      const res = await thermalPrinterManager.sendRawEscPos(bytes, config);
+      const res = await thermalPrinterManager.sendRawEscPos(bytes, effectivePrinterConfig);
 
       // ONLY record invoice as printed after transport accepted the print job cleanly
       if (res.ok) {

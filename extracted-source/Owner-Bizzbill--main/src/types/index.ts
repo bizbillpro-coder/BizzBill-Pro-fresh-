@@ -27,6 +27,7 @@ export interface RolePermissions {
   settings: boolean;
   scaleConfig: boolean;
   staffManagement: boolean;
+  auditCenter: boolean;
 }
 
 export interface RoleDefinition {
@@ -110,6 +111,7 @@ export interface ReceiptConfig {
   showSignatureBox: boolean;
   signatureLabel: string;
   // Content visibility toggles
+  showShopName: boolean;
   showGstin: boolean;
   showHsn: boolean;
   showGstBreakup: boolean;
@@ -152,6 +154,12 @@ export type ThermalPaperWidth = '58mm' | '80mm';
 export type ThermalPrintDensity = 'light' | 'normal' | 'dark' | 'extra_dark';
 export type ThermalCharSize = 'compact' | 'normal' | 'large';
 export type ThermalQrMode = 'native_escpos' | 'raster_bitmap';
+export type ThermalFontMode = 'native_escpos' | 'raster_font' | 'raster_monospace';
+export type ThermalRasterFontFamily =
+  | 'DejaVu Sans Mono'
+  | 'Liberation Mono'
+  | 'Courier New'
+  | 'Arial';
 
 export interface ThermalPrinterConfig {
   connectionType: ThermalConnectionType;
@@ -163,7 +171,15 @@ export interface ThermalPrinterConfig {
   cutMode: 'full' | 'partial' | 'none';
   feedLinesAfter: number;
   lineSpacingDots: number;
+  /** Vertical height multiplier for rasterized text lines; ignored by native ESC/POS text. */
+  rasterLineHeight?: number;
   printLogoRaster: boolean;
+  /** Bold weight for item names, quantity, MRP, rate, amount and item metadata. Serial numbers stay bold. */
+  boldItemDetails: boolean;
+  /** Native printer font, selected raster font, or fully monospace raster output. */
+  printFontMode: ThermalFontMode;
+  /** Used only when printFontMode is raster_font. */
+  rasterFontFamily: ThermalRasterFontFamily;
   qrMode: ThermalQrMode;
   baudRate: number;
   bleChunkSize: number;
@@ -226,6 +242,7 @@ export interface Tenant {
   planStatus: PlanStatus;
   monthlyFee: number;
   subscriptionEndsAt: string;
+  subscriptionEndsAtTimestamp?: unknown;
   invoicePrefix: string;
   invoiceCounter: number;
   features: TenantFeatures;
@@ -243,6 +260,7 @@ export interface StaffMember {
   id: string;
   tenantId: string;
   uid?: string;
+  loginUserId?: string;
   name: string;
   email: string;
   phone: string;
@@ -346,7 +364,10 @@ export interface Invoice {
   status: 'paid' | 'partial' | 'credit' | 'held' | 'cancelled';
   notes: string;
   cancelReason?: string;
+  refundAmount?: number;
+  refundMethod?: string;
   offlineCreated: boolean;
+  offlineSynced?: boolean;
   date: string; // YYYY-MM-DD in Asia/Kolkata
   createdAt: string;
   updatedAt: string;
@@ -387,7 +408,7 @@ export interface Purchase {
 export interface LedgerEntry {
   id: string;
   date: string;
-  type: 'invoice' | 'payment' | 'purchase' | 'return' | 'opening' | 'credit_note';
+  type: 'invoice' | 'payment' | 'refund' | 'purchase' | 'return' | 'opening' | 'credit_note';
   reference: string;
   debit: number;
   credit: number;
@@ -442,6 +463,7 @@ export interface Expense {
 export interface StockMovement {
   id: string;
   tenantId: string;
+  invoiceId?: string;
   productId: string;
   productName: string;
   type: 'sale' | 'purchase' | 'purchase_return' | 'adjustment' | 'sale_cancel';
@@ -500,6 +522,7 @@ export const SYSTEM_DEFAULT_ROLES: RoleDefinition[] = [
       settings: true,
       scaleConfig: true,
       staffManagement: true,
+      auditCenter: true,
     },
   },
   {
@@ -524,6 +547,32 @@ export const SYSTEM_DEFAULT_ROLES: RoleDefinition[] = [
       settings: false,
       scaleConfig: true,
       staffManagement: false,
+      auditCenter: true,
+    },
+  },
+  {
+    id: 'supervisor',
+    name: 'Supervisor',
+    description: 'Limited floor-supervision access for POS, customer lookup, and reports without price overrides, cancellations, inventory changes, or staff administration.',
+    isSystem: true,
+    permissions: {
+      billing: true,
+      applyDiscounts: true,
+      modifyPrices: false,
+      cancelBills: false,
+      inventory: false,
+      deleteProducts: false,
+      adjustStock: false,
+      purchases: false,
+      customers: true,
+      suppliers: false,
+      expenses: false,
+      reports: true,
+      exportReports: false,
+      settings: false,
+      scaleConfig: false,
+      staffManagement: false,
+      auditCenter: false,
     },
   },
   {
@@ -548,6 +597,7 @@ export const SYSTEM_DEFAULT_ROLES: RoleDefinition[] = [
       settings: false,
       scaleConfig: false,
       staffManagement: false,
+      auditCenter: false,
     },
   },
   {
@@ -572,6 +622,7 @@ export const SYSTEM_DEFAULT_ROLES: RoleDefinition[] = [
       settings: false,
       scaleConfig: true,
       staffManagement: false,
+      auditCenter: false,
     },
   },
 ];
@@ -602,13 +653,14 @@ export const DEFAULT_RECEIPT_CONFIG: ReceiptConfig = {
   thankYouMessage: 'Thank you for shopping with us! Visit again.',
   footerNote: 'Powered by BizBill Pro',
   borderArtwork: 'dashed',
-  stampPreset: 'none',
+  stampPreset: 'PAID',
   customStampText: 'VERIFIED & PACKED',
   extraArtworkDataUrl: '',
   extraArtworkPlacement: 'none',
   extraArtworkWidthPx: 56,
   showSignatureBox: false,
   signatureLabel: 'Authorized Signatory',
+  showShopName: true,
   showGstin: true,
   showHsn: true,
   showGstBreakup: true,
@@ -641,7 +693,11 @@ export const DEFAULT_THERMAL_PRINTER_CONFIG: ThermalPrinterConfig = {
   cutMode: 'partial',
   feedLinesAfter: 4,
   lineSpacingDots: 30,
+  rasterLineHeight: 1.25,
   printLogoRaster: true,
+  boldItemDetails: true,
+  printFontMode: 'raster_monospace',
+  rasterFontFamily: 'DejaVu Sans Mono',
   qrMode: 'native_escpos',
   baudRate: 9600,
   bleChunkSize: 100,

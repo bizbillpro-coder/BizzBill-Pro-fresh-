@@ -20,6 +20,7 @@ import {
   Globe,
   KeyRound,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
   Moon,
@@ -37,6 +38,9 @@ import {
   X,
 } from 'lucide-react';
 import { DashboardView } from './components/DashboardView';
+import { deductStockDecimal, getTodayIST } from './engines/financial';
+import { buildOfflineInvoiceCustomerUpdate } from './engines/offlineSync';
+import { HelpSupportView } from './components/HelpSupportView';
 import { InvoicesView } from './components/InvoicesView';
 import { CustomersView, ExpensesView, SuppliersView } from './components/LedgersExpensesView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
@@ -59,6 +63,7 @@ import {
   handleFirestoreError,
   OperationType,
   signInClientWithUserId,
+  signInStaffWithUserId,
 } from './lib/firebase';
 import {
   bootstrapOrLoadUserTenant,
@@ -123,6 +128,7 @@ type NavTab =
   | 'reports'
   | 'staff'
   | 'settings'
+  | 'help'
   | 'super_admin';
 
 export default function App() {
@@ -132,7 +138,9 @@ export default function App() {
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
   const [unprovisionedAccount, setUnprovisionedAccount] = useState(false);
 
-  // Client User ID + Password login form state
+  // Shop-owner and staff credentials use separate authentication namespaces.
+  const [loginAccountType, setLoginAccountType] = useState<'shop' | 'staff'>('shop');
+  const [loginShopCode, setLoginShopCode] = useState('');
   const [loginUserId, setLoginUserId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPwd, setShowLoginPwd] = useState(false);
@@ -161,6 +169,12 @@ export default function App() {
 
   // UI Shell State
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [posHasMounted, setPosHasMounted] = useState(false);
+  const [settingsHasMounted, setSettingsHasMounted] = useState(false);
+  useEffect(() => {
+    if (activeTab === 'pos') setPosHasMounted(true);
+    if (activeTab === 'settings') setSettingsHasMounted(true);
+  }, [activeTab]);
   const [settingsSubTab, setSettingsSubTab] = useState<SettingsSubTab>('receipt');
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const navHistoryRef = useRef<NavTab[]>([]);
@@ -177,6 +191,7 @@ export default function App() {
   const [darkMode, setDarkMode] = useState(false);
   const [lang, setLang] = useState<Language>('en');
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [isOnline, setIsOnline] = useState(() => typeof navigator === 'undefined' ? true : navigator.onLine);
   const [quickViewInvoice, setQuickViewInvoice] = useState<Invoice | null>(null);
 
   // Keep a root history entry so Android Back reaches the app's own exit prompt.
@@ -215,6 +230,20 @@ export default function App() {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, [mobileMenuOpen, quickViewInvoice]);
+
+  // Suppress the browser long-press context menu on app surfaces while
+  // preserving normal editing and selection inside form controls.
+  useEffect(() => {
+    const handleContextMenu = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [data-allow-context-menu="true"]')) {
+        return;
+      }
+      event.preventDefault();
+    };
+    document.addEventListener('contextmenu', handleContextMenu);
+    return () => document.removeEventListener('contextmenu', handleContextMenu);
+  }, []);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -269,8 +298,29 @@ export default function App() {
         if (cachedInvs) setInvoices(cachedInvs);
         if (cachedCusts) setCustomers(cachedCusts);
 
-        const outbox = await getOfflineOutbox(loadedTenant.id);
-        setPendingSyncCount(outbox.length);
+        let outbox: Awaited<ReturnType<typeof getOfflineOutbox>> = [];
+        try {
+          outbox = await getOfflineOutbox(loadedTenant.id);
+          setPendingSyncCount(outbox.length);
+        } catch (outboxError) {
+          // A local storage read failure must not block login or masquerade as
+          // an empty queue. Keep the dashboard in an explicit unknown state.
+          setPendingSyncCount(-1);
+          console.warn('Offline queue status is unavailable; queued sales were not marked as synced.', outboxError);
+        }
+
+        // Resume queued work on app startup when the device is already online.
+        // The browser 'online' event does not fire if connectivity returned
+        // while the app was closed.
+        if (navigator.onLine && outbox.length > 0) {
+          try {
+            await syncOfflineOutbox(loadedTenant.id);
+            const remaining = await getOfflineOutbox(loadedTenant.id);
+            setPendingSyncCount(remaining.length);
+          } catch (syncError) {
+            console.warn('Offline queue will retry when connectivity is available.', syncError);
+          }
+        }
       } catch (err) {
         setAuthError(err instanceof Error ? err.message : 'Failed to initialize workspace');
       } finally {
@@ -340,43 +390,139 @@ export default function App() {
       unsubs.push(u);
     };
 
-    subscribeCol<Product>('products', setProducts, 'products');
-    subscribeCol<Invoice>('invoices', setInvoices, 'invoices');
-    subscribeCol<Purchase>('purchases', setPurchases);
-    subscribeCol<Customer>('customers', setCustomers, 'customers');
-    subscribeCol<Supplier>('suppliers', setSuppliers);
-    subscribeCol<Expense>('expenses', setExpenses);
-    subscribeCol<StaffMember>('staff', setStaff);
-    subscribeCol<StockMovement>('stockMovements', setStockMovements);
-    subscribeCol<AuditLog>('auditLogs', setAuditLogs);
+    const activeStoredRole = tenant.customRoles?.find((role) => role.id === userRole);
+    const rolePerms = activeStoredRole?.permissions;
+    const isActualTenantOwner = tenant.ownerId === user.uid;
+
+    // Subscribe only to collections permitted by the active staff role.
+    // Reports access also includes the source data needed to calculate reports.
+    if (isActualTenantOwner || rolePerms?.billing || rolePerms?.inventory || rolePerms?.reports) {
+      subscribeCol<Product>('products', setProducts, 'products');
+    } else {
+      setProducts([]);
+    }
+    if (isActualTenantOwner || rolePerms?.billing || rolePerms?.reports) {
+      subscribeCol<Invoice>('invoices', setInvoices, 'invoices');
+    } else {
+      setInvoices([]);
+    }
+    if (isActualTenantOwner || rolePerms?.purchases || rolePerms?.reports) {
+      subscribeCol<Purchase>('purchases', setPurchases);
+    } else {
+      setPurchases([]);
+    }
+    if (isActualTenantOwner || rolePerms?.customers || rolePerms?.billing || rolePerms?.reports) {
+      subscribeCol<Customer>('customers', setCustomers, 'customers');
+    } else {
+      setCustomers([]);
+    }
+    if (isActualTenantOwner || rolePerms?.suppliers || rolePerms?.purchases || rolePerms?.reports) {
+      subscribeCol<Supplier>('suppliers', setSuppliers);
+    } else {
+      setSuppliers([]);
+    }
+    if (isActualTenantOwner || rolePerms?.expenses || rolePerms?.reports) {
+      subscribeCol<Expense>('expenses', setExpenses);
+    } else {
+      setExpenses([]);
+    }
+    if (isActualTenantOwner || rolePerms?.staffManagement) {
+      subscribeCol<StaffMember>('staff', setStaff);
+    } else {
+      setStaff([]);
+    }
+    if (isActualTenantOwner || rolePerms?.inventory || rolePerms?.reports) {
+      subscribeCol<StockMovement>('stockMovements', setStockMovements);
+    } else {
+      setStockMovements([]);
+    }
+    const canViewAuditLogs =
+      isActualTenantOwner || userRole === 'manager' || rolePerms?.auditCenter === true;
+    if (canViewAuditLogs) {
+      subscribeCol<AuditLog>('auditLogs', setAuditLogs);
+    } else {
+      setAuditLogs([]);
+    }
 
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [authReady, user, tenant?.id]);
+  }, [authReady, user, tenant?.id, tenant?.customRoles, userRole, isSuperAdmin]);
 
   // Auto-sync offline outbox when network reconnects
   const refreshOutboxCount = useCallback(async () => {
     if (!tenant) return;
-    const outbox = await getOfflineOutbox(tenant.id);
-    setPendingSyncCount(outbox.length);
+    try {
+      const outbox = await getOfflineOutbox(tenant.id);
+      setPendingSyncCount(outbox.length);
+    } catch (error) {
+      setPendingSyncCount(-1);
+      console.warn('Offline queue status is unavailable; no items were assumed synced.', error);
+    }
   }, [tenant]);
 
   useEffect(() => {
     if (!tenant) return;
     const handleOnline = async () => {
-      await syncOfflineOutbox(tenant.id);
-      await refreshOutboxCount();
+      setIsOnline(true);
+      try {
+        await syncOfflineOutbox(tenant.id);
+      } catch (error) {
+        console.warn('Offline sync will retry; pending items remain in the durable queue.', error);
+      } finally {
+        await refreshOutboxCount();
+      }
     };
+    const handleOffline = () => setIsOnline(false);
+    const handleOutboxChanged = () => { void refreshOutboxCount(); };
+    setIsOnline(navigator.onLine);
     window.addEventListener('online', handleOnline);
-    return () => window.removeEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('bizbill:outbox-changed', handleOutboxChanged);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('bizbill:outbox-changed', handleOutboxChanged);
+    };
   }, [tenant, refreshOutboxCount]);
 
   // Resolve active RBAC permissions from tenant role definitions
   const activeRoleDef = useMemo(() => {
     const roles = tenant?.customRoles?.length ? tenant.customRoles : SYSTEM_DEFAULT_ROLES;
-    return roles.find((r) => r.id === activeRoleId) || roles[0];
-  }, [tenant, activeRoleId]);
+    const assignedRole = roles.find((role) => role.id === activeRoleId);
+    if (assignedRole) return assignedRole;
+
+    // Never fall back to the first role: owner is first in the default matrix.
+    // A deleted/malformed staff role must lose UI permissions, not inherit owner access.
+    if (tenant && user && tenant.ownerId === user.uid) {
+      return roles.find((role) => role.id === 'owner') || SYSTEM_DEFAULT_ROLES[0];
+    }
+    return {
+      id: 'restricted',
+      name: 'Restricted',
+      description: 'No permissions are assigned to this account.',
+      isSystem: true,
+      permissions: {
+        billing: false,
+        applyDiscounts: false,
+        modifyPrices: false,
+        cancelBills: false,
+        inventory: false,
+        deleteProducts: false,
+        adjustStock: false,
+        purchases: false,
+        customers: false,
+        suppliers: false,
+        expenses: false,
+        reports: false,
+        exportReports: false,
+        settings: false,
+        scaleConfig: false,
+        staffManagement: false,
+        auditCenter: false,
+      },
+    };
+  }, [tenant, user, activeRoleId]);
 
   const permissions: RolePermissions = activeRoleDef.permissions;
 
@@ -391,8 +537,9 @@ export default function App() {
       { id: 'suppliers', label: t(lang, 'suppliers'), icon: Truck, allowed: permissions.suppliers },
       { id: 'expenses', label: t(lang, 'expenses'), icon: Wallet, allowed: permissions.expenses },
       { id: 'reports', label: t(lang, 'reports'), icon: BarChart3, allowed: permissions.reports },
-      { id: 'staff', label: t(lang, 'staff'), icon: Shield, allowed: permissions.staffManagement || userRole === 'owner' },
+      { id: 'staff', label: permissions.auditCenter && !permissions.staffManagement ? 'Audit & Alerts Center' : t(lang, 'staff'), icon: Shield, allowed: permissions.staffManagement || permissions.auditCenter || userRole === 'owner' },
       { id: 'settings', label: t(lang, 'settings'), icon: Settings, allowed: permissions.settings || permissions.scaleConfig },
+      { id: 'help', label: 'Help & Support', icon: LifeBuoy, allowed: true },
     ];
     if (isSuperAdmin) {
       items.push({ id: 'super_admin', label: t(lang, 'superAdmin'), icon: Building2, allowed: true });
@@ -413,9 +560,17 @@ export default function App() {
     e.preventDefault();
     setAuthError('');
     if (!loginUserId.trim() || !loginPassword) return;
+    if (loginAccountType === 'staff' && !loginShopCode.trim()) {
+      setAuthError('Enter the Shop Code provided by your shop administrator.');
+      return;
+    }
     setSigningIn(true);
     try {
-      await signInClientWithUserId(loginUserId, loginPassword);
+      if (loginAccountType === 'staff') {
+        await signInStaffWithUserId(loginShopCode, loginUserId, loginPassword);
+      } else {
+        await signInClientWithUserId(loginUserId, loginPassword);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Login failed';
       if (msg.includes('operation-not-allowed')) {
@@ -427,7 +582,7 @@ export default function App() {
         msg.includes('wrong-password') ||
         msg.includes('user-not-found')
       ) {
-        setAuthError('Invalid Client User ID or Password. Check the credentials given by your administrator.');
+        setAuthError('Invalid User ID or Password. Check the credentials given by your administrator.');
       } else {
         setAuthError(msg);
       }
@@ -496,16 +651,30 @@ export default function App() {
   // --- Loading / Sign-In Gate ---
   if (!authReady || loadingWorkspace) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <div className="text-center space-y-3">
-          <img
-            src={BIZBILL_APP_ICON_URL}
-            alt="BizBill Pro"
-            className="w-14 h-14 rounded-xl mx-auto shadow-sm"
-          />
-          <div className="text-sm font-medium text-slate-600 dark:text-slate-300">
-            Loading BizBill Pro workspace...
+      <div className="min-h-screen relative overflow-hidden flex items-center justify-center bg-slate-950 text-white px-6">
+        <div className="absolute -top-32 -right-24 w-80 h-80 rounded-full bg-emerald-500/15 blur-3xl" />
+        <div className="absolute -bottom-36 -left-24 w-96 h-96 rounded-full bg-cyan-500/10 blur-3xl" />
+        <div className="relative w-full max-w-sm text-center space-y-6">
+          <div className="relative mx-auto w-24 h-24">
+            <div className="absolute inset-0 rounded-[2rem] border border-emerald-400/50 animate-ping opacity-20" />
+            <div className="absolute inset-1 rounded-[1.8rem] border border-emerald-300/30 animate-pulse" />
+            <img
+              src={BIZBILL_APP_ICON_URL}
+              alt="BizBill Pro"
+              className="absolute inset-4 w-16 h-16 rounded-2xl shadow-2xl shadow-emerald-950/40"
+            />
           </div>
+          <div className="space-y-1.5">
+            <div className="text-xl font-bold tracking-wide">BizBill Workspace</div>
+            <div className="text-xs text-slate-400">Your shop. Your counter. Ready for business.</div>
+          </div>
+          <div className="flex items-center justify-center gap-2.5">
+            <span className="w-4 h-4 rounded-full border-2 border-emerald-300/30 border-t-emerald-300 animate-spin" />
+            <span className="text-xs font-medium text-emerald-100">
+              {authReady ? 'Opening your shop workspace…' : 'Securing your session…'}
+            </span>
+          </div>
+          <div className="text-[10px] tracking-[0.18em] uppercase text-slate-500">BizBill Pro · Retail operations</div>
         </div>
       </div>
     );
@@ -616,13 +785,31 @@ export default function App() {
               )}
 
               <form onSubmit={handleClientLogin} className="space-y-3">
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+                  <button type="button" onClick={() => { setLoginAccountType('shop'); setAuthError(''); }} className={`rounded-lg py-2 text-xs font-semibold transition ${loginAccountType === 'shop' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}>Shop Owner</button>
+                  <button type="button" onClick={() => { setLoginAccountType('staff'); setAuthError(''); }} className={`rounded-lg py-2 text-xs font-semibold transition ${loginAccountType === 'staff' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}>Staff Login</button>
+                </div>
+                {loginAccountType === 'staff' && (
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Shop Code
+                    <input
+                      required
+                      type="text"
+                      autoComplete="organization"
+                      placeholder="Enter the Shop Code"
+                      value={loginShopCode}
+                      onChange={(e) => setLoginShopCode(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </label>
+                )}
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                  Client User ID
+                  {loginAccountType === 'staff' ? 'Staff Login ID' : 'Shop Client User ID'}
                   <input
                     required
                     type="text"
                     autoComplete="username"
-                    placeholder="e.g. kaverimart01"
+                    placeholder={loginAccountType === 'staff' ? 'Enter your Staff Login ID' : 'Enter your Shop Client User ID'}
                     value={loginUserId}
                     onChange={(e) => setLoginUserId(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
@@ -697,11 +884,18 @@ export default function App() {
     );
   }
 
+  // Enforce subscription expiry in the client UI as well as Firestore rules.
+  // The end date is inclusive in India Standard Time.
+  const isSubscriptionExpired = Boolean(
+    tenant.subscriptionEndsAt && tenant.subscriptionEndsAt < getTodayIST()
+  );
+
   // Suspended / Inactive / Expired tenant lockout notice (except for Super Admin)
   if (
     (tenant.planStatus === 'suspended' ||
       tenant.planStatus === 'expired' ||
-      tenant.planStatus === 'inactive') &&
+      tenant.planStatus === 'inactive' ||
+      isSubscriptionExpired) &&
     !isSuperAdmin
   ) {
     return (
@@ -716,8 +910,8 @@ export default function App() {
               : 'Subscription Expired'}
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            Your workspace <strong>{tenant.businessName}</strong> is currently {tenant.planStatus}.
-            Please contact your BizBill Pro administrator to renew or reactivate access.
+            Your workspace <strong>{tenant.businessName}</strong> is currently {isSubscriptionExpired ? 'expired' : tenant.planStatus}.
+            Please contact your BizBill Pro administrator to renew or reactivate access. {isSubscriptionExpired ? `Your subscription ended on ${tenant.subscriptionEndsAt}.` : ''}
           </p>
           <button
             type="button"
@@ -916,13 +1110,18 @@ export default function App() {
                 suppliers={suppliers}
                 expenses={expenses}
                 lang={lang}
+                actorName={actorName}
+                isOnline={isOnline}
+                pendingSyncCount={pendingSyncCount}
                 onNavigate={(tab) => navigateTo(tab as NavTab)}
                 onViewInvoice={(inv) => setQuickViewInvoice(inv)}
               />
             )}
 
-            {activeTab === 'pos' && (
+            {posHasMounted && (
+              <div className={activeTab === 'pos' ? 'block' : 'hidden'}>
               <POSBillingView
+                isActive={activeTab === 'pos'}
                 tenant={tenant}
                 products={products}
                 customers={customers}
@@ -931,11 +1130,47 @@ export default function App() {
                 actorUid={user.uid}
                 permissions={permissions}
                 onInvoiceSaved={(saved) => {
+                  if (saved.status === 'cancelled') {
+                    // POS uses a cancelled local snapshot only to hide a held
+                    // bill whose durable delete is queued for offline sync.
+                    setInvoices((prev) => prev.filter((invoice) => invoice.id !== saved.id));
+                    return;
+                  }
                   setTenant((prev) =>
                     prev ? { ...prev, invoiceCounter: (prev.invoiceCounter || 1001) + 1 } : prev
                   );
                   if (saved.offlineCreated) {
-                    setInvoices((prev) => [saved, ...prev]);
+                    setInvoices((prev) => [saved, ...prev.filter((invoice) => invoice.id !== saved.id)]);
+
+                    // Apply offline sales to the in-memory workspace immediately.
+                    // Without this, the same device could sell repeatedly against
+                    // a stale cached stock quantity before reconnecting.
+                    if (saved.status !== 'held') {
+                      const sold = new Map<string, number>();
+                      saved.items.forEach((item) => {
+                        sold.set(item.productId, (sold.get(item.productId) || 0) + item.baseQty);
+                      });
+                      const nextProducts = products.map((product) => {
+                        const quantity = sold.get(product.id) || 0;
+                        return quantity > 0
+                          ? { ...product, currentStock: deductStockDecimal(product.currentStock, quantity) }
+                          : product;
+                      });
+                      setProducts(nextProducts);
+                      void saveOfflineCache(tenant.id, 'products', nextProducts);
+                    }
+
+                    if (saved.customerId) {
+                      const syncedAt = new Date().toISOString();
+                      const nextCustomers = customers.map((customer) => {
+                        if (customer.id !== saved.customerId) return customer;
+                        const update = buildOfflineInvoiceCustomerUpdate(saved, customer, saved.id, syncedAt);
+                        return update ? { ...customer, ...update, updatedAt: syncedAt } : customer;
+                      });
+                      setCustomers(nextCustomers);
+                      void saveOfflineCache(tenant.id, 'customers', nextCustomers);
+                    }
+
                     void refreshOutboxCount();
                   }
                 }}
@@ -943,6 +1178,7 @@ export default function App() {
                   permissions.settings || permissions.scaleConfig ? openPrinterSettings : undefined
                 }
               />
+              </div>
             )}
 
             {activeTab === 'invoices' && (
@@ -968,6 +1204,13 @@ export default function App() {
                 actorUid={user.uid}
                 actorName={actorName}
                 permissions={permissions}
+                onProductStockChanged={(productId, newStock) => {
+                  const nextProducts = products.map((product) =>
+                    product.id === productId ? { ...product, currentStock: newStock } : product
+                  );
+                  setProducts(nextProducts);
+                  if (tenant) void saveOfflineCache(tenant.id, 'products', nextProducts);
+                }}
               />
             )}
 
@@ -1029,15 +1272,21 @@ export default function App() {
                 staff={staff}
                 auditLogs={auditLogs}
                 activeRoleId={activeRoleId}
-                isActualOwner={userRole === 'owner' || isSuperAdmin}
+                isActualOwner={userRole === 'owner'}
+                canManageStaff={permissions.staffManagement || userRole === 'owner'}
+                canManageRoles={permissions.staffManagement || userRole === 'owner'}
+                canViewAudit={permissions.auditCenter || userRole === 'owner'}
                 actorUid={user.uid}
                 actorName={actorName}
                 onSwitchPreviewRole={(rid) => setActiveRoleId(rid)}
+                onRolesSaved={(roles) => setTenant((current) => current ? { ...current, customRoles: roles } : current)}
               />
             )}
 
-            {activeTab === 'settings' && (
+            {settingsHasMounted && (
+              <div className={activeTab === 'settings' ? 'block' : 'hidden'}>
               <SettingsView
+                isActive={activeTab === 'settings'}
                 tenant={tenant}
                 products={products}
                 invoices={invoices}
@@ -1053,7 +1302,10 @@ export default function App() {
                 }}
                 onSyncComplete={() => void refreshOutboxCount()}
               />
+              </div>
             )}
+
+            {activeTab === 'help' && <HelpSupportView shopName={tenant.businessName} />}
 
             {activeTab === 'super_admin' && isSuperAdmin && (
               <SuperAdminView

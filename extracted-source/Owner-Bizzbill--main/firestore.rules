@@ -47,16 +47,82 @@ service cloud.firestore {
     }
 
     function canAccessTenant(tenantId) {
-      return isSuperAdmin() || isTenantOwner(tenantId) || isTenantStaff(tenantId);
+      // Platform administrators can manage platform records, but do not gain
+      // automatic access to a shop's private operational data.
+      return isTenantOwner(tenantId) || isTenantStaff(tenantId);
+    }
+
+    function canViewAuditLogs(tenantId) {
+      return isTenantOwner(tenantId) || (
+        isTenantStaff(tenantId) && (
+          get(/databases/$(database)/documents/tenants/$(tenantId)/staff/$(request.auth.uid)).data.role == 'manager' ||
+          (
+            get(/databases/$(database)/documents/tenants/$(tenantId)/staff/$(request.auth.uid)).data.permissions is map &&
+            get(/databases/$(database)/documents/tenants/$(tenantId)/staff/$(request.auth.uid)).data.permissions.auditCenter == true
+          )
+        )
+      );
+    }
+
+    function hasTenantPermission(tenantId, permission) {
+      return isTenantStaff(tenantId) &&
+        get(/databases/$(database)/documents/tenants/$(tenantId)/staff/$(request.auth.uid)).data.permissions is map &&
+        get(/databases/$(database)/documents/tenants/$(tenantId)/staff/$(request.auth.uid)).data.permissions[permission] == true;
+    }
+
+    function canManageTenantStaff(tenantId) {
+      return isTenantOwner(tenantId) || hasTenantPermission(tenantId, 'staffManagement');
+    }
+
+    function canReadTenantPermission(tenantId, permission, alternatePermission) {
+      return isTenantOwner(tenantId) ||
+        hasTenantPermission(tenantId, permission) ||
+        (alternatePermission != '' && hasTenantPermission(tenantId, alternatePermission));
     }
 
     function isTenantOperational(tenantId) {
       return exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
-        get(/databases/$(database)/documents/tenants/$(tenantId)).data.planStatus in ['active', 'trial'];
+        get(/databases/$(database)/documents/tenants/$(tenantId)).data.planStatus in ['active', 'trial'] &&
+        (
+          !('subscriptionEndsAtTimestamp' in get(/databases/$(database)/documents/tenants/$(tenantId)).data) ||
+          request.time <= get(/databases/$(database)/documents/tenants/$(tenantId)).data.subscriptionEndsAtTimestamp
+        );
+    }
+
+    function canWriteTenantPermission(tenantId, permission) {
+      return isTenantOperational(tenantId) &&
+        (isTenantOwner(tenantId) || hasTenantPermission(tenantId, permission));
     }
 
     function canWriteTenant(tenantId) {
-      return isSuperAdmin() || (canAccessTenant(tenantId) && isTenantOperational(tenantId));
+      return canAccessTenant(tenantId) && isTenantOperational(tenantId);
+    }
+
+    function canUpdateProduct(tenantId) {
+      return canWriteTenant(tenantId) && (
+        isTenantOwner(tenantId) ||
+        hasTenantPermission(tenantId, 'inventory') ||
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'updatedAt']) &&
+          (
+            (incoming().currentStock < existing().currentStock && (
+              hasTenantPermission(tenantId, 'billing') ||
+              hasTenantPermission(tenantId, 'purchases') ||
+              hasTenantPermission(tenantId, 'adjustStock')
+            )) ||
+            (incoming().currentStock > existing().currentStock && (
+              hasTenantPermission(tenantId, 'purchases') ||
+              hasTenantPermission(tenantId, 'cancelBills') ||
+              hasTenantPermission(tenantId, 'adjustStock')
+            )) ||
+            (incoming().currentStock == existing().currentStock && (
+              hasTenantPermission(tenantId, 'billing') ||
+              hasTenantPermission(tenantId, 'purchases') ||
+              hasTenantPermission(tenantId, 'adjustStock')
+            ))
+          )
+        )
+      );
     }
 
     function isStr(val, maxLen) {
@@ -69,6 +135,10 @@ service cloud.firestore {
 
     function isOptNum(data, key) {
       return !(key in data) || (data[key] is number);
+    }
+
+    function isOptTimestamp(data, key) {
+      return !(key in data) || data[key] is timestamp;
     }
 
     function isOptBool(data, key) {
@@ -87,13 +157,14 @@ service cloud.firestore {
 
     function isValidUserDir(data, uid) {
       return data.keys().hasAll(['uid', 'email', 'tenantId', 'role', 'createdAt']) &&
-        data.keys().hasOnly(['uid', 'email', 'clientUserId', 'displayName', 'tenantId', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'clientUserId', 'loginUserId', 'displayName', 'tenantId', 'role', 'createdAt', 'updatedAt']) &&
         data.uid == uid &&
         isStr(data.email, 200) &&
         isOptStr(data, 'clientUserId', 80) &&
+        isOptStr(data, 'loginUserId', 80) &&
         isOptStr(data, 'displayName', 120) &&
         isValidId(data.tenantId) &&
-        data.role in ['owner', 'manager', 'cashier', 'inventory_manager'] &&
+        isStr(data.role, 50) && data.role.size() >= 1 &&
         isStr(data.createdAt, 40) &&
         isOptStr(data, 'updatedAt', 40);
     }
@@ -103,7 +174,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'ownerId', 'ownerEmail', 'clientUserId', 'businessName', 'businessType', 'gstin', 'phone',
           'email', 'address', 'state', 'upiId', 'upiMerchantName', 'planType',
-          'planStatus', 'monthlyFee', 'subscriptionEndsAt', 'invoicePrefix',
+          'planStatus', 'monthlyFee', 'subscriptionEndsAt', 'subscriptionEndsAtTimestamp', 'invoicePrefix',
           'invoiceCounter', 'features', 'receiptConfig', 'printerConfig', 'scaleConfig',
           'barcodeScaleRules', 'regionalConfig', 'customRoles', 'createdAt', 'updatedAt'
         ]) &&
@@ -124,6 +195,7 @@ service cloud.firestore {
         isOptStr(data, 'upiMerchantName', 120) &&
         isOptNum(data, 'monthlyFee') &&
         isOptStr(data, 'subscriptionEndsAt', 40) &&
+        isOptTimestamp(data, 'subscriptionEndsAtTimestamp') &&
         isOptStr(data, 'invoicePrefix', 20) &&
         isOptNum(data, 'invoiceCounter') &&
         (!('barcodeScaleRules' in data) || (data.barcodeScaleRules is list && data.barcodeScaleRules.size() <= 20)) &&
@@ -133,14 +205,16 @@ service cloud.firestore {
 
     function isValidStaff(data, tenantId) {
       return data.keys().hasAll(['tenantId', 'name', 'email', 'role', 'active', 'createdAt']) &&
-        data.keys().hasOnly(['tenantId', 'uid', 'name', 'email', 'phone', 'role', 'active', 'permissions', 'createdAt']) &&
+        data.keys().hasOnly(['tenantId', 'uid', 'loginUserId', 'name', 'email', 'phone', 'role', 'active', 'permissions', 'createdAt']) &&
         data.tenantId == tenantId &&
         isStr(data.name, 120) &&
         isStr(data.email, 200) &&
         isOptStr(data, 'uid', 128) &&
+        isOptStr(data, 'loginUserId', 60) &&
         isOptStr(data, 'phone', 25) &&
         isStr(data.role, 50) &&
         data.active is bool &&
+        (!('permissions' in data) || data.permissions is map) &&
         isStr(data.createdAt, 40);
     }
 
@@ -189,7 +263,7 @@ service cloud.firestore {
           'sgstTotal', 'igstTotal', 'taxTotal', 'grandTotal', 'estimatedCost',
           'estimatedProfit', 'paymentMethod', 'paymentSplits', 'amountPaid',
           'balanceDue', 'status', 'notes', 'cancelReason', 'offlineCreated',
-          'date', 'createdAt', 'updatedAt'
+          'date', 'createdAt', 'updatedAt', 'paymentIds', 'refundAmount', 'refundMethod', 'offlineSynced'
         ]) &&
         data.tenantId == tenantId &&
         isStr(data.invoiceNumber, 40) &&
@@ -218,6 +292,10 @@ service cloud.firestore {
         (!('paymentSplits' in data) || (data.paymentSplits is list && data.paymentSplits.size() <= 10)) &&
         isOptNum(data, 'amountPaid') &&
         isOptNum(data, 'balanceDue') &&
+        isOptNum(data, 'refundAmount') &&
+        isOptBool(data, 'offlineSynced') &&
+        isOptStr(data, 'refundMethod', 30) &&
+        (!('paymentIds' in data) || (data.paymentIds is list && data.paymentIds.size() <= 1000)) &&
         data.status in ['paid', 'partial', 'credit', 'held', 'cancelled'] &&
         isOptStr(data, 'notes', 500) &&
         isOptStr(data, 'cancelReason', 250) &&
@@ -311,11 +389,12 @@ service cloud.firestore {
     function isValidStockMovement(data, tenantId) {
       return data.keys().hasAll(['tenantId', 'productId', 'type', 'quantityDelta', 'unit', 'createdAt']) &&
         data.keys().hasOnly([
-          'tenantId', 'productId', 'productName', 'type', 'quantityDelta',
+          'tenantId', 'invoiceId', 'productId', 'productName', 'type', 'quantityDelta',
           'unit', 'previousStock', 'newStock', 'reference', 'note', 'createdAt'
         ]) &&
         data.tenantId == tenantId &&
         isStr(data.productId, 128) &&
+        isOptStr(data, 'invoiceId', 128) &&
         isOptStr(data, 'productName', 160) &&
         data.type in ['sale', 'purchase', 'purchase_return', 'adjustment', 'sale_cancel'] &&
         data.quantityDelta is number &&
@@ -336,6 +415,21 @@ service cloud.firestore {
         isStr(data.action, 80) &&
         isOptStr(data, 'target', 160) &&
         isOptStr(data, 'details', 500) &&
+        isStr(data.createdAt, 40);
+    }
+
+    function isValidRefund(data, tenantId) {
+      return data.keys().hasAll(['tenantId', 'invoiceId', 'invoiceNumber', 'amount', 'method', 'date', 'reason', 'actorUid', 'actorName', 'createdAt']) &&
+        data.keys().hasOnly(['tenantId', 'invoiceId', 'invoiceNumber', 'amount', 'method', 'date', 'reason', 'actorUid', 'actorName', 'createdAt']) &&
+        data.tenantId == tenantId &&
+        isValidId(data.invoiceId) &&
+        isStr(data.invoiceNumber, 40) &&
+        data.amount is number && data.amount > 0 &&
+        data.method in ['cash', 'upi', 'bank_transfer', 'debit_card', 'credit_card'] &&
+        isStr(data.date, 30) &&
+        isStr(data.reason, 250) &&
+        isStr(data.actorUid, 128) && data.actorUid == request.auth.uid &&
+        isStr(data.actorName, 120) &&
         isStr(data.createdAt, 40);
     }
 
@@ -362,10 +456,26 @@ service cloud.firestore {
     }
 
     match /userDirectory/{uid} {
-      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
+      allow get: if isSignedIn() && isValidId(uid) && (
+        request.auth.uid == uid ||
+        isSuperAdmin() ||
+        (
+          canManageTenantStaff(existing().tenantId) &&
+          exists(/databases/$(database)/documents/tenants/$(existing().tenantId)/staff/$(uid))
+        )
+      );
       allow list: if isSuperAdmin();
-      // Only Super Admin can provision new client user mappings (no public self-signup)
-      allow create: if isSuperAdmin() && isValidId(uid) && isValidUserDir(incoming(), uid);
+      // Super Admin provisions client owners; authorized shop staff managers may provision staff logins.
+      allow create: if isValidId(uid) && isValidUserDir(incoming(), uid) && (
+        isSuperAdmin() ||
+        (
+          canManageTenantStaff(incoming().tenantId) && isTenantOperational(incoming().tenantId) &&
+          existsAfter(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)) &&
+          getAfter(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.uid == uid &&
+          getAfter(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.role == incoming().role &&
+          getAfter(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.loginUserId == incoming().loginUserId
+        )
+      );
       allow update: if isSignedIn() && isValidId(uid) && isValidUserDir(incoming(), uid) && (
         isSuperAdmin() || (
           request.auth.uid == uid &&
@@ -373,9 +483,23 @@ service cloud.firestore {
           incoming().role == existing().role &&
           incoming().tenantId == existing().tenantId &&
           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+        ) || (
+          canManageTenantStaff(incoming().tenantId) && isTenantOperational(incoming().tenantId) &&
+          incoming().uid == existing().uid &&
+          incoming().tenantId == existing().tenantId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']) &&
+          existsAfter(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)) &&
+          getAfter(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.uid == uid &&
+          getAfter(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.role == incoming().role
         )
       );
-      allow delete: if isSuperAdmin() && isValidId(uid);
+      allow delete: if isValidId(uid) && (
+        isSuperAdmin() ||
+        (
+          canManageTenantStaff(existing().tenantId) &&
+          !exists(/databases/$(database)/documents/tenants/$(existing().tenantId)/staff/$(uid))
+        )
+      );
     }
 
     match /tenants/{tenantId} {
@@ -404,156 +528,256 @@ service cloud.firestore {
             'receiptConfig', 'printerConfig', 'scaleConfig', 'barcodeScaleRules', 'regionalConfig',
             'customRoles', 'updatedAt'
           ])
+        ) || (
+          canWriteTenantPermission(tenantId, 'staffManagement') &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().planType == existing().planType &&
+          incoming().planStatus == existing().planStatus &&
+          incoming().invoiceCounter == existing().invoiceCounter &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['customRoles', 'updatedAt'])
+        ) || (
+          canWriteTenantPermission(tenantId, 'billing') &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().planType == existing().planType &&
+          incoming().planStatus == existing().planStatus &&
+          incoming().invoiceCounter == existing().invoiceCounter + 1 &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['invoiceCounter', 'updatedAt'])
         )
       );
-      allow delete: if isSuperAdmin() && isValidId(tenantId);
+      // Preserve tenant history and subcollections; use reversible suspension instead.
+      allow delete: if false;
 
       // Tenant subcollections (strictly isolated via parent Master Gate + operational status)
       match /staff/{staffId} {
-        allow get: if isValidId(tenantId) && isValidId(staffId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        // Staff can read their own staff record; directory-wide access requires
+        // the explicit Staff & Role Administration permission.
+        allow get: if isValidId(tenantId) && isValidId(staffId) &&
+          (request.auth.uid == staffId || canManageTenantStaff(tenantId));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId &&
+          canManageTenantStaff(tenantId);
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(staffId) &&
-          isValidStaff(incoming(), tenantId) && (isSuperAdmin() || (isTenantOwner(tenantId) && isTenantOperational(tenantId)));
+          isValidStaff(incoming(), tenantId) &&
+          incoming().uid == staffId &&
+          (isSuperAdmin() || (canManageTenantStaff(tenantId) && isTenantOperational(tenantId)));
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(staffId) &&
           isValidStaff(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
           (isSuperAdmin() || (
-            isTenantOwner(tenantId) &&
+            canManageTenantStaff(tenantId) &&
             isTenantOperational(tenantId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'role', 'active', 'permissions'])
+          ) || (
+            isTenantOwner(tenantId) &&
+            incoming().active == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['active'])
           ));
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(staffId) &&
-          (isSuperAdmin() || (isTenantOwner(tenantId) && isTenantOperational(tenantId)));
+          (isSuperAdmin() || (canManageTenantStaff(tenantId) && isTenantOperational(tenantId)));
       }
 
       match /products/{productId} {
-        allow get: if isValidId(tenantId) && isValidId(productId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(productId) && ((canReadTenantPermission(tenantId, 'inventory', 'billing') || hasTenantPermission(tenantId, 'reports')));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && ((canReadTenantPermission(tenantId, 'inventory', 'billing') || hasTenantPermission(tenantId, 'reports')));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(productId) &&
-          isValidProduct(incoming(), tenantId) && canWriteTenant(tenantId);
+          isValidProduct(incoming(), tenantId) && canWriteTenantPermission(tenantId, 'inventory');
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(productId) &&
           isValidProduct(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (isSuperAdmin() || (
-            canWriteTenant(tenantId) &&
+          (canUpdateProduct(tenantId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'sku', 'barcode', 'category', 'brand', 'hsn', 'gstRate',
               'gstInclusive', 'purchasePrice', 'sellingPrice', 'mrp', 'unit',
               'isWeightBased', 'defaultWeightMethod', 'openingStock', 'currentStock',
               'minStock', 'expiryDate', 'description', 'imageUrl', 'updatedAt'
             ])
-          ));
-        allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(productId) && canWriteTenant(tenantId);
+          );
+        allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(productId) &&
+        canWriteTenantPermission(tenantId, 'deleteProducts') &&
+        resource.data.currentStock == 0;
+      }
+
+      match /refunds/{refundId} {
+        allow get: if isValidId(tenantId) && isValidId(refundId) && canReadTenantPermission(tenantId, 'billing', 'reports');
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canReadTenantPermission(tenantId, 'billing', 'reports');
+        allow create: if isSignedIn() && isValidId(tenantId) && isValidId(refundId) &&
+          isTenantOperational(tenantId) &&
+          (isTenantOwner(tenantId) || hasTenantPermission(tenantId, 'cancelBills')) &&
+          isValidRefund(incoming(), tenantId) &&
+          exists(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)) &&
+          get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.amountPaid == incoming().amount &&
+          getAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.status == 'cancelled' &&
+          getAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.refundAmount == incoming().amount &&
+          getAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.refundMethod == incoming().method;
+        allow update, delete: if false;
+      }
+
+      match /payments/{paymentId} {
+        allow get: if isValidId(tenantId) && isValidId(paymentId) && canReadTenantPermission(tenantId, 'billing', 'reports');
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canReadTenantPermission(tenantId, 'billing', 'reports');
+        allow create: if isSignedIn() && isValidId(tenantId) && isValidId(paymentId) &&
+          isTenantOperational(tenantId) &&
+          (isTenantOwner(tenantId) || hasTenantPermission(tenantId, 'billing')) &&
+          incoming().keys().hasAll(['tenantId', 'invoiceId', 'invoiceNumber', 'amount', 'method', 'date', 'createdAt', 'actorUid', 'actorName']) &&
+          incoming().keys().hasOnly(['tenantId', 'invoiceId', 'invoiceNumber', 'amount', 'method', 'date', 'createdAt', 'actorUid', 'actorName']) &&
+          incoming().tenantId == tenantId &&
+          isValidId(incoming().invoiceId) &&
+          exists(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)) &&
+          get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.tenantId == tenantId &&
+          get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.status in ['paid', 'partial', 'credit'] &&
+          incoming().amount is number && incoming().amount > 0 &&
+          incoming().amount <= get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.balanceDue &&
+          getAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.amountPaid ==
+            get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.amountPaid + incoming().amount &&
+          getAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.paymentIds.hasAny([paymentId]) &&
+          (
+            !('customerId' in get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data) ||
+            get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.customerId == '' ||
+            (
+              exists(/databases/$(database)/documents/tenants/$(tenantId)/customers/$(get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.customerId)) &&
+              getAfter(/databases/$(database)/documents/tenants/$(tenantId)/customers/$(get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.customerId)).data.ledger is list &&
+              getAfter(/databases/$(database)/documents/tenants/$(tenantId)/customers/$(get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.customerId)).data.ledger.size() > 0 &&
+              getAfter(/databases/$(database)/documents/tenants/$(tenantId)/customers/$(get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.customerId)).data.ledger[0].id == paymentId &&
+              getAfter(/databases/$(database)/documents/tenants/$(tenantId)/customers/$(get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.customerId)).data.outstandingBalance ==
+                (get(/databases/$(database)/documents/tenants/$(tenantId)/customers/$(get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.customerId)).data.outstandingBalance >= incoming().amount
+                  ? get(/databases/$(database)/documents/tenants/$(tenantId)/customers/$(get(/databases/$(database)/documents/tenants/$(incoming().invoiceId)).data.customerId)).data.outstandingBalance - incoming().amount
+                  : 0)
+            )
+          ) &&
+          isStr(incoming().invoiceNumber, 40) &&
+          isStr(incoming().method, 30) &&
+          isStr(incoming().date, 30) &&
+          isStr(incoming().createdAt, 40) &&
+          incoming().actorUid == request.auth.uid &&
+          isStr(incoming().actorName, 120);
+        allow update, delete: if false;
       }
 
       match /invoices/{invoiceId} {
-        allow get: if isValidId(tenantId) && isValidId(invoiceId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(invoiceId) && (canReadTenantPermission(tenantId, 'billing', 'reports'));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'billing', 'reports'));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(invoiceId) &&
-          isValidInvoice(incoming(), tenantId) && canWriteTenant(tenantId);
+          isValidInvoice(incoming(), tenantId) && canWriteTenantPermission(tenantId, 'billing');
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(invoiceId) &&
           isValidInvoice(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (isSuperAdmin() || (
-            canWriteTenant(tenantId) &&
+          (canWriteTenant(tenantId) &&
+            (isTenantOwner(tenantId) || (incoming().status == 'cancelled'
+              ? hasTenantPermission(tenantId, 'cancelBills')
+              : hasTenantPermission(tenantId, 'billing'))) &&
             existing().status != 'cancelled' &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'amountPaid', 'balanceDue', 'paymentMethod', 'paymentSplits',
               'cancelReason', 'notes', 'items', 'subtotal', 'itemDiscountTotal',
               'billDiscount', 'taxableTotal', 'cgstTotal', 'sgstTotal', 'igstTotal',
-              'taxTotal', 'grandTotal', 'estimatedCost', 'estimatedProfit', 'updatedAt'
+              'taxTotal', 'grandTotal', 'estimatedCost', 'estimatedProfit', 'paymentIds', 'refundAmount', 'refundMethod', 'offlineSynced', 'updatedAt'
             ])
-          ));
-        allow delete: if isSuperAdmin() && isValidId(tenantId) && isValidId(invoiceId);
+          );
+        allow delete: if isTenantOperational(tenantId) && isValidId(invoiceId) && (
+          isTenantOwner(tenantId) ||
+          (existing().status == 'held' && hasTenantPermission(tenantId, 'billing'))
+        );
       }
 
       match /purchases/{purchaseId} {
-        allow get: if isValidId(tenantId) && isValidId(purchaseId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(purchaseId) && (canReadTenantPermission(tenantId, 'purchases', 'reports'));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'purchases', 'reports'));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(purchaseId) &&
-          isValidPurchase(incoming(), tenantId) && canWriteTenant(tenantId);
+          isValidPurchase(incoming(), tenantId) && canWriteTenantPermission(tenantId, 'purchases');
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(purchaseId) &&
           isValidPurchase(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (isSuperAdmin() || (
-            canWriteTenant(tenantId) &&
+          (canWriteTenantPermission(tenantId, 'purchases') &&
             incoming().diff(existing()).affectedKeys().hasOnly(['amountPaid', 'balanceDue', 'paymentStatus', 'notes'])
-          ));
-        allow delete: if isSuperAdmin() && isValidId(tenantId) && isValidId(purchaseId);
+          );
+        allow delete: if isTenantOwner(tenantId) && isTenantOperational(tenantId) && isValidId(purchaseId);
       }
 
       match /customers/{customerId} {
-        allow get: if isValidId(tenantId) && isValidId(customerId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(customerId) && (canReadTenantPermission(tenantId, 'customers', 'billing') || hasTenantPermission(tenantId, 'reports'));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'customers', 'billing') || hasTenantPermission(tenantId, 'reports'));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(customerId) &&
-          isValidCustomer(incoming(), tenantId) && canWriteTenant(tenantId);
+          isValidCustomer(incoming(), tenantId) && canWriteTenantPermission(tenantId, 'customers');
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(customerId) &&
           isValidCustomer(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (isSuperAdmin() || (
-            canWriteTenant(tenantId) &&
+          ((canWriteTenantPermission(tenantId, 'customers') || canWriteTenantPermission(tenantId, 'billing')) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'phone', 'email', 'address', 'gstin', 'outstandingBalance',
               'creditLimit', 'totalPurchases', 'ledger', 'updatedAt'
             ])
-          ));
+          ) ||
+          (canWriteTenantPermission(tenantId, 'cancelBills') &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'outstandingBalance', 'totalPurchases', 'ledger', 'updatedAt'
+            ])
+          );
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(customerId) &&
-          (isSuperAdmin() || (isTenantOwner(tenantId) && isTenantOperational(tenantId)));
+          (isTenantOwner(tenantId) && isTenantOperational(tenantId));
       }
 
       match /suppliers/{supplierId} {
-        allow get: if isValidId(tenantId) && isValidId(supplierId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(supplierId) && (canReadTenantPermission(tenantId, 'suppliers', 'purchases') || hasTenantPermission(tenantId, 'reports'));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'suppliers', 'purchases') || hasTenantPermission(tenantId, 'reports'));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(supplierId) &&
-          isValidSupplier(incoming(), tenantId) && canWriteTenant(tenantId);
+          isValidSupplier(incoming(), tenantId) && canWriteTenantPermission(tenantId, 'suppliers');
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(supplierId) &&
           isValidSupplier(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (isSuperAdmin() || (
-            canWriteTenant(tenantId) &&
+          ((canWriteTenantPermission(tenantId, 'suppliers') || canWriteTenantPermission(tenantId, 'purchases')) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'phone', 'email', 'address', 'gstin', 'outstandingBalance',
               'totalSupplied', 'ledger', 'updatedAt'
             ])
-          ));
+          );
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(supplierId) &&
-          (isSuperAdmin() || (isTenantOwner(tenantId) && isTenantOperational(tenantId)));
+          (isTenantOwner(tenantId) && isTenantOperational(tenantId));
       }
 
       match /expenses/{expenseId} {
-        allow get: if isValidId(tenantId) && isValidId(expenseId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(expenseId) && (canReadTenantPermission(tenantId, 'expenses', 'reports'));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'expenses', 'reports'));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(expenseId) &&
-          isValidExpense(incoming(), tenantId) && canWriteTenant(tenantId);
+          isValidExpense(incoming(), tenantId) && canWriteTenantPermission(tenantId, 'expenses');
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(expenseId) &&
           isValidExpense(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (isSuperAdmin() || (
-            canWriteTenant(tenantId) &&
+          (canWriteTenantPermission(tenantId, 'expenses') &&
             incoming().diff(existing()).affectedKeys().hasOnly(['category', 'amount', 'date', 'paymentMethod', 'description', 'receiptRef'])
-          ));
+          );
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(expenseId) &&
-          (isSuperAdmin() || (isTenantOwner(tenantId) && isTenantOperational(tenantId)));
+          (isTenantOwner(tenantId) && isTenantOperational(tenantId));
       }
 
       match /stockMovements/{movementId} {
-        allow get: if isValidId(tenantId) && isValidId(movementId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(movementId) && (canReadTenantPermission(tenantId, 'inventory', 'reports'));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'inventory', 'reports'));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(movementId) &&
-          isValidStockMovement(incoming(), tenantId) && canWriteTenant(tenantId);
-        allow update, delete: if isSuperAdmin() && isValidId(tenantId) && isValidId(movementId);
+          isValidStockMovement(incoming(), tenantId) && isTenantOperational(tenantId) &&
+          (!('invoiceId' in incoming()) || (
+            existsAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)) &&
+            getAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.status != 'cancelled'
+          )) && (
+            isTenantOwner(tenantId) ||
+            (incoming().type == 'sale' && hasTenantPermission(tenantId, 'billing')) ||
+            (incoming().type == 'sale_cancel' && hasTenantPermission(tenantId, 'cancelBills')) ||
+            (incoming().type in ['purchase', 'purchase_return'] && hasTenantPermission(tenantId, 'purchases')) ||
+            (incoming().type == 'adjustment' && hasTenantPermission(tenantId, 'adjustStock'))
+          );
+        allow update, delete: if isTenantOwner(tenantId) && isTenantOperational(tenantId) && isValidId(movementId);
       }
 
       match /auditLogs/{logId} {
-        allow get: if isValidId(tenantId) && isValidId(logId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(logId) && canViewAuditLogs(tenantId);
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canViewAuditLogs(tenantId);
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(logId) &&
           isValidAuditLog(incoming(), tenantId) && canWriteTenant(tenantId);
         allow update, delete: if false;
@@ -575,10 +799,9 @@ service cloud.firestore {
     }
 
     match /subscriptionPayments/{paymentId} {
-      allow get: if isSignedIn() && isValidId(paymentId) && (
-        isSuperAdmin() || isTenantOwner(existing().tenantId)
-      );
-      allow list: if isSuperAdmin();
+      // Subscription payment records are platform administration data.
+      // Shop owners and staff must not read them, even by direct document ID.
+      allow get, list: if isSuperAdmin();
       allow create, update: if isSuperAdmin() && isValidId(paymentId) && isValidSubPayment(incoming());
       allow delete: if isSuperAdmin() && isValidId(paymentId);
     }
