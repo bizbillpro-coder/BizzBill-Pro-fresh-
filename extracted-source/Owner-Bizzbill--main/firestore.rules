@@ -538,6 +538,10 @@ service cloud.firestore {
             canManageTenantStaff(tenantId) &&
             isTenantOperational(tenantId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'role', 'active', 'permissions'])
+          ) || (
+            isTenantOwner(tenantId) &&
+            incoming().active == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['active'])
           ));
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(staffId) &&
           (isSuperAdmin() || (canManageTenantStaff(tenantId) && isTenantOperational(tenantId)));
