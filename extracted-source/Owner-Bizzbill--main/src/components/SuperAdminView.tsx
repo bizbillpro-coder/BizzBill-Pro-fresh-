@@ -93,6 +93,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   const [payRef, setPayRef] = useState('');
   const [customPayPrice, setCustomPayPrice] = useState('');
   const [customPayDays, setCustomPayDays] = useState('');
+  const [payError, setPayError] = useState('');
   const [planPrices, setPlanPrices] = useState(DEFAULT_PLAN_PRICES);
   const [showPricing, setShowPricing] = useState(false);
   const [savingPricing, setSavingPricing] = useState(false);
@@ -343,13 +344,14 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
     const amount = Number(customPayPrice);
     const days = Number(customPayDays);
     if (!Number.isFinite(amount) || amount < 0 || customPayPrice.trim() === '') {
-      setPricingMessage('Enter a valid custom subscription price.');
+      setPayError('Enter a valid custom subscription price.');
       return;
     }
     if (!Number.isSafeInteger(days) || days < 1 || customPayDays.trim() === '') {
-      setPricingMessage('Enter a valid subscription duration of at least 1 day.');
+      setPayError('Enter a valid subscription duration of at least 1 day.');
       return;
     }
+    setPayError('');
     await superAdminRecordPayment({
       tenantId: payTarget.id,
       businessName: payTarget.businessName,
@@ -949,6 +951,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
                 />
               </label>
             </div>
+            {payError && <p className="text-xs text-rose-600">{payError}</p>}
             <input
               placeholder="UPI / Transaction Reference"
               value={payRef}
