@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { getApps, initializeApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
   getAuth,
   initializeAuth,
   indexedDBLocalPersistence,
@@ -85,6 +86,24 @@ export async function provisionStaffAuthUser(
     const cred = await createUserWithEmailAndPassword(secondaryAuth, authEmail, password);
     await updateProfile(cred.user, { displayName: staffName.slice(0, 120) }).catch(() => undefined);
     return { uid: cred.user.uid, authEmail, staffCode };
+  } finally {
+    await signOut(secondaryAuth).catch(() => undefined);
+  }
+}
+
+/**
+ * Rolls back a just-created staff Auth identity if its Firestore records could not be committed.
+ */
+export async function rollbackProvisionedStaffAuthUser(shopCode: string, staffId: string, password: string): Promise<void> {
+  const authEmail = resolveStaffLoginEmail(shopCode, staffId);
+  if (!authEmail) return;
+  const secondaryName = 'BizBillStaffProvisioner';
+  const secondaryApp = getApps().find((a) => a.name === secondaryName) ||
+    initializeApp(firebaseConfig, secondaryName);
+  const secondaryAuth = getAuth(secondaryApp);
+  try {
+    const cred = await signInWithEmailAndPassword(secondaryAuth, authEmail, password);
+    await deleteUser(cred.user);
   } finally {
     await signOut(secondaryAuth).catch(() => undefined);
   }
