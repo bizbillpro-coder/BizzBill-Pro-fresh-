@@ -340,11 +340,11 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
                           type="button"
                           onClick={async () => {
                             await deleteStaffMember(tenant.id, m.id);
-                            await recordAuditLog(tenant.id, actorUid, actorName, 'STAFF_REMOVED', m.name, `Removed staff (${m.email})`);
+                            await recordAuditLog(tenant.id, actorUid, actorName, 'STAFF_DEACTIVATED', m.name, `Deactivated staff account (${m.staffCode || m.email})`);
                           }}
                           className="text-rose-600 hover:underline font-medium"
                         >
-                          Remove
+                          Deactivate
                         </button>
                       )}
                     </td>
