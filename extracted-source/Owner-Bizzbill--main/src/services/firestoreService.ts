@@ -809,9 +809,8 @@ export async function collectInvoicePayment(
   const paymentDate = getTodayIST();
   const invoiceRef = doc(db, `tenants/${tenantId}/invoices`, invoice.id);
   const paymentRef = doc(db, `tenants/${tenantId}/payments`, safePaymentId);
-  const customerRef = customer
-    ? doc(db, `tenants/${tenantId}/customers`, customer.id)
-    : null;
+  // Resolve the customer from the invoice inside the transaction, not
+  // from a possibly stale UI snapshot. Payment and customer ledger must agree.
   let collected = 0;
   let wasAlreadyRecorded = false;
 
@@ -848,6 +847,10 @@ export async function collectInvoicePayment(
       const newPaid = roundMoney(currentInvoice.amountPaid + collected);
       const newBalance = roundMoney(Math.max(0, currentInvoice.grandTotal - newPaid));
       const newStatus = newBalance <= 0 ? 'paid' : 'partial';
+      const customerId = currentInvoice.customerId || customer?.id || '';
+      const customerRef = customerId
+        ? doc(db, `tenants/${tenantId}/customers`, customerId)
+        : null;
       const customerSnap = customerRef ? await transaction.get(customerRef) : null;
 
       if (customerRef && !customerSnap?.exists()) {
@@ -910,6 +913,9 @@ export async function collectInvoicePayment(
       );
     }
   } catch (err) {
+    if (err instanceof Error && /Payment amount|valid payment reference|Payment cannot be collected|outstanding balance|Customer record no longer exists|Invoice was not found/.test(err.message)) {
+      throw err;
+    }
     handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/invoices/${invoice.id}`);
   }
 }
