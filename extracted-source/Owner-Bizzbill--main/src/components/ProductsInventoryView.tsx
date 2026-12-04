@@ -45,6 +45,7 @@ interface ProductsInventoryViewProps {
   actorUid: string;
   actorName: string;
   permissions: RolePermissions;
+  onProductStockChanged?: (productId: string, newStock: number) => void;
 }
 
 const EMPTY_FORM: Omit<Product, 'id' | 'tenantId' | 'createdAt' | 'updatedAt'> = {
@@ -76,6 +77,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
   actorUid,
   actorName,
   permissions,
+  onProductStockChanged,
 }) => {
   const [subTab, setSubTab] = useState<'catalog' | 'movements'>('catalog');
   const subTabHistoryRef = useRef<Array<'catalog' | 'movements'>>([]);
@@ -444,7 +446,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
     setSaving(true);
     setAdjustError('');
     try {
-      await adjustProductStock(
+      const nextStock = await adjustProductStock(
         tenant.id,
         adjustTarget,
         delta,
@@ -453,6 +455,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
         note,
         attempt.key
       );
+      onProductStockChanged?.(adjustTarget.id, nextStock);
       await recordAuditLog(
         tenant.id,
         actorUid,

@@ -1157,6 +1157,13 @@ export default function App() {
                 actorUid={user.uid}
                 actorName={actorName}
                 permissions={permissions}
+                onProductStockChanged={(productId, newStock) => {
+                  const nextProducts = products.map((product) =>
+                    product.id === productId ? { ...product, currentStock: newStock } : product
+                  );
+                  setProducts(nextProducts);
+                  if (tenant) void saveOfflineCache(tenant.id, 'products', nextProducts);
+                }}
               />
             )}
 
