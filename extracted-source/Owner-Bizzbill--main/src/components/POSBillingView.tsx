@@ -121,6 +121,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
 
   // Payment Checkout Modal
   const [showCheckout, setShowCheckout] = useState(false);
+  const [showCartModal, setShowCartModal] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('cash');
   const [amountPaid, setAmountPaid] = useState(0);
   const [splits, setSplits] = useState<PaymentSplit[]>([
@@ -286,7 +287,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
         void handleHoldBill();
       } else if (e.key === 'F9' && cart.length > 0) {
         e.preventDefault();
-        openCheckoutModal();
+        setShowCartModal(true);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -805,7 +806,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   }, [weightProduct, manualWeightVal, manualWeightUnit, isInterState]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-24">
       {toast && (
         <div
           className={`fixed top-4 right-4 z-50 px-4 py-2.5 rounded-lg text-xs font-medium shadow-lg ${
@@ -882,9 +883,9 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
       </div>
 
       {/* Main Split POS Counter: Product Grid (Left) + Cart & Summary (Right) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div className="w-full">
         {/* Left: Product Catalog */}
-        <div className="xl:col-span-7 space-y-3">
+        <div className="w-full space-y-3">
           {/* Category Filter Tabs */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
             {categories.map((cat) => (
@@ -931,9 +932,23 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
           </div>
         </div>
 
-        {/* Right: Active Bill Cart */}
-        <div className="xl:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col">
-          {/* Start of Bill: Billing Customer Details (Name, Phone, Saved Customer & GST Type) */}
+        {/* Cart & Customer Details Modal */}
+        {showCartModal && (
+          <div
+            className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/60 p-2 sm:p-4"
+            onClick={(e) => { if (e.target === e.currentTarget) setShowCartModal(false); }}
+          >
+          <div className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col shadow-2xl">
+          <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-800">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Cart & Customer Details</h3>
+              <p className="text-[11px] text-slate-500">{cart.length} items · {formatINR(totals.grandTotal)}</p>
+            </div>
+            <button type="button" onClick={() => setShowCartModal(false)} className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close cart">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          {/* Customer details are collected before payment */}
           <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5 bg-slate-50/60 dark:bg-slate-950/30">
             <div className="flex flex-wrap items-center gap-2">
               <select
@@ -1134,35 +1149,35 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 pt-2 font-sans">
+            <div className="pt-2 font-sans">
               <button
                 type="button"
                 disabled={cart.length === 0 || savingBill}
-                onClick={() => void handleHoldBill()}
-                className="py-2.5 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
-              >
-                Hold (F8)
-              </button>
-              <button
-                type="button"
-                disabled={cart.length === 0}
-                onClick={() => {
-                  setCart([]);
-                  setBillDiscount(0);
-                }}
-                className="py-2.5 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-40"
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                disabled={cart.length === 0}
                 onClick={openCheckoutModal}
-                className="py-2.5 px-3 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition disabled:opacity-40"
+                className="w-full py-3 px-3 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition disabled:opacity-40"
               >
-                Pay (F9)
+                Continue to Payment & Checkout
               </button>
             </div>
+          </div>
+          </div>
+        )}
+
+        {/* Compact fixed POS action dock */}
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur px-3 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)]">
+          <div className="mx-auto max-w-[1520px] grid grid-cols-4 gap-2">
+            <button type="button" onClick={() => setShowCartModal(true)} className="py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-white">
+              Cart ({cart.length})
+            </button>
+            <button type="button" disabled={!cart.length || savingBill} onClick={() => void handleHoldBill()} className="py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium disabled:opacity-40">
+              Hold (F8)
+            </button>
+            <button type="button" disabled={!cart.length || savingBill} onClick={() => { setCart([]); setBillDiscount(0); }} className="py-2.5 rounded-lg border border-rose-300 dark:border-rose-800 text-xs font-medium text-rose-600 disabled:opacity-40">
+              Clear
+            </button>
+            <button type="button" disabled={!cart.length || savingBill} onClick={() => setShowCartModal(true)} className="py-2.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold disabled:opacity-40">
+              Pay (F9)
+            </button>
           </div>
         </div>
       </div>
