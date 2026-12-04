@@ -28,6 +28,7 @@ interface StaffRolesAuditViewProps {
   actorUid: string;
   actorName: string;
   onSwitchPreviewRole: (roleId: string) => void;
+  onRolesSaved: (roles: RoleDefinition[]) => void;
 }
 
 const PERMISSION_META: { key: keyof RolePermissions; label: string; group: string }[] = [
@@ -62,6 +63,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
   actorUid,
   actorName,
   onSwitchPreviewRole,
+  onRolesSaved,
 }) => {
   const [subTab, setSubTab] = useState<'staff' | 'roles' | 'audit'>(canManageStaff ? 'staff' : canManageRoles ? 'roles' : 'audit');
   const [showStaffModal, setShowStaffModal] = useState(false);
@@ -215,6 +217,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
     setSavingRoles(true);
     try {
       await saveCustomRoles(tenant.id, rolesDraft, actorUid, actorName);
+      onRolesSaved(rolesDraft);
     } finally {
       setSavingRoles(false);
     }
