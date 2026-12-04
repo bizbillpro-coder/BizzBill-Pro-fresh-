@@ -328,8 +328,8 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={discount}
-                  onChange={(e) => setDiscount(parseFloat(e.target.value) || 0)}
+                  value={discount || ''}
+                  onChange={(e) => setDiscount(e.target.value === '' ? 0 : Number(e.target.value))}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
@@ -338,8 +338,8 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={amountPaid}
-                  onChange={(e) => setAmountPaid(parseFloat(e.target.value) || 0)}
+                  value={amountPaid || ''}
+                  onChange={(e) => setAmountPaid(e.target.value === '' ? 0 : Number(e.target.value))}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
