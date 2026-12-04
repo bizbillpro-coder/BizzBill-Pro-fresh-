@@ -17,6 +17,7 @@ import {
   OperationType,
   provisionClientAuthUser,
   provisionStaffAuthUser,
+  rollbackProvisionedStaffAuthUser,
 } from '../lib/firebase';
 import { addStockDecimal, deductStockDecimal, getTodayIST, roundMoney } from '../engines/financial';
 import {
@@ -938,6 +939,7 @@ export async function createStaffAccount(
     await batch.commit();
     return uid;
   } catch (err) {
+    await rollbackProvisionedStaffAuthUser(tenant.shopCode, staff.staffCode || '', password).catch(() => undefined);
     handleFirestoreError(err, OperationType.CREATE, `tenants/${tenant.id}/staff/${uid}`);
   }
 }
