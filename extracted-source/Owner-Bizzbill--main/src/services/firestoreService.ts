@@ -1440,11 +1440,17 @@ export async function superAdminUpdateTenant(
   }
 }
 
-export async function superAdminDeleteTenant(tenantId: string): Promise<void> {
+export async function superAdminSuspendTenant(tenantId: string): Promise<void> {
   try {
-    await deleteDoc(doc(db, 'tenants', tenantId));
+    // Preserve the tenant and every subcollection. Deleting only the parent
+    // Firestore document would orphan operational data and leave Auth users
+    // and directory mappings behind. Suspension is reversible by Super Admin.
+    await updateDoc(doc(db, 'tenants', tenantId), {
+      planStatus: 'suspended',
+      updatedAt: new Date().toISOString(),
+    });
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, `tenants/${tenantId}`);
+    handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}`);
   }
 }
 

@@ -19,7 +19,7 @@ import { formatINR, getTodayIST } from '../engines/financial';
 import { db, FIREBASE_PROJECT_ID, normalizeClientUserId } from '../lib/firebase';
 import {
   superAdminCreateTenant,
-  superAdminDeleteTenant,
+  superAdminSuspendTenant,
   superAdminRecordPaymentAndRenewTenant,
   superAdminUpdateTenant,
 } from '../services/firestoreService';
@@ -349,7 +349,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget || deleteConfirmText.trim() !== deleteTarget.businessName.trim()) return;
-    await superAdminDeleteTenant(deleteTarget.id);
+    await superAdminSuspendTenant(deleteTarget.id);
     setDeleteTarget(null);
     setDeleteConfirmText('');
     onRefresh();
@@ -494,7 +494,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
                   <button type="button" onClick={() => void handleApplyDayInput(t)} className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs font-semibold">Apply</button>
                 </div>
                 <button type="button" onClick={() => { setPayTarget(t); setPayPlan(t.planType === 'trial' ? 'monthly' : t.planType); }} className="rounded-lg bg-emerald-600 text-white px-3 py-2 text-xs font-semibold">Log Payment</button>
-                <button type="button" onClick={() => { setDeleteTarget(t); setDeleteConfirmText(''); }} className="rounded-lg border border-rose-200 dark:border-rose-800 text-rose-600 px-3 py-2 text-xs font-semibold">Delete</button>
+                <button type="button" onClick={() => { setDeleteTarget(t); setDeleteConfirmText(''); }} className="rounded-lg border border-rose-200 dark:border-rose-800 text-rose-600 px-3 py-2 text-xs font-semibold">Suspend</button>
               </div>
             </section>
           ))}
@@ -596,7 +596,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
                           setDeleteConfirmText('');
                         }}
                         className="p-1.5 rounded border border-rose-200 dark:border-rose-800 text-rose-600"
-                        title="Delete Tenant (Safeguarded)"
+                        title="Suspend Tenant (Safeguarded)"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -926,17 +926,16 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
         </div>
       )}
 
-      {/* SAFEGUARDED DELETE MODAL */}
+      {/* SAFEGUARDED SUSPENSION MODAL */}
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-800 p-5 space-y-3 text-xs">
             <div className="flex items-center gap-2 text-rose-600 font-bold text-sm">
               <ShieldAlert className="w-5 h-5" />
-              Safeguarded Account Deletion
+              Safeguarded Account Suspension
             </div>
             <p className="text-slate-600 dark:text-slate-400">
-              Type <strong>{deleteTarget.businessName}</strong> exactly to permanently remove this
-              tenant account record.
+              Type <strong>{deleteTarget.businessName}</strong> exactly to suspend this shop. Its data and login are preserved; you can reactivate it later.
             </p>
             <input
               value={deleteConfirmText}
@@ -957,7 +956,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
                 onClick={() => void handleConfirmDelete()}
                 className="px-4 py-2 rounded-lg bg-rose-600 text-white font-semibold disabled:opacity-40"
               >
-                Delete Account
+                Suspend Account
               </button>
             </div>
           </div>
