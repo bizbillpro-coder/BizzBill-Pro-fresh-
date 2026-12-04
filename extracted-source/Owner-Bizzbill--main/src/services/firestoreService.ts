@@ -1493,28 +1493,60 @@ export async function syncOfflineOutbox(tenantId: string): Promise<{ synced: num
       } else if (item.collection === 'invoices' && item.operation === 'set') {
         const targetDoc = doc(db, `tenants/${tenantId}/invoices`, item.docId);
         const offlineInvoice = cleanPayload as unknown as Invoice;
-        // Create the invoice and reconcile its customer ledger in one transaction.
-        // This prevents a partially synced invoice from becoming payable before
-        // its balance is reflected in the customer account.
+        // Reconcile invoice, customer ledger, stock and stock movements atomically.
+        // This closes the cross-device race where another device could cancel an
+        // offline invoice after its invoice synced but before its stock delta did.
         await runTransaction(db, async (transaction) => {
           const existing = await transaction.get(targetDoc);
           if (existing.exists() && existing.data().status === 'cancelled') return;
           const serverInvoice = existing.exists()
             ? { ...existing.data(), id: item.docId } as Invoice
             : offlineInvoice;
-          const customerRef = serverInvoice.customerId &&
-            serverInvoice.status !== 'held' && serverInvoice.status !== 'cancelled'
+          const isSale = serverInvoice.status !== 'held' && serverInvoice.status !== 'cancelled';
+          const customerRef = serverInvoice.customerId && isSale
             ? doc(db, `tenants/${tenantId}/customers`, serverInvoice.customerId)
             : null;
           const customerSnap = customerRef ? await transaction.get(customerRef) : null;
           if (customerRef && !customerSnap?.exists()) {
             throw new Error(`Customer ${serverInvoice.customerId} is missing; keeping invoice in the offline sync queue until the customer record is available.`);
           }
+
+          const quantities = new Map<string, number>();
+          if (isSale) {
+            for (const line of serverInvoice.items || []) {
+              if (!line.productId || !Number.isFinite(line.baseQty) || line.baseQty <= 0) {
+                throw new Error('Offline invoice contains an invalid product quantity; keeping it in the sync queue.');
+              }
+              quantities.set(line.productId, (quantities.get(line.productId) || 0) + line.baseQty);
+            }
+          }
+
+          const idempotencyKey = String(serverInvoice.idempotencyKey || item.docId.replace(/^inv_/, ''))
+            .replace(/[^a-zA-Z0-9_-]/g, '_')
+            .slice(0, 72);
+          const stockEntries = Array.from(quantities.entries()).map(([productId, quantity]) => {
+            const movementId = `off_sale_${idempotencyKey}_${productId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40)}`;
+            return {
+              productId,
+              quantity,
+              movementRef: doc(db, `tenants/${tenantId}/stockMovements`, movementId),
+              productRef: doc(db, `tenants/${tenantId}/products`, productId),
+            };
+          });
+          const stockSnapshots = await Promise.all(stockEntries.map(async (entry) => {
+            const [movementSnap, productSnap] = await Promise.all([
+              transaction.get(entry.movementRef),
+              transaction.get(entry.productRef),
+            ]);
+            return { ...entry, movementSnap, productSnap };
+          }));
+
           if (!existing.exists()) {
             transaction.set(targetDoc, { ...cleanPayload, offlineSynced: true });
           } else if (serverInvoice.offlineCreated && serverInvoice.offlineSynced !== true) {
             transaction.update(targetDoc, { offlineSynced: true, updatedAt: new Date().toISOString() });
           }
+
           if (customerRef && customerSnap?.exists()) {
             const customerUpdate = buildOfflineInvoiceCustomerUpdate(
               serverInvoice,
@@ -1523,6 +1555,36 @@ export async function syncOfflineOutbox(tenantId: string): Promise<{ synced: num
               new Date().toISOString()
             );
             if (customerUpdate) transaction.update(customerRef, customerUpdate);
+          }
+
+          // These stable movement IDs match the queued legacy stock-delta events.
+          // If an older client already applied one, its movement record prevents
+          // a second deduction. Otherwise the deduction happens in this transaction.
+          for (const entry of stockSnapshots) {
+            if (entry.movementSnap.exists()) continue;
+            if (!entry.productSnap.exists()) {
+              throw new Error(`Product ${entry.productId} is missing; keeping offline invoice and stock in the sync queue.`);
+            }
+            const product = entry.productSnap.data() as Product;
+            const nextStock = deductStockDecimal(product.currentStock, entry.quantity);
+            transaction.update(entry.productRef, {
+              currentStock: nextStock,
+              updatedAt: new Date().toISOString(),
+            });
+            transaction.set(entry.movementRef, {
+              tenantId,
+              invoiceId: item.docId,
+              productId: entry.productId,
+              productName: product.name,
+              type: 'sale',
+              quantityDelta: -entry.quantity,
+              unit: product.unit,
+              previousStock: product.currentStock,
+              newStock: nextStock,
+              reference: serverInvoice.invoiceNumber,
+              note: 'Offline POS sale',
+              createdAt: serverInvoice.createdAt || new Date().toISOString(),
+            });
           }
         });
       } else {
