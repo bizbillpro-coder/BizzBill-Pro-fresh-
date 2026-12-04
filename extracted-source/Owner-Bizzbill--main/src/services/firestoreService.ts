@@ -1270,11 +1270,12 @@ export async function superAdminCreateTenant(input: {
   subscriptionEndsAt: string;
 }): Promise<{ tenantId: string; uid: string; clientUserId: string; authEmail: string }> {
   // 1. Provision real Firebase Auth credentials via secondary app (Super Admin stays signed in; password never saved to Firestore)
-  const { uid, authEmail, clientUserId } = await provisionClientAuthUser(
+  const authProvision = await provisionClientAuthUser(
     input.clientUserId,
     input.password,
     input.businessName
   );
+  const { uid, authEmail, clientUserId } = authProvision;
 
   const tenantId = makeId('shop');
   const now = new Date().toISOString();
@@ -1343,9 +1344,13 @@ export async function superAdminCreateTenant(input: {
       })
     );
     await batch.commit();
+    await authProvision.complete();
     // Client workspaces start empty; the owner imports or creates their own catalogue.
     return { tenantId, uid, clientUserId, authEmail };
   } catch (err) {
+    // If Firestore rejected the tenant identity batch, remove the Auth account
+    // so the Client User ID is not left pointing to an unusable login.
+    await authProvision.rollback();
     handleFirestoreError(err, OperationType.CREATE, `tenants/${tenantId}`);
   }
 }
