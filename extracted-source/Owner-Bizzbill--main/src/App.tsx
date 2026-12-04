@@ -1112,6 +1112,7 @@ export default function App() {
                 actorUid={user.uid}
                 actorName={actorName}
                 onSwitchPreviewRole={(rid) => setActiveRoleId(rid)}
+                onRolesSaved={(roles) => setTenant((current) => current ? { ...current, customRoles: roles } : current)}
               />
             )}
 
