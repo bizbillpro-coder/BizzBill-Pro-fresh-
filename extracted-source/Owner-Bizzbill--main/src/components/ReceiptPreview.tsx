@@ -19,6 +19,7 @@ import {
   type ReceiptConfig,
   type ReceiptPaperSize,
   type Tenant,
+  type ThermalPaperWidth,
 } from '../types';
 
 interface ReceiptPreviewProps {
@@ -52,8 +53,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
       ? paperSizeOverride
       : printerConfig.paperWidth
   );
-  // The preview content model must use the visible paper selector, not stale saved config.
-  const layout = createReceiptLayoutModel(invoice, tenant, cfg, paperSize);
+  // A4/A5/custom are document-preview sizes, not ESC/POS widths. Use the configured
+  // thermal width for shared receipt geometry and physical printer output.
+  const thermalPaperWidth: ThermalPaperWidth = paperSize === '58mm' || paperSize === '80mm'
+    ? paperSize
+    : printerConfig.paperWidth;
+  const layout = createReceiptLayoutModel(invoice, tenant, cfg, thermalPaperWidth);
   const [upiQrUrl, setUpiQrUrl] = useState<string>('');
   const [invoiceBarcodeUrl, setInvoiceBarcodeUrl] = useState<string>('');
   const [invoiceBarcodeSize, setInvoiceBarcodeSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
@@ -114,7 +119,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
         background: '#FFFFFF',
         lineColor: '#000000',
       });
-      const maxDots = paperSize === '58mm' ? 384 : 576;
+      const maxDots = thermalPaperWidth === '58mm' ? 384 : 576;
       const targetWidth = Math.min(maxDots - 24, canvas.width);
       const targetHeight = Math.max(1, Math.round(canvas.height * (targetWidth / canvas.width)));
       setInvoiceBarcodeSize({ width: targetWidth, height: targetHeight });
@@ -182,7 +187,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
         invoice,
         cfg,
         allowReprint,
-        { ...printerConfig, paperWidth: paperSize }
+        { ...printerConfig, paperWidth: thermalPaperWidth }
       );
       if (res.ok) {
         setPrintStatus({
@@ -205,13 +210,13 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     }
   };
 
-  const widthPx = paperSize === '58mm' ? (340 * 384) / 576 : 340;
-  const isCompactPaper = paperSize === '58mm';
+  const widthPx = thermalPaperWidth === '58mm' ? (340 * 384) / 576 : 340;
+  const isCompactPaper = thermalPaperWidth === '58mm';
   // Both renderers use the same character-cell column geometry.
-  const receiptColumns = getReceiptColumnWidths(paperSize, printerConfig.characterSize);
+  const receiptColumns = getReceiptColumnWidths(thermalPaperWidth, printerConfig.characterSize);
   // Column content widths exclude the five divider character-cells. Normalize
   // against content cells so the six columns occupy the entire printable width.
-  const contentCells = receiptColumns.total - (paperSize === '80mm' ? receiptColumns.separator : 0);
+  const contentCells = receiptColumns.total - (thermalPaperWidth === '80mm' ? receiptColumns.separator : 0);
   const previewColumns = {
     item: `${(receiptColumns.item / contentCells) * 100}%`,
     serial: `${(receiptColumns.serial / contentCells) * 100}%`,
@@ -226,7 +231,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     ? '"' + (printerConfig.rasterFontFamily || 'DejaVu Sans Mono') + '", sans-serif'
     : '"DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
   const previewColumnCount =
-    paperSize === '58mm'
+    thermalPaperWidth === '58mm'
       ? printerConfig.characterSize === 'compact' ? 42 : 32
       : printerConfig.characterSize === 'compact' ? 64 : 48;
   const shopNameDoubleWidth = layout.header.businessName.length <= Math.floor(previewColumnCount / 2);
@@ -476,13 +481,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {layout.header.logoPlacement === 'header-split' ? (
               <div className="flex flex-col items-center text-center">
                 <div
-                  className={`w-full flex ${
-                    layout.header.logoPlacement === 'top-left'
-                      ? 'justify-start'
-                      : layout.header.logoPlacement === 'top-right'
-                      ? 'justify-end'
-                      : 'justify-center'
-                  }`}
+                  className="w-full flex justify-center"
                 >
                   {renderLogo()}
                 </div>
@@ -603,7 +602,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {/* Item table follows the same 58mm / 80mm row structure as ESC/POS. */}
             <table className="w-full table-fixed border-collapse tabular-nums" style={{ tableLayout: 'fixed' }}>
               <colgroup>
-                {paperSize === '80mm' ? (
+                {thermalPaperWidth === '80mm' ? (
                   <>
                     <col style={{ width: previewColumns.serial }} />
                     <col style={{ width: previewColumns.item }} />
@@ -621,7 +620,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 )}
               </colgroup>
               <thead>
-                {paperSize === '80mm' ? (
+                {thermalPaperWidth === '80mm' ? (
                   <tr>
                     <th className="px-[2px] py-[2px] font-bold text-right border-r-2 border-b border-black">NO.</th>
                     <th className="px-[3px] py-[2px] font-bold text-left border-r border-b border-black">ITEM</th>
@@ -640,10 +639,10 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </thead>
               <tbody>
                 <tr aria-hidden="true">
-                  <td colSpan={paperSize === '80mm' ? 9 : 3} className="p-0" style={{ height: '2px', backgroundColor: '#000000' }} />
+                  <td colSpan={thermalPaperWidth === '80mm' ? 9 : 3} className="p-0" style={{ height: '2px', backgroundColor: '#000000' }} />
                 </tr>
                 {layout.items.map((item, index) => (
-                  paperSize === '80mm' ? (
+                  thermalPaperWidth === '80mm' ? (
                     <React.Fragment key={item.id}>
                       <tr className={`align-top ${printerConfig.boldItemDetails !== false ? 'font-black' : 'font-normal'}`} style={{ fontSize: printerConfig.characterSize === 'compact' ? '10px' : '12px', lineHeight: 1.25 }}>
                         <td className="px-[2px] py-[2px] text-right whitespace-nowrap border-r-2 border-b border-black font-black">{index + 1}</td>
@@ -745,8 +744,8 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                     src={upiQrUrl}
                     alt="Dynamic UPI Payment QR"
                     style={{
-                      width: `${(paperSize === '58mm' ? 200 : 240) * widthPx / (paperSize === '58mm' ? 384 : 576)}px`,
-                      height: `${(paperSize === '58mm' ? 200 : 240) * widthPx / (paperSize === '58mm' ? 384 : 576)}px`,
+                      width: `${(thermalPaperWidth === '58mm' ? 200 : 240) * widthPx / (thermalPaperWidth === '58mm' ? 384 : 576)}px`,
+                      height: `${(thermalPaperWidth === '58mm' ? 200 : 240) * widthPx / (thermalPaperWidth === '58mm' ? 384 : 576)}px`,
                       objectFit: 'contain',
                       imageRendering: 'pixelated',
                     }}
@@ -789,8 +788,8 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                   alt={`Invoice barcode ${invoice.invoiceNumber}`}
                   className="block h-auto max-w-full"
                   style={{
-                    width: `${invoiceBarcodeSize.width * widthPx / (paperSize === '58mm' ? 384 : 576)}px`,
-                    height: `${invoiceBarcodeSize.height * widthPx / (paperSize === '58mm' ? 384 : 576)}px`,
+                    width: `${invoiceBarcodeSize.width * widthPx / (thermalPaperWidth === '58mm' ? 384 : 576)}px`,
+                    height: `${invoiceBarcodeSize.height * widthPx / (thermalPaperWidth === '58mm' ? 384 : 576)}px`,
                     imageRendering: 'pixelated',
                   }}
                 />

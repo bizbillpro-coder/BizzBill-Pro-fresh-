@@ -16,6 +16,7 @@ import {
   handleFirestoreError,
   OperationType,
   provisionStaffAuthUser,
+  provisionClientAuthUser,
 } from '../lib/firebase';
 import { addStockDecimal, deductStockDecimal, getTodayIST, roundMoney } from '../engines/financial';
 import {

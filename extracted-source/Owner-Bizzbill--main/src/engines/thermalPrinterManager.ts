@@ -719,7 +719,7 @@ class ThermalPrinterManager {
         detailMessage: msg, lastError: msg, recommendedAlternative: 'Thermal Bluetooth SPP and USB/OTG printing require the BizBill Pro Android APK.', connectedAt: null });
       return this.getInfo();
     }
-    const targetAddress = selectedDevice?.address || this.activeConfig.lastPrinterAddress;
+    const targetAddress = selectedDevice?.address || this.activeConfig?.lastPrinterAddress;
     const targetTransport = selectedDevice?.transport || 'bluetooth_spp';
     if (!targetAddress) {
       const msg = 'Select a paired Bluetooth Classic or attached USB printer first.';
@@ -729,7 +729,7 @@ class ThermalPrinterManager {
     }
     this.updateInfo({ status: 'connecting', detailMessage: `Connecting directly to ${selectedDevice?.name || targetAddress}...`, lastError: null });
     try {
-      const parsed = JSON.parse(bridge.connectPrinter(targetTransport, targetAddress, this.activeConfig.baudRate || 9600) || '{}');
+      const parsed = JSON.parse(bridge.connectPrinter(targetTransport, targetAddress, this.activeConfig?.baudRate || 9600) || '{}');
       if (!parsed.ok) throw new Error(parsed.error || 'Native printer connection failed.');
       this.updateInfo({ status: 'connected', transport: 'android_bridge',
         printerName: parsed.name || selectedDevice?.name || `Android Printer (${targetAddress})`,
