@@ -128,6 +128,24 @@ export async function exportInvoicePdf(
   const ensureSpace = (required: number) => {
     if (y + required > pageBottom) addContinuationPage();
   };
+  const addExtraArtwork = (placement: 'header-right' | 'beside-total' | 'footer') => {
+    if (layout.artwork.placement !== placement || !layout.artwork.dataUrl.startsWith('data:image/')) return;
+    try {
+      const image = doc.getImageProperties(layout.artwork.dataUrl);
+      if (!image.width || !image.height) return;
+      const imageWidth = Math.min(contentWidth * 0.42, Math.max(8, layout.artwork.widthPx * 0.26));
+      const imageHeight = imageWidth * image.height / image.width;
+      ensureSpace(imageHeight + 2);
+      const imageX = placement === 'footer'
+        ? (widthMm - imageWidth) / 2
+        : widthMm - margin - imageWidth;
+      const format = layout.artwork.dataUrl.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
+      doc.addImage(layout.artwork.dataUrl, format, imageX, y, imageWidth, imageHeight);
+      y += imageHeight + 2;
+    } catch {
+      // Invalid or unsupported optional artwork must not break receipt export.
+    }
+  };
 
   doc.setFont(pdfFont, 'bold');
   doc.setTextColor(15, 23, 42);
@@ -197,6 +215,7 @@ export async function exportInvoicePdf(
     doc.text(layout.header.promoBanner, widthMm / 2, y, { align: 'center' });
     y += 4;
   }
+  addExtraArtwork('header-right');
 
   doc.setDrawColor(180, 180, 180);
   doc.line(margin, y, widthMm - margin, y);
@@ -323,6 +342,7 @@ export async function exportInvoicePdf(
   doc.setFontSize(baseFs * 1.2);
   row('GRAND TOTAL', `Rs. ${layout.grandTotal.toFixed(2)}`, true);
   doc.setFontSize(baseFs * 0.9);
+  addExtraArtwork('beside-total');
   for (const payment of layout.payments) {
     row(payment.label, `${payment.amount < 0 ? '-' : ''}Rs. ${Math.abs(payment.amount).toFixed(2)}`, Boolean(payment.emphasized));
   }
@@ -353,6 +373,9 @@ export async function exportInvoicePdf(
       y += 4;
     }
   }
+
+  // Footer artwork precedes the invoice barcode, matching preview/ESC-POS.
+  addExtraArtwork('footer');
 
   // Invoice barcode is the last bill element immediately before footer text.
   if (invoice.invoiceNumber?.trim()) {
