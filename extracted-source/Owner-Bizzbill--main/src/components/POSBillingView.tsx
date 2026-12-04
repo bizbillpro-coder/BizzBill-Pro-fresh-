@@ -2037,6 +2037,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
               </button>
             </div>
             <ReceiptPreview
+              isActive={isActive}
               invoice={completedInvoice}
               tenant={tenant}
               onOpenPrinterSettings={

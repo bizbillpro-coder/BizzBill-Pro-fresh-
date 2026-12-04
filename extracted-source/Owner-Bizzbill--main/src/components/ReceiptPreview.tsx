@@ -25,6 +25,7 @@ import {
 } from '../types';
 
 interface ReceiptPreviewProps {
+  isActive?: boolean;
   invoice: Invoice;
   tenant: Tenant;
   configOverride?: ReceiptConfig;
@@ -40,6 +41,7 @@ const formatThermalRs = (amount: number): string => {
 };
 
 export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
+  isActive = true,
   invoice,
   tenant,
   configOverride,
@@ -252,6 +254,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
   // Receipt shortcuts: F6 thermal print, F7 download PDF.
   useEffect(() => {
+    if (!isActive) return;
     const onReceiptShortcut = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (event.key === 'F6') {
@@ -264,7 +267,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     };
     window.addEventListener('keydown', onReceiptShortcut);
     return () => window.removeEventListener('keydown', onReceiptShortcut);
-  });
+  }, [isActive]);
 
   const widthPx = thermalPaperWidth === '58mm' ? (340 * 384) / 576 : 340;
   const isCompactPaper = thermalPaperWidth === '58mm';
