@@ -489,7 +489,7 @@ export default function App() {
         msg.includes('wrong-password') ||
         msg.includes('user-not-found')
       ) {
-        setAuthError('Invalid Client User ID or Password. Check the credentials given by your administrator.');
+        setAuthError('Invalid User ID or Password. Check the credentials given by your administrator.');
       } else {
         setAuthError(msg);
       }
@@ -693,12 +693,12 @@ export default function App() {
 
               <form onSubmit={handleClientLogin} className="space-y-3">
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                  Client User ID
+                  Shop / Staff User ID
                   <input
                     required
                     type="text"
                     autoComplete="username"
-                    placeholder="e.g. kaverimart01"
+                    placeholder="Enter your shop or staff User ID"
                     value={loginUserId}
                     onChange={(e) => setLoginUserId(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
