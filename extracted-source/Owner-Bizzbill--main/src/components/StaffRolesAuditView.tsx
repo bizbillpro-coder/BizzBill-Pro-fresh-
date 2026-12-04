@@ -176,6 +176,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
       settings: false,
       scaleConfig: false,
       staffManagement: false,
+      auditCenter: false,
     };
     setRolesDraft((prev) => [
       ...prev,
