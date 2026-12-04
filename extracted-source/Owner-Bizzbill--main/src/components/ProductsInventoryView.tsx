@@ -1142,7 +1142,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={form.purchasePrice}
+                  value={form.purchasePrice || ''}
                   onChange={(e) => setForm({ ...form, purchasePrice: parseFloat(e.target.value) || 0 })}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
@@ -1153,7 +1153,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                   type="number"
                   step="0.01"
                   required
-                  value={form.sellingPrice}
+                  value={form.sellingPrice || ''}
                   onChange={(e) => setForm({ ...form, sellingPrice: parseFloat(e.target.value) || 0 })}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
@@ -1163,7 +1163,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={form.mrp}
+                  value={form.mrp || ''}
                   onChange={(e) => setForm({ ...form, mrp: parseFloat(e.target.value) || 0 })}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
@@ -1195,7 +1195,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.001"
-                  value={form.currentStock}
+                  value={form.currentStock || ''}
                   onChange={(e) =>
                     setForm({
                       ...form,
@@ -1211,7 +1211,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.001"
-                  value={form.minStock}
+                  value={form.minStock || ''}
                   onChange={(e) => setForm({ ...form, minStock: parseFloat(e.target.value) || 0 })}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
