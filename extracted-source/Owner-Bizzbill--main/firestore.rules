@@ -579,8 +579,15 @@ service cloud.firestore {
           incoming().keys().hasOnly(['tenantId', 'invoiceId', 'invoiceNumber', 'amount', 'method', 'date', 'createdAt', 'actorUid', 'actorName']) &&
           incoming().tenantId == tenantId &&
           isValidId(incoming().invoiceId) &&
-          isStr(incoming().invoiceNumber, 40) &&
+          exists(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)) &&
+          get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.tenantId == tenantId &&
+          get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.status in ['paid', 'partial', 'credit'] &&
           incoming().amount is number && incoming().amount > 0 &&
+          incoming().amount <= get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.balanceDue &&
+          getAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.amountPaid ==
+            get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.amountPaid + incoming().amount &&
+          getAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.paymentIds.hasAny([paymentId]) &&
+          isStr(incoming().invoiceNumber, 40) &&
           isStr(incoming().method, 30) &&
           isStr(incoming().date, 30) &&
           isStr(incoming().createdAt, 40) &&
