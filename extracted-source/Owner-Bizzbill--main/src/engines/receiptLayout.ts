@@ -192,7 +192,7 @@ export function createReceiptLayoutModel(
     paperWidth,
     header: {
       invoiceTitle: config.invoiceTitle || '',
-      businessName: tenant.businessName || '',
+      businessName: config.showShopName === false ? '' : tenant.businessName || '',
       tagline: config.businessTagline || '',
       address: tenant.address || '',
       phone: tenant.phone || '',
