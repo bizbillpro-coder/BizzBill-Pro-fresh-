@@ -50,6 +50,18 @@ service cloud.firestore {
       return isSuperAdmin() || isTenantOwner(tenantId) || isTenantStaff(tenantId);
     }
 
+    function canViewAuditLogs(tenantId) {
+      return isSuperAdmin() || isTenantOwner(tenantId) || (
+        isTenantStaff(tenantId) && (
+          get(/databases/$(database)/documents/tenants/$(tenantId)/staff/$(request.auth.uid)).data.role == 'manager' ||
+          (
+            get(/databases/$(database)/documents/tenants/$(tenantId)/staff/$(request.auth.uid)).data.permissions is map &&
+            get(/databases/$(database)/documents/tenants/$(tenantId)/staff/$(request.auth.uid)).data.permissions.auditCenter == true
+          )
+        )
+      );
+    }
+
     function isTenantOperational(tenantId) {
       return exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
         get(/databases/$(database)/documents/tenants/$(tenantId)).data.planStatus in ['active', 'trial'];
@@ -411,7 +423,7 @@ service cloud.firestore {
       // Tenant subcollections (strictly isolated via parent Master Gate + operational status)
       match /staff/{staffId} {
         allow get: if isValidId(tenantId) && isValidId(staffId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canViewAuditLogs(tenantId);
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(staffId) &&
           isValidStaff(incoming(), tenantId) && (isSuperAdmin() || (isTenantOwner(tenantId) && isTenantOperational(tenantId)));
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(staffId) &&
@@ -552,7 +564,7 @@ service cloud.firestore {
       }
 
       match /auditLogs/{logId} {
-        allow get: if isValidId(tenantId) && isValidId(logId) && canAccessTenant(tenantId);
+        allow get: if isValidId(tenantId) && isValidId(logId) && canViewAuditLogs(tenantId);
         allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(logId) &&
           isValidAuditLog(incoming(), tenantId) && canWriteTenant(tenantId);
