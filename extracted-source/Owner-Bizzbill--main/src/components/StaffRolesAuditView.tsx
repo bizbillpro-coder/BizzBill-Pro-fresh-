@@ -343,6 +343,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
                     <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400">
                       <div>{m.email}</div>
                       <div className="text-[11px]">{m.phone || '—'}</div>
+                      <div className="mt-1 font-mono text-[11px] text-slate-500">Login ID: {m.loginUserId || 'Not linked'}</div>
                     </td>
                     <td className="py-2.5 px-4 font-medium text-slate-800 dark:text-slate-200">
                       {roleObj?.name || m.role}
