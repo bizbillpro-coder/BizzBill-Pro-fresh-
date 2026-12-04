@@ -988,9 +988,16 @@ export async function saveCustomRoles(
   const staffSnapshot = await getDocs(collection(db, `tenants/${tenantId}/staff`));
   const now = new Date().toISOString();
   const batch = writeBatch(db);
+  const fallbackStaffRole = safeRoles.find((role) => role.id === 'cashier') || safeRoles.find((role) => role.id !== 'owner');
   for (const staffDoc of staffSnapshot.docs) {
-    const staffRole = safeRoles.find((role) => role.id === staffDoc.data().role);
-    if (staffRole) batch.update(staffDoc.ref, { permissions: staffRole.permissions });
+    const staffRole = safeRoles.find((role) => role.id === staffDoc.data().role) || fallbackStaffRole;
+    if (staffRole) {
+      batch.update(staffDoc.ref, { role: staffRole.id, permissions: staffRole.permissions });
+      batch.update(doc(db, 'userDirectory', staffDoc.id), {
+        role: staffRole.id,
+        updatedAt: now,
+      });
+    }
   }
   batch.update(doc(db, 'tenants', tenantId), { customRoles: safeRoles, updatedAt: now });
   await batch.commit();
