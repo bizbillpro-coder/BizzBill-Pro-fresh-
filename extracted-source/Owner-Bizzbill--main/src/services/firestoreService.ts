@@ -1458,6 +1458,31 @@ export async function saveCustomRoles(
   await recordAuditLog(tenantId, actorUid, actorName, 'ROLES_UPDATED', 'RBAC Policy', `Updated ${roles.length} role definitions and synchronized staff permissions`);
 }
 
+// Queue removal of a held bill only after the replacement sale/hold is saved.
+// Offline devices retain the delete operation until the server confirms it.
+export async function removeHeldInvoiceAfterResume(tenantId: string, invoice: Invoice): Promise<void> {
+  if (invoice.status !== 'held') return;
+  const deleteId = `held_delete_${invoice.id}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  await enqueueOfflineSync({
+    id: deleteId,
+    tenantId,
+    collection: 'invoices',
+    docId: invoice.id,
+    operation: 'delete',
+    payload: { expectedStatus: 'held' },
+    createdAt: new Date().toISOString(),
+    retries: 0,
+  });
+
+  if (typeof navigator !== 'undefined' && navigator.onLine) {
+    await syncOfflineOutbox(tenantId);
+    const remaining = await getOfflineOutbox(tenantId);
+    if (remaining.some((item) => item.id === deleteId)) {
+      throw new Error('The bill was saved, but the previous held copy is still waiting to sync.');
+    }
+  }
+}
+
 // --- Offline Outbox Synchronization ---
 export async function syncOfflineOutbox(tenantId: string): Promise<{ synced: number; failed: number }> {
   const items = await getOfflineOutbox(tenantId);
@@ -1467,7 +1492,19 @@ export async function syncOfflineOutbox(tenantId: string): Promise<{ synced: num
   for (const item of items) {
     try {
       const cleanPayload = stripUndefined(item.payload);
-      if (item.operation === 'stockDelta') {
+      if (item.operation === 'delete') {
+        if (item.collection !== 'invoices' || cleanPayload.expectedStatus !== 'held') {
+          throw new Error('Invalid held-invoice removal request.');
+        }
+        const targetDoc = doc(db, `tenants/${tenantId}/invoices`, item.docId);
+        await runTransaction(db, async (transaction) => {
+          const existing = await transaction.get(targetDoc);
+          // Never let a stale offline delete remove a finalized/paid invoice.
+          if (existing.exists() && existing.data().status === 'held') {
+            transaction.delete(targetDoc);
+          }
+        });
+      } else if (item.operation === 'stockDelta') {
         if (item.collection !== 'stockMovements') throw new Error('Invalid offline stock event collection.');
         const movement = cleanPayload as unknown as Omit<StockMovement, 'id'>;
         if (typeof movement.productId !== 'string' || !Number.isFinite(movement.quantityDelta) || movement.quantityDelta === 0) {
