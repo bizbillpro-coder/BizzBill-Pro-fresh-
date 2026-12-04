@@ -620,16 +620,17 @@ export async function cancelInvoiceWithStockRestore(
   const invoiceRef = doc(db, `tenants/${tenantId}/invoices`, invoice.id);
   const refundId = makeId('refund');
   const refundRef = doc(db, `tenants/${tenantId}/refunds`, refundId);
+  let wasAlreadyCancelled = false;
   try {
     await runTransaction(db, async (transaction) => {
       const invoiceSnap = await transaction.get(invoiceRef);
       if (!invoiceSnap.exists()) throw new Error('Invoice was not found.');
       const currentInvoice = { ...invoiceSnap.data(), id: invoice.id } as Invoice;
-      if (currentInvoice.status === 'cancelled') return;
+      if (currentInvoice.status === 'cancelled') { wasAlreadyCancelled = true; return; }
 
       const paidAmount = roundMoney(Math.max(0, Number(currentInvoice.amountPaid) || 0));
       const safeRefundMethod = String(refundMethod || 'cash').slice(0, 30);
-      if (paidAmount > 0 && !safeRefundMethod) {
+      if (paidAmount > 0 && !['cash', 'upi', 'bank_transfer', 'debit_card', 'credit_card'].includes(safeRefundMethod)) {
         throw new Error('Select the method used to refund the amount already collected before cancelling this invoice.');
       }
 
@@ -751,7 +752,7 @@ export async function cancelInvoiceWithStockRestore(
       }
     });
 
-    await recordAuditLog(
+    if (!wasAlreadyCancelled) await recordAuditLog(
       tenantId,
       actorUid,
       actorName,

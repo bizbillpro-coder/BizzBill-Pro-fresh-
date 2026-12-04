@@ -423,7 +423,7 @@ service cloud.firestore {
         isValidId(data.invoiceId) &&
         isStr(data.invoiceNumber, 40) &&
         data.amount is number && data.amount > 0 &&
-        isStr(data.method, 30) &&
+        data.method in ['cash', 'upi', 'bank_transfer', 'debit_card', 'credit_card'] &&
         isStr(data.date, 30) &&
         isStr(data.reason, 250) &&
         isStr(data.actorUid, 128) && data.actorUid == request.auth.uid &&
