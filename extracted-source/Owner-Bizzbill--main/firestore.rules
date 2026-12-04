@@ -463,7 +463,13 @@ service cloud.firestore {
           get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.role == incoming().role
         )
       );
-      allow delete: if isSuperAdmin() && isValidId(uid);
+      allow delete: if isValidId(uid) && (
+        isSuperAdmin() ||
+        (
+          isTenantOwner(existing().tenantId) &&
+          !exists(/databases/$(database)/documents/tenants/$(existing().tenantId)/staff/$(uid))
+        )
+      );
     }
 
     match /tenants/{tenantId} {
