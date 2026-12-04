@@ -326,13 +326,15 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
                       </span>
                     </td>
                     <td className="py-2.5 px-4 text-right space-x-2">
-                      <button
-                        type="button"
-                        onClick={() => openStaffForm(m)}
-                        className="text-emerald-600 hover:underline font-medium"
-                      >
-                        Edit
-                      </button>
+                      {m.role !== 'owner' && (
+                        <button
+                          type="button"
+                          onClick={() => openStaffForm(m)}
+                          className="text-emerald-600 hover:underline font-medium"
+                        >
+                          Edit
+                        </button>
+                      )}
                       {m.role !== 'owner' && (
                         <button
                           type="button"
