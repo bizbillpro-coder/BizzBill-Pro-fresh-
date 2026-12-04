@@ -374,6 +374,25 @@ export async function exportInvoicePdf(
     }
   }
 
+  if (layout.signature.visible) {
+    ensureSpace(16);
+    y += 7;
+    doc.line(widthMm - margin - 30, y, widthMm - margin, y);
+    y += 4;
+    doc.setFont(pdfFont, 'normal');
+    doc.text(layout.signature.label, widthMm - margin - 15, y, { align: 'center' });
+    y += 4;
+  }
+  if (layout.note) {
+    ensureSpace(6);
+    doc.setFont(pdfFont, 'bold');
+    doc.text('Note:', margin, y);
+    doc.setFont(pdfFont, 'normal');
+    const noteLines = doc.splitTextToSize(layout.note, contentWidth - 10);
+    doc.text(noteLines, margin + 10, y);
+    y += Math.max(4, noteLines.length * 3.5);
+  }
+
   // Footer artwork precedes the invoice barcode, matching preview/ESC-POS.
   addExtraArtwork('footer');
 
@@ -411,25 +430,6 @@ export async function exportInvoicePdf(
     } catch {
       // A barcode rendering failure must not prevent receipt download.
     }
-  }
-
-  if (layout.signature.visible) {
-    ensureSpace(16);
-    y += 7;
-    doc.line(widthMm - margin - 30, y, widthMm - margin, y);
-    y += 4;
-    doc.setFont(pdfFont, 'normal');
-    doc.text(layout.signature.label, widthMm - margin - 15, y, { align: 'center' });
-    y += 4;
-  }
-  if (layout.note) {
-    ensureSpace(6);
-    doc.setFont(pdfFont, 'bold');
-    doc.text('Note:', margin, y);
-    doc.setFont(pdfFont, 'normal');
-    const noteLines = doc.splitTextToSize(layout.note, contentWidth - 10);
-    doc.text(noteLines, margin + 10, y);
-    y += Math.max(4, noteLines.length * 3.5);
   }
 
   if (layout.footer.thankYou) {
