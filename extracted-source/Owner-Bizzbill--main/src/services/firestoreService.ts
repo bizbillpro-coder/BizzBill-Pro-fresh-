@@ -646,7 +646,7 @@ export async function cancelInvoiceWithStockRestore(
         doc(db, `tenants/${tenantId}/stockMovements`, `cancel_${invoice.id}_${productId}`.slice(0, 150))
       );
       const productSnaps = await Promise.all(productRefs.map((ref) => transaction.get(ref)));
-      const customerRef = currentInvoice.customerId
+      const customerRef = currentInvoice.status !== 'held' && currentInvoice.customerId
         ? doc(db, `tenants/${tenantId}/customers`, currentInvoice.customerId)
         : null;
       const customerSnap = customerRef ? await transaction.get(customerRef) : null;
