@@ -29,6 +29,7 @@ const sampleTenant: Tenant = {
   ownerId: 'u1',
   ownerEmail: 'owner@test.com',
   businessName: 'Kaveri Fresh Supermarket',
+  shopCode: 'BBPTEST123',
   businessType: 'Supermarket',
   gstin: '29AABCK1234F1Z5',
   phone: '+91 98450 11223',
