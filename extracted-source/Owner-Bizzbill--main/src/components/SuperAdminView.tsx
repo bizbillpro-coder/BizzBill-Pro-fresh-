@@ -677,8 +677,8 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
               {(Object.keys(planPrices) as PlanType[]).map((key) => (
                 <div key={key} className="grid grid-cols-[1fr_100px_100px] gap-2 items-center">
                   <div className="text-sm font-semibold capitalize">{key.replace('_', ' ')}</div>
-                  <label className="text-[10px] text-slate-500">Price (₹)<input type="number" min="0" step="1" value={planPrices[key].fee} onChange={(e) => setPlanPrices((prev) => ({ ...prev, [key]: { ...prev[key], fee: Number(e.target.value) } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
-                  <label className="text-[10px] text-slate-500">Days<input type="number" min="1" step="1" value={planPrices[key].days} onChange={(e) => setPlanPrices((prev) => ({ ...prev, [key]: { ...prev[key], days: Number(e.target.value) } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
+                  <label className="text-[10px] text-slate-500">Price (₹)<input type="number" min="0" step="1" value={planPrices[key].fee || ''} onChange={(e) => setPlanPrices((prev) => ({ ...prev, [key]: { ...prev[key], fee: Number(e.target.value) } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
+                  <label className="text-[10px] text-slate-500">Days<input type="number" min="1" step="1" value={planPrices[key].days || ''} onChange={(e) => setPlanPrices((prev) => ({ ...prev, [key]: { ...prev[key], days: Number(e.target.value) } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
                 </div>
               ))}
             </div>
