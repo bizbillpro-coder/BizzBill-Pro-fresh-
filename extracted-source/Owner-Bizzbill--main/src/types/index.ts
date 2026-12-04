@@ -77,6 +77,7 @@ export interface ReceiptConfig {
   customWidthMm: number;
   // Logo controls
   showLogo: boolean;
+  showBusinessName: boolean;
   logoMode: 'uploaded_png' | 'sample_emblem' | 'text_monogram';
   logoDataUrl: string;
   logoMonogramText: string;
@@ -581,6 +582,7 @@ export const DEFAULT_RECEIPT_CONFIG: ReceiptConfig = {
   defaultPaperSize: '80mm',
   customWidthMm: 80,
   showLogo: true,
+  showBusinessName: true,
   logoMode: 'sample_emblem',
   logoDataUrl: '',
   logoMonogramText: 'BP',
