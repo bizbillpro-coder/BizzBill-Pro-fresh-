@@ -1198,7 +1198,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-4 flex items-center justify-between">
             <div>
               <div className="font-semibold text-slate-900 dark:text-white">
-                Pending Offline Outbox Items: {pendingSyncCount}
+                Pending Offline Outbox Items: {pendingSyncCount < 0 ? 'Status unavailable' : pendingSyncCount}
               </div>
               <p className="text-slate-500 mt-0.5">
                 Invoices created while offline are stored safely in IndexedDB with unique idempotency keys to prevent duplicates.
