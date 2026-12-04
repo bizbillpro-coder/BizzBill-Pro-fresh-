@@ -64,6 +64,16 @@ service cloud.firestore {
       );
     }
 
+    function hasTenantPermission(tenantId, permission) {
+      return isTenantStaff(tenantId) &&
+        get(/databases/$(database)/documents/tenants/$(tenantId)/staff/$(request.auth.uid)).data.permissions is map &&
+        get(/databases/$(database)/documents/tenants/$(tenantId)/staff/$(request.auth.uid)).data.permissions[permission] == true;
+    }
+
+    function canManageTenantStaff(tenantId) {
+      return isTenantOwner(tenantId) || hasTenantPermission(tenantId, 'staffManagement');
+    }
+
     function isTenantOperational(tenantId) {
       return exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
         get(/databases/$(database)/documents/tenants/$(tenantId)).data.planStatus in ['active', 'trial'];
@@ -424,21 +434,26 @@ service cloud.firestore {
 
       // Tenant subcollections (strictly isolated via parent Master Gate + operational status)
       match /staff/{staffId} {
-        allow get: if isValidId(tenantId) && isValidId(staffId) && canAccessTenant(tenantId);
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
+        // Staff can read their own staff record; directory-wide access requires
+        // the explicit Staff & Role Administration permission.
+        allow get: if isValidId(tenantId) && isValidId(staffId) &&
+          (request.auth.uid == staffId || canManageTenantStaff(tenantId));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId &&
+          canManageTenantStaff(tenantId);
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(staffId) &&
-          isValidStaff(incoming(), tenantId) && (isSuperAdmin() || (isTenantOwner(tenantId) && isTenantOperational(tenantId)));
+          isValidStaff(incoming(), tenantId) &&
+          (isSuperAdmin() || (canManageTenantStaff(tenantId) && isTenantOperational(tenantId)));
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(staffId) &&
           isValidStaff(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
           (isSuperAdmin() || (
-            isTenantOwner(tenantId) &&
+            canManageTenantStaff(tenantId) &&
             isTenantOperational(tenantId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'role', 'active', 'permissions'])
           ));
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(staffId) &&
-          (isSuperAdmin() || (isTenantOwner(tenantId) && isTenantOperational(tenantId)));
+          (isSuperAdmin() || (canManageTenantStaff(tenantId) && isTenantOperational(tenantId)));
       }
 
       match /products/{productId} {
