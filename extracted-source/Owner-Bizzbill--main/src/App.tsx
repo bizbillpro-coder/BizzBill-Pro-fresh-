@@ -38,7 +38,8 @@ import {
   X,
 } from 'lucide-react';
 import { DashboardView } from './components/DashboardView';
-import { getTodayIST } from './engines/financial';
+import { deductStockDecimal, getTodayIST } from './engines/financial';
+import { buildOfflineInvoiceCustomerUpdate } from './engines/offlineSync';
 import { HelpSupportView } from './components/HelpSupportView';
 import { InvoicesView } from './components/InvoicesView';
 import { CustomersView, ExpensesView, SuppliersView } from './components/LedgersExpensesView';
@@ -1081,6 +1082,32 @@ export default function App() {
                   );
                   if (saved.offlineCreated) {
                     setInvoices((prev) => [saved, ...prev]);
+
+                    // Apply offline sales to the in-memory workspace immediately.
+                    // Without this, the same device could sell repeatedly against
+                    // a stale cached stock quantity before reconnecting.
+                    if (saved.status !== 'held') {
+                      const sold = new Map<string, number>();
+                      saved.items.forEach((item) => {
+                        sold.set(item.productId, (sold.get(item.productId) || 0) + item.baseQty);
+                      });
+                      setProducts((prev) => prev.map((product) => {
+                        const quantity = sold.get(product.id) || 0;
+                        return quantity > 0
+                          ? { ...product, currentStock: deductStockDecimal(product.currentStock, quantity) }
+                          : product;
+                      }));
+                    }
+
+                    if (saved.customerId) {
+                      const syncedAt = new Date().toISOString();
+                      setCustomers((prev) => prev.map((customer) => {
+                        if (customer.id !== saved.customerId) return customer;
+                        const update = buildOfflineInvoiceCustomerUpdate(saved, customer, saved.id, syncedAt);
+                        return update ? { ...customer, ...update, updatedAt: syncedAt } : customer;
+                      }));
+                    }
+
                     void refreshOutboxCount();
                   }
                 }}
