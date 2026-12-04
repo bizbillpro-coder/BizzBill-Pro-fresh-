@@ -714,6 +714,7 @@ export async function cancelInvoiceWithStockRestore(
       // customer ledger reversal and any cash refund record commit together.
       transaction.update(invoiceRef, {
         status: 'cancelled',
+        balanceDue: 0,
         cancelReason: reason.slice(0, 250),
         refundAmount: paidAmount,
         ...(paidAmount > 0 ? { refundMethod: safeRefundMethod } : {}),
@@ -761,7 +762,7 @@ export async function cancelInvoiceWithStockRestore(
       `Cancelled ₹${invoice.grandTotal.toFixed(2)}; refunded ₹${Math.max(0, invoice.amountPaid || 0).toFixed(2)} — Reason: ${reason}`
     );
   } catch (err) {
-    if (err instanceof Error && /Select the method|refund record already exists|Customer record no longer exists|Product .* is missing|Invoice was not found/.test(err.message)) {
+    if (err instanceof Error && /Select the method|supported refund method|refund record already exists|Customer record no longer exists|Product .* is missing|Invoice was not found/.test(err.message)) {
       throw err;
     }
     handleFirestoreError(err, OperationType.UPDATE, path);
