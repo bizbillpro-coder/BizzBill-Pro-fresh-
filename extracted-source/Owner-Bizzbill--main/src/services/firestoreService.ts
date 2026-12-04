@@ -982,16 +982,19 @@ export async function saveCustomRoles(
   actorUid: string,
   actorName: string
 ): Promise<void> {
+  const safeRoles = roles.map((role) => role.id === 'owner'
+    ? { ...role, permissions: SYSTEM_DEFAULT_ROLES[0].permissions }
+    : role);
   const staffSnapshot = await getDocs(collection(db, `tenants/${tenantId}/staff`));
   const now = new Date().toISOString();
   const batch = writeBatch(db);
   for (const staffDoc of staffSnapshot.docs) {
-    const staffRole = roles.find((role) => role.id === staffDoc.data().role);
+    const staffRole = safeRoles.find((role) => role.id === staffDoc.data().role);
     if (staffRole) batch.update(staffDoc.ref, { permissions: staffRole.permissions });
   }
-  batch.update(doc(db, 'tenants', tenantId), { customRoles: roles, updatedAt: now });
+  batch.update(doc(db, 'tenants', tenantId), { customRoles: safeRoles, updatedAt: now });
   await batch.commit();
-  await recordAuditLog(tenantId, actorUid, actorName, 'ROLES_UPDATED', 'RBAC Policy', `Updated ${roles.length} role definitions and synchronised staff permissions`);
+  await recordAuditLog(tenantId, actorUid, actorName, 'ROLES_UPDATED', 'RBAC Policy', `Updated ${safeRoles.length} role definitions and synchronised staff permissions`);
 }
 
 // --- Offline Outbox Synchronization ---
