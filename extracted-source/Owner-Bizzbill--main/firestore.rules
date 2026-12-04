@@ -499,6 +499,14 @@ service cloud.firestore {
             'customRoles', 'updatedAt'
           ])
         ) || (
+          canWriteTenantPermission(tenantId, 'staffManagement') &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().planType == existing().planType &&
+          incoming().planStatus == existing().planStatus &&
+          incoming().invoiceCounter == existing().invoiceCounter &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['customRoles', 'updatedAt'])
+        ) || (
           canWriteTenantPermission(tenantId, 'billing') &&
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
