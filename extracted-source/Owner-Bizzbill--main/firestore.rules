@@ -459,9 +459,9 @@ service cloud.firestore {
           incoming().uid == existing().uid &&
           incoming().tenantId == existing().tenantId &&
           incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']) &&
-          exists(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)) &&
-          get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.uid == uid &&
-          get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.role == incoming().role
+          existsAfter(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)) &&
+          getAfter(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.uid == uid &&
+          getAfter(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.role == incoming().role
         )
       );
       allow delete: if isValidId(uid) && (
