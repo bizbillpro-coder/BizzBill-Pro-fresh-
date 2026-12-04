@@ -427,7 +427,7 @@ service cloud.firestore {
         allow get: if isValidId(tenantId) && isValidId(staffId) && canAccessTenant(tenantId);
         allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canAccessTenant(tenantId);
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(staffId) &&
-          isValidStaff(incoming(), tenantId) && (isTenantOwner(tenantId) && isTenantOperational(tenantId));
+          isValidStaff(incoming(), tenantId) && (isSuperAdmin() || (isTenantOwner(tenantId) && isTenantOperational(tenantId)));
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(staffId) &&
           isValidStaff(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
@@ -470,8 +470,7 @@ service cloud.firestore {
           isValidInvoice(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (isSuperAdmin() || (
-            canWriteTenant(tenantId) &&
+          (canWriteTenant(tenantId) &&
             existing().status != 'cancelled' &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'amountPaid', 'balanceDue', 'paymentMethod', 'paymentSplits',
@@ -492,8 +491,7 @@ service cloud.firestore {
           isValidPurchase(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (isSuperAdmin() || (
-            canWriteTenant(tenantId) &&
+          (canWriteTenant(tenantId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['amountPaid', 'balanceDue', 'paymentStatus', 'notes'])
           ));
         allow delete: if isTenantOwner(tenantId) && isTenantOperational(tenantId) && isValidId(purchaseId);
@@ -508,15 +506,14 @@ service cloud.firestore {
           isValidCustomer(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (isSuperAdmin() || (
-            canWriteTenant(tenantId) &&
+          (canWriteTenant(tenantId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'phone', 'email', 'address', 'gstin', 'outstandingBalance',
               'creditLimit', 'totalPurchases', 'ledger', 'updatedAt'
             ])
           ));
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(customerId) &&
-          (isSuperAdmin() || (isTenantOwner(tenantId) && isTenantOperational(tenantId)));
+          (isTenantOwner(tenantId) && isTenantOperational(tenantId));
       }
 
       match /suppliers/{supplierId} {
@@ -528,15 +525,14 @@ service cloud.firestore {
           isValidSupplier(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (isSuperAdmin() || (
-            canWriteTenant(tenantId) &&
+          (canWriteTenant(tenantId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'phone', 'email', 'address', 'gstin', 'outstandingBalance',
               'totalSupplied', 'ledger', 'updatedAt'
             ])
           ));
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(supplierId) &&
-          (isSuperAdmin() || (isTenantOwner(tenantId) && isTenantOperational(tenantId)));
+          (isTenantOwner(tenantId) && isTenantOperational(tenantId));
       }
 
       match /expenses/{expenseId} {
@@ -548,12 +544,11 @@ service cloud.firestore {
           isValidExpense(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (isSuperAdmin() || (
-            canWriteTenant(tenantId) &&
+          (canWriteTenant(tenantId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['category', 'amount', 'date', 'paymentMethod', 'description', 'receiptRef'])
           ));
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(expenseId) &&
-          (isSuperAdmin() || (isTenantOwner(tenantId) && isTenantOperational(tenantId)));
+          (isTenantOwner(tenantId) && isTenantOperational(tenantId));
       }
 
       match /stockMovements/{movementId} {
