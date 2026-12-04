@@ -1072,20 +1072,20 @@ export async function createStaffLoginMember(
       ...staff,
       tenantId,
       uid: provisioned.uid,
-      loginUserId: provisioned.clientUserId,
+      loginUserId: provisioned.loginUserId,
       createdAt: now,
     }));
     await setDoc(directoryRef, {
       uid: provisioned.uid,
       email: provisioned.authEmail,
-      clientUserId: provisioned.clientUserId,
+      loginUserId: provisioned.loginUserId,
       displayName: staff.name.slice(0, 120),
       tenantId,
       role: staff.role,
       createdAt: now,
       updatedAt: now,
     });
-    return { id: provisioned.uid, loginUserId: provisioned.clientUserId };
+    return { id: provisioned.uid, loginUserId: provisioned.loginUserId };
   } catch (err) {
     // Remove a partially created staff record if its login mapping could not be saved.
     await deleteDoc(staffRef).catch(() => undefined);
