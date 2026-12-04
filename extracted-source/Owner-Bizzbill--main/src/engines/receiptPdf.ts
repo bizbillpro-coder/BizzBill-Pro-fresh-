@@ -219,37 +219,49 @@ export async function exportInvoicePdf(
   doc.line(margin, y, widthMm - margin, y);
   y += 4;
 
-  // Thermal item table: use the same four balanced columns as preview and ESC/POS.
-  // Document-size PDFs retain the compact Qty x Rate layout.
+  // 80mm PDF follows the six-column thermal receipt: fixed serial, item,
+  // quantity, MRP, rate and amount. 58mm/A4/A5 keep a compact layout.
   doc.setFont(pdfFont, 'bold');
-  const thermalFourColumns = paper === '80mm';
+  const thermalSixColumns = paper === '80mm';
+  const serialX = margin + 5;
+  const itemX = margin + 7;
   const qtyX = margin + contentWidth * 0.61;
-  const rateX = margin + contentWidth * 0.79;
-  if (thermalFourColumns) {
-    doc.text('ITEM', margin, y);
+  const mrpX = margin + contentWidth * 0.72;
+  const rateX = margin + contentWidth * 0.85;
+  const amountX = widthMm - margin;
+  const tableTopY = y - 1;
+  if (thermalSixColumns) {
+    doc.text('NO.', serialX, y, { align: 'right' });
+    doc.text('ITEM', itemX, y);
     doc.text('QTY', qtyX, y, { align: 'right' });
+    doc.text('MRP', mrpX, y, { align: 'right' });
     doc.text('RATE', rateX, y, { align: 'right' });
-    doc.text('AMOUNT', widthMm - margin, y, { align: 'right' });
+    doc.text('AMOUNT', amountX, y, { align: 'right' });
   } else {
     doc.text('ITEM', margin, y);
     doc.text('QTY x RATE', widthMm - margin - (isThermal ? 16 : 32), y, { align: 'right' });
-    doc.text('AMOUNT', widthMm - margin, y, { align: 'right' });
+    doc.text('AMOUNT', amountX, y, { align: 'right' });
   }
   y += 3.5;
-  doc.line(margin, y, widthMm - margin, y);
+  doc.line(margin, y, amountX, y);
   y += 3.5;
 
-  // Line items and tax metadata use the same content fields as the thermal layout.
+  // Line items and tax metadata use the same values as the thermal layout.
   doc.setFont(pdfFont, 'normal');
-  for (const item of invoice.items) {
-    const titleWidth = thermalFourColumns ? contentWidth * 0.43 : contentWidth * 0.55;
+  for (let index = 0; index < invoice.items.length; index += 1) {
+    const item = invoice.items[index];
+    const titleWidth = thermalSixColumns ? contentWidth * 0.43 : contentWidth * 0.55;
     const wrapped = doc.splitTextToSize(item.productName || '', titleWidth);
     for (let lineIndex = 0; lineIndex < wrapped.length; lineIndex += 1) {
       ensureSpace(4);
-      doc.text(wrapped[lineIndex], margin, y);
+      if (lineIndex === 0 && thermalSixColumns) {
+        doc.text(String(index + 1), serialX, y, { align: 'right' });
+      }
+      doc.text(wrapped[lineIndex], thermalSixColumns ? itemX : margin, y);
       if (lineIndex === 0) {
-        if (thermalFourColumns) {
+        if (thermalSixColumns) {
           doc.text(formatQty(item.enteredQty, item.enteredUnit), qtyX, y, { align: 'right' });
+          doc.text(item.mrp.toFixed(2), mrpX, y, { align: 'right' });
           doc.text(item.unitPrice.toFixed(2), rateX, y, { align: 'right' });
         } else {
           doc.text(
@@ -259,7 +271,7 @@ export async function exportInvoicePdf(
             { align: 'right' }
           );
         }
-        doc.text(item.lineTotal.toFixed(2), widthMm - margin, y, { align: 'right' });
+        doc.text(item.lineTotal.toFixed(2), amountX, y, { align: 'right' });
       }
       y += 3.8;
     }
@@ -271,9 +283,16 @@ export async function exportInvoicePdf(
     if (metadata.length) {
       ensureSpace(3.5);
       doc.setFontSize(baseFs * 0.78);
-      doc.text(metadata.join(' | '), margin + 2, y);
+      doc.text(metadata.join(' | '), thermalSixColumns ? itemX : margin + 2, y);
       doc.setFontSize(baseFs * 0.9);
       y += 3.5;
+    }
+  }
+  if (thermalSixColumns) {
+    const tableBottomY = y;
+    doc.setDrawColor(0, 0, 0);
+    for (const x of [margin + 6, qtyX + 1, mrpX + 1, rateX + 1]) {
+      doc.line(x, tableTopY, x, tableBottomY);
     }
   }
 

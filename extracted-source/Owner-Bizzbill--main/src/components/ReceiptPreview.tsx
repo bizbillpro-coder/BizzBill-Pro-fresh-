@@ -3,6 +3,7 @@ import JsBarcode from 'jsbarcode';
 import {
   AlertTriangle,
   CheckCircle2,
+  FileDown,
   MessageCircle,
   Printer,
   Settings2,
@@ -11,6 +12,7 @@ import { useThermalPrinter } from '../context/ThermalPrinterContext';
 import { createReceiptLayoutModel, getReceiptColumnWidths } from '../engines/receiptLayout';
 import {
   buildWhatsAppInvoiceUrl,
+  exportInvoicePdf,
   generateUpiQrDataUrl,
 } from '../engines/receiptPdf';
 import {
@@ -63,6 +65,8 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   const [invoiceBarcodeUrl, setInvoiceBarcodeUrl] = useState<string>('');
   const [invoiceBarcodeSize, setInvoiceBarcodeSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const [printing, setPrinting] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const [confirmingReprint, setConfirmingReprint] = useState(false);
   const [printStatus, setPrintStatus] = useState<{
     kind: 'transmitted' | 'error';
@@ -210,6 +214,23 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     }
   };
 
+  const handleDownloadPdf = async () => {
+    setPdfError(null);
+    setExportingPdf(true);
+    try {
+      await exportInvoicePdf(
+        invoice,
+        { ...tenant, receiptConfig: cfg },
+        paperSize,
+        'download'
+      );
+    } catch (error) {
+      setPdfError(error instanceof Error ? error.message : 'Unable to create the PDF receipt.');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   const widthPx = thermalPaperWidth === '58mm' ? (340 * 384) / 576 : 340;
   const isCompactPaper = thermalPaperWidth === '58mm';
   // Both renderers use the same character-cell column geometry.
@@ -354,6 +375,15 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 ? 'Reprint Invoice'
                 : 'Print Invoice'}
             </button>
+            <button
+              type="button"
+              disabled={exportingPdf}
+              onClick={() => void handleDownloadPdf()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition whitespace-nowrap"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              {exportingPdf ? 'Creating PDF...' : 'Download PDF'}
+            </button>
             <a
               href={buildWhatsAppInvoiceUrl(invoice, { ...tenant, receiptConfig: cfg })}
               target="_blank"
@@ -364,6 +394,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               WhatsApp
             </a>
           </div>
+        </div>
+      )}
+
+      {showActions && pdfError && (
+        <div className="rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-[11px] text-rose-800 dark:text-rose-300">
+          PDF export failed: {pdfError}
         </div>
       )}
 
