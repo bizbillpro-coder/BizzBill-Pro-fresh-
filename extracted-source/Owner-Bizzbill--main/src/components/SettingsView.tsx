@@ -307,6 +307,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     return { ...res, matchedProd };
   }, [testBarcodeInput, rules, products]);
 
+  const hasUnsavedSettings = useMemo(() => {
+    const originalProfile = {
+      businessName: tenant.businessName,
+      businessType: tenant.businessType,
+      gstin: tenant.gstin,
+      phone: tenant.phone,
+      email: tenant.email,
+      address: tenant.address,
+      state: tenant.state,
+      upiId: tenant.upiId,
+      upiMerchantName: tenant.upiMerchantName,
+      invoicePrefix: tenant.invoicePrefix,
+    };
+    return (
+      JSON.stringify(profile) !== JSON.stringify(originalProfile) ||
+      JSON.stringify(receiptCfg) !== JSON.stringify(tenant.receiptConfig) ||
+      JSON.stringify(scaleCfg) !== JSON.stringify(tenant.scaleConfig) ||
+      JSON.stringify(rules) !== JSON.stringify(tenant.barcodeScaleRules) ||
+      JSON.stringify(regionalCfg) !== JSON.stringify(tenant.regionalConfig)
+    );
+  }, [profile, receiptCfg, scaleCfg, rules, regionalCfg, tenant]);
+
+  // Warn before a browser/WebView refresh or close if any settings draft is unsaved.
+  useEffect(() => {
+    if (!hasUnsavedSettings) return;
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [hasUnsavedSettings]);
+
   const showSaved = (msg: string) => {
     setMessage(msg);
     setTimeout(() => setMessage(''), 3000);
