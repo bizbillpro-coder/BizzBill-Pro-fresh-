@@ -365,12 +365,20 @@ export default function App() {
     subscribeCol<Expense>('expenses', setExpenses);
     subscribeCol<StaffMember>('staff', setStaff);
     subscribeCol<StockMovement>('stockMovements', setStockMovements);
-    subscribeCol<AuditLog>('auditLogs', setAuditLogs);
+    const activeStoredRole = tenant.customRoles?.find((role) => role.id === userRole);
+    const canViewAuditLogs =
+      isSuperAdmin || userRole === 'owner' || userRole === 'manager' ||
+      activeStoredRole?.permissions?.auditCenter === true;
+    if (canViewAuditLogs) {
+      subscribeCol<AuditLog>('auditLogs', setAuditLogs);
+    } else {
+      setAuditLogs([]);
+    }
 
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [authReady, user, tenant?.id]);
+  }, [authReady, user, tenant?.id, tenant?.customRoles, userRole, isSuperAdmin]);
 
   // Auto-sync offline outbox when network reconnects
   const refreshOutboxCount = useCallback(async () => {
