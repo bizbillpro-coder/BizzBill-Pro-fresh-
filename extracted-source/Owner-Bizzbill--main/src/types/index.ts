@@ -259,6 +259,7 @@ export interface StaffMember {
   id: string;
   tenantId: string;
   uid?: string;
+  loginUserId?: string;
   name: string;
   email: string;
   phone: string;
