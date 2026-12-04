@@ -234,7 +234,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
         state: form.state,
         planType: form.planType,
         planStatus: form.planType === 'trial' ? 'trial' : form.planStatus,
-        monthlyFee: amount,
+        monthlyFee: form.planType === 'trial' ? 0 : planPrices[form.planType].fee,
         subscriptionEndsAt: endsAt,
       });
 
