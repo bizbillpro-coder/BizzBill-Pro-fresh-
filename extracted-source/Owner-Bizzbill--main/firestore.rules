@@ -460,15 +460,17 @@ service cloud.firestore {
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
           (isSuperAdmin() || (
-            hasAnyPermission(tenantId, 'billing', 'inventory') &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'sku', 'barcode', 'category', 'brand', 'hsn', 'gstRate',
               'gstInclusive', 'purchasePrice', 'sellingPrice', 'mrp', 'unit',
               'isWeightBased', 'defaultWeightMethod', 'openingStock', 'currentStock',
               'minStock', 'expiryDate', 'description', 'imageUrl', 'updatedAt'
-            ])
+            ]) &&
+            (hasPermission(tenantId, 'inventory') ||
+              (hasPermission(tenantId, 'billing') &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'updatedAt'])))
           ));
-        allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(productId) && hasAnyPermission(tenantId, 'billing', 'inventory');
+        allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(productId) && hasPermission(tenantId, 'inventory');
       }
 
       match /invoices/{invoiceId} {
