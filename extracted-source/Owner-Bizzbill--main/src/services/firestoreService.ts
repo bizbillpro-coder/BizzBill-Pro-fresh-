@@ -1407,6 +1407,9 @@ export async function syncOfflineOutbox(tenantId: string): Promise<{ synced: num
             ? doc(db, `tenants/${tenantId}/invoices`, movement.invoiceId)
             : null;
           const linkedInvoiceSnap = linkedInvoiceRef ? await transaction.get(linkedInvoiceRef) : null;
+          if (linkedInvoiceRef && !linkedInvoiceSnap?.exists()) {
+            throw new Error('Linked offline invoice has not synced yet; stock movement remains queued.');
+          }
           if (linkedInvoiceSnap?.exists() && linkedInvoiceSnap.data().status === 'cancelled') return;
           const productSnap = await transaction.get(productRef);
           if (!productSnap.exists()) throw new Error(`Product ${movement.productId} is missing; stock event remains queued.`);
@@ -1416,36 +1419,41 @@ export async function syncOfflineOutbox(tenantId: string): Promise<{ synced: num
           transaction.update(productRef, { currentStock: nextStock, updatedAt: new Date().toISOString() });
           transaction.set(movementRef, { ...movement, tenantId, previousStock: product.currentStock, newStock: nextStock });
         });
+      } else if (item.collection === 'invoices' && item.operation === 'set') {
+        const targetDoc = doc(db, `tenants/${tenantId}/invoices`, item.docId);
+        const offlineInvoice = cleanPayload as unknown as Invoice;
+        // Create the invoice and reconcile its customer ledger in one transaction.
+        // This prevents a partially synced invoice from becoming payable before
+        // its balance is reflected in the customer account.
+        await runTransaction(db, async (transaction) => {
+          const existing = await transaction.get(targetDoc);
+          if (existing.exists() && existing.data().status === 'cancelled') return;
+          const serverInvoice = existing.exists()
+            ? { ...existing.data(), id: item.docId } as Invoice
+            : offlineInvoice;
+          const customerRef = serverInvoice.customerId &&
+            serverInvoice.status !== 'held' && serverInvoice.status !== 'cancelled'
+            ? doc(db, `tenants/${tenantId}/customers`, serverInvoice.customerId)
+            : null;
+          const customerSnap = customerRef ? await transaction.get(customerRef) : null;
+          if (customerRef && !customerSnap?.exists()) {
+            throw new Error(`Customer ${serverInvoice.customerId} is missing; keeping invoice in the offline sync queue until the customer record is available.`);
+          }
+          if (!existing.exists()) transaction.set(targetDoc, cleanPayload);
+          if (customerRef && customerSnap?.exists()) {
+            const customerUpdate = buildOfflineInvoiceCustomerUpdate(
+              serverInvoice,
+              customerSnap.data() as Customer,
+              item.docId,
+              new Date().toISOString()
+            );
+            if (customerUpdate) transaction.update(customerRef, customerUpdate);
+          }
+        });
       } else {
         const targetDoc = doc(db, `tenants/${tenantId}/${item.collection}`, item.docId);
-        if (item.operation === 'set' && item.collection === 'invoices') {
-          // A previous attempt may already have created this invoice before a
-          // later customer-ledger step failed. Never replay stale offline data
-          // over an invoice that has since been paid, edited or cancelled.
-          await runTransaction(db, async (transaction) => {
-            const existing = await transaction.get(targetDoc);
-            if (existing.exists()) return;
-            transaction.set(targetDoc, cleanPayload);
-          });
-        } else if (item.operation === 'set') {
-          await setDoc(targetDoc, cleanPayload, { merge: true });
-        } else {
-          await updateDoc(targetDoc, cleanPayload);
-        }
-      }
-
-      // Reconcile offline customer balances using the latest customer snapshot.
-      if (item.collection === 'invoices' && item.operation === 'set') {
-        const invoice = cleanPayload as unknown as Invoice;
-        if (invoice.customerId && invoice.offlineCreated && invoice.status !== 'held' && invoice.status !== 'cancelled') {
-          const customerRef = doc(db, `tenants/${tenantId}/customers`, invoice.customerId);
-          await runTransaction(db, async (transaction) => {
-            const customerSnap = await transaction.get(customerRef);
-            if (!customerSnap.exists()) throw new Error(`Customer ${invoice.customerId} is missing; keeping invoice in the offline sync queue until the customer record is available.`);
-            const customerUpdate = buildOfflineInvoiceCustomerUpdate(invoice, customerSnap.data() as Customer, item.docId, new Date().toISOString());
-            if (customerUpdate) transaction.update(customerRef, customerUpdate);
-          });
-        }
+        if (item.operation === 'set') await setDoc(targetDoc, cleanPayload, { merge: true });
+        else await updateDoc(targetDoc, cleanPayload);
       }
 
       await removeOfflineSyncItem(item.id);
