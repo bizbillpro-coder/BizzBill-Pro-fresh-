@@ -112,20 +112,24 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
       permissions: matchedRole.permissions,
       uid: editingStaff?.uid,
     };
-    if (editingStaff) {
-      await saveStaffMember(tenant.id, staffPayload, editingStaff.id);
-    } else {
-      await createStaffAccount(tenant, staffPayload, staffForm.password);
+    try {
+      if (editingStaff) {
+        await saveStaffMember(tenant.id, staffPayload, editingStaff.id);
+      } else {
+        await createStaffAccount(tenant, staffPayload, staffForm.password);
+      }
+      await recordAuditLog(
+        tenant.id,
+        actorUid,
+        actorName,
+        editingStaff ? 'STAFF_UPDATED' : 'STAFF_ADDED',
+        staffForm.name,
+        `Role assigned: ${matchedRole.name} (${staffForm.active ? 'Active' : 'Inactive'}); Staff ID: ${staffForm.staffCode || editingStaff?.staffCode || ''}`
+      );
+      setShowStaffModal(false);
+    } catch (err) {
+      setStaffFormError(err instanceof Error ? err.message : 'Unable to save staff account.');
     }
-    await recordAuditLog(
-      tenant.id,
-      actorUid,
-      actorName,
-      editingStaff ? 'STAFF_UPDATED' : 'STAFF_ADDED',
-      staffForm.name,
-      `Role assigned: ${matchedRole.name} (${staffForm.active ? 'Active' : 'Inactive'}); Staff ID: ${staffForm.staffCode || editingStaff?.staffCode || ''}`
-    );
-    setShowStaffModal(false);
   };
 
   const toggleRolePermission = (roleId: string, permKey: keyof RolePermissions) => {
