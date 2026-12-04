@@ -91,6 +91,8 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   const [payTarget, setPayTarget] = useState<Tenant | null>(null);
   const [payPlan, setPayPlan] = useState<PlanType>('monthly');
   const [payRef, setPayRef] = useState('');
+  const [customPayPrice, setCustomPayPrice] = useState('');
+  const [customPayDays, setCustomPayDays] = useState('');
   const [planPrices, setPlanPrices] = useState(DEFAULT_PLAN_PRICES);
   const [showPricing, setShowPricing] = useState(false);
   const [savingPricing, setSavingPricing] = useState(false);
@@ -231,7 +233,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
         state: form.state,
         planType: form.planType,
         planStatus: form.planType === 'trial' ? 'trial' : form.planStatus,
-        monthlyFee: planMeta.fee,
+        monthlyFee: amount,
         subscriptionEndsAt: endsAt,
       });
 
@@ -329,19 +331,35 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
     onRefresh();
   };
 
+  useEffect(() => {
+    if (!payTarget) return;
+    const selectedPlan = planPrices[payPlan];
+    setCustomPayPrice(String(selectedPlan.fee));
+    setCustomPayDays(String(selectedPlan.days));
+  }, [payPlan, payTarget?.id]);
+
   const handleRecordPayment = async () => {
     if (!payTarget) return;
-    const planMeta = planPrices[payPlan];
+    const amount = Number(customPayPrice);
+    const days = Number(customPayDays);
+    if (!Number.isFinite(amount) || amount < 0 || customPayPrice.trim() === '') {
+      setPricingMessage('Enter a valid custom subscription price.');
+      return;
+    }
+    if (!Number.isSafeInteger(days) || days < 1 || customPayDays.trim() === '') {
+      setPricingMessage('Enter a valid subscription duration of at least 1 day.');
+      return;
+    }
     await superAdminRecordPayment({
       tenantId: payTarget.id,
       businessName: payTarget.businessName,
       planType: payPlan,
-      amount: planMeta.fee,
+      amount,
       paymentMethod: 'UPI / Bank',
       reference: payRef || `SUB-${Date.now().toString().slice(-5)}`,
       date: getTodayIST(),
     });
-    await handleAdjustSubscriptionDays(payTarget, planMeta.days);
+    await handleAdjustSubscriptionDays(payTarget, days);
     await superAdminUpdateTenant(payTarget.id, {
       planType: payPlan,
       monthlyFee: planMeta.fee,
@@ -349,6 +367,8 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
     });
     setPayTarget(null);
     setPayRef('');
+    setCustomPayPrice('');
+    setCustomPayDays('');
     onRefresh();
   };
 
@@ -905,6 +925,30 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
                 </option>
               ))}
             </select>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-[11px] text-slate-500">
+                Custom price (₹)
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={customPayPrice}
+                  onChange={(e) => setCustomPayPrice(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white"
+                />
+              </label>
+              <label className="text-[11px] text-slate-500">
+                Custom duration (days)
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={customPayDays}
+                  onChange={(e) => setCustomPayDays(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white"
+                />
+              </label>
+            </div>
             <input
               placeholder="UPI / Transaction Reference"
               value={payRef}
