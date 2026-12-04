@@ -364,6 +364,8 @@ export interface Invoice {
   status: 'paid' | 'partial' | 'credit' | 'held' | 'cancelled';
   notes: string;
   cancelReason?: string;
+  refundAmount?: number;
+  refundMethod?: string;
   offlineCreated: boolean;
   date: string; // YYYY-MM-DD in Asia/Kolkata
   createdAt: string;
