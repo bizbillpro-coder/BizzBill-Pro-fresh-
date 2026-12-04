@@ -1185,7 +1185,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={numericDrafts.purchasePrice ?? String(form.purchasePrice)}
+                  value={numericDrafts.purchasePrice ?? (form.purchasePrice === 0 ? '' : String(form.purchasePrice))}
                   onChange={(e) => updateNumericDraft('purchasePrice', e.target.value)}
                   onBlur={() => clearNumericDraft('purchasePrice')}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
@@ -1197,7 +1197,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                   type="number"
                   step="0.01"
                   required
-                  value={numericDrafts.sellingPrice ?? String(form.sellingPrice)}
+                  value={numericDrafts.sellingPrice ?? (form.sellingPrice === 0 ? '' : String(form.sellingPrice))}
                   onChange={(e) => updateNumericDraft('sellingPrice', e.target.value)}
                   onBlur={() => clearNumericDraft('sellingPrice')}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
@@ -1208,7 +1208,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={numericDrafts.mrp ?? String(form.mrp)}
+                  value={numericDrafts.mrp ?? (form.mrp === 0 ? '' : String(form.mrp))}
                   onChange={(e) => updateNumericDraft('mrp', e.target.value)}
                   onBlur={() => clearNumericDraft('mrp')}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
@@ -1241,7 +1241,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.001"
-                  value={numericDrafts.currentStock ?? String(form.currentStock)}
+                  value={numericDrafts.currentStock ?? (form.currentStock === 0 ? '' : String(form.currentStock))}
                   onChange={(e) => updateNumericDraft('currentStock', e.target.value)}
                   onBlur={() => clearNumericDraft('currentStock')}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
@@ -1252,7 +1252,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <input
                   type="number"
                   step="0.001"
-                  value={numericDrafts.minStock ?? String(form.minStock)}
+                  value={numericDrafts.minStock ?? (form.minStock === 0 ? '' : String(form.minStock))}
                   onChange={(e) => updateNumericDraft('minStock', e.target.value)}
                   onBlur={() => clearNumericDraft('minStock')}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
