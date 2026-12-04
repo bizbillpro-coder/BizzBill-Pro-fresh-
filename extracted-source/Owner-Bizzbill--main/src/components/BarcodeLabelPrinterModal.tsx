@@ -347,7 +347,6 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     max={2000}
                     value={pickerCopies}
                     onChange={(e) => setPickerCopies(e.target.value)}
-                    onBlur={() => setPickerCopies(String(Math.max(1, Math.min(2000, Number.parseInt(pickerCopies, 10) || 1))))}
                     className="w-20 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs font-mono font-semibold text-center"
                   />
                 </div>
