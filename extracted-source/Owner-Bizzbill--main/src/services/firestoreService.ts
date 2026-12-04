@@ -48,6 +48,13 @@ import {
   type Tenant,
 } from '../types';
 
+export function makeShopCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = 'BBP';
+  for (let i = 0; i < 7; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return code;
+}
+
 export function makeId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 8);
   return `${prefix}_${Date.now().toString(36)}_${rand}`;
@@ -98,7 +105,11 @@ export async function bootstrapOrLoadUserTenant(
       const dirData = dirSnap.data();
       const tenantSnap = await getDoc(doc(db, 'tenants', dirData.tenantId));
       if (tenantSnap.exists()) {
-        const tenant = normalizeTenant(tenantSnap.id, tenantSnap.data());
+        let tenant = normalizeTenant(tenantSnap.id, tenantSnap.data());
+        if (!tenant.shopCode) {
+          tenant = { ...tenant, shopCode: makeShopCode() };
+          await updateDoc(doc(db, 'tenants', tenant.id), { shopCode: tenant.shopCode, updatedAt: new Date().toISOString() });
+        }
         return { tenant, role: dirData.role || 'owner' };
       }
     }
@@ -112,7 +123,11 @@ export async function bootstrapOrLoadUserTenant(
     const snaps = await getDocs(q);
     if (!snaps.empty) {
       const first = snaps.docs[0];
-      const tenant = normalizeTenant(first.id, first.data());
+      let tenant = normalizeTenant(first.id, first.data());
+      if (!tenant.shopCode) {
+        tenant = { ...tenant, shopCode: makeShopCode() };
+        await updateDoc(doc(db, 'tenants', tenant.id), { shopCode: tenant.shopCode, updatedAt: new Date().toISOString() });
+      }
       return { tenant, role: 'owner' };
     }
   } catch (err) {
@@ -131,6 +146,7 @@ export async function bootstrapOrLoadUserTenant(
   const businessName = displayName ? `${displayName}'s Mart` : 'My Retail Mart';
 
   const newTenantData = {
+    shopCode: makeShopCode(),
     ownerId: uid,
     ownerEmail: email,
     businessName,
@@ -202,6 +218,7 @@ export function normalizeTenant(id: string, raw: Record<string, any>): Tenant {
     ownerEmail: raw.ownerEmail || '',
     clientUserId: raw.clientUserId || undefined,
     businessName: raw.businessName || 'My Retail Store',
+    shopCode: raw.shopCode || '',
     businessType: raw.businessType || 'Supermarket',
     gstin: raw.gstin || '',
     phone: raw.phone || '',
@@ -993,6 +1010,7 @@ export async function superAdminCreateTenant(input: {
     ownerEmail: authEmail,
     clientUserId,
     businessName: input.businessName.trim(),
+    shopCode: makeShopCode(),
     businessType: input.businessType || 'Supermarket',
     gstin: input.gstin || '',
     phone: input.phone || '',
