@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Download, MessageCircle, Plus, Trash2, Wallet, X } from 'lucide-react';
 import { formatDateDisplay, formatINR, getTodayIST } from '../engines/financial';
 import { exportTableCSV } from '../engines/receiptPdf';
+import { makeId } from '../services/firestoreService';
 import {
   deleteExpenseDoc,
   recordCustomerPayment,
@@ -24,6 +25,7 @@ export const CustomersView: React.FC<{
   const [payMethod, setPayMethod] = useState('cash');
   const [payError, setPayError] = useState('');
   const [paymentSaving, setPaymentSaving] = useState(false);
+  const [paymentRequestId, setPaymentRequestId] = useState('');
   const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', gstin: '', creditLimit: 10000 });
   useEffect(() => {
     const handleNestedBack = (event: Event) => {
@@ -67,9 +69,10 @@ export const CustomersView: React.FC<{
     setPaymentSaving(true);
     setPayError('');
     try {
-      await recordCustomerPayment(tenant.id, selected, amt, payMethod, 'Ledger settlement', actorUid, actorName);
+      await recordCustomerPayment(tenant.id, selected, amt, payMethod, 'Ledger settlement', actorUid, actorName, paymentRequestId || makeId('rcpt'));
       setPayAmount('');
       setSelected(null);
+      setPaymentRequestId('');
     } catch (error) {
       setPayError(error instanceof Error ? error.message : 'Could not record receipt. Please try again.');
     } finally {
@@ -126,6 +129,7 @@ export const CustomersView: React.FC<{
                         type="button"
                         onClick={() => {
                           setSelected(c);
+                          setPaymentRequestId(makeId('rcpt'));
                           setPayAmount(String(c.outstandingBalance || ''));
                           setPayError('');
                         }}
@@ -180,7 +184,7 @@ export const CustomersView: React.FC<{
                 <h3 className="text-base font-bold">{selected.name} — Ledger</h3>
                 <p className="text-xs text-amber-600 font-mono-tabular">Outstanding: {formatINR(selected.outstandingBalance)}</p>
               </div>
-              <button type="button" onClick={() => setSelected(null)}><X className="w-5 h-5" /></button>
+              <button type="button" onClick={() => { setSelected(null); setPaymentRequestId(''); }}><X className="w-5 h-5" /></button>
             </div>
             <div className="flex gap-2">
               <input type="number" step="0.01" placeholder="Receive ₹" value={payAmount} onChange={(e) => { setPayAmount(e.target.value); setPayError(''); }} className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono" />
@@ -229,6 +233,7 @@ export const SuppliersView: React.FC<{
   const [payMethod, setPayMethod] = useState('bank_transfer');
   const [payError, setPayError] = useState('');
   const [paymentSaving, setPaymentSaving] = useState(false);
+  const [paymentRequestId, setPaymentRequestId] = useState('');
   const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', gstin: '' });
   useEffect(() => {
     const handleNestedBack = (event: Event) => {
@@ -267,9 +272,10 @@ export const SuppliersView: React.FC<{
     setPaymentSaving(true);
     setPayError('');
     try {
-      await recordSupplierPayment(tenant.id, selected, amt, payMethod, 'Supplier payout', actorUid, actorName);
+      await recordSupplierPayment(tenant.id, selected, amt, payMethod, 'Supplier payout', actorUid, actorName, paymentRequestId || makeId('pay'));
       setPayAmount('');
       setSelected(null);
+      setPaymentRequestId('');
     } catch (error) {
       setPayError(error instanceof Error ? error.message : 'Could not record payout. Please try again.');
     } finally {
@@ -358,7 +364,7 @@ export const SuppliersView: React.FC<{
                 <h3 className="text-base font-bold">{selected.name} — Supplier Ledger</h3>
                 <p className="text-xs text-rose-600 font-mono-tabular">Payable: {formatINR(selected.outstandingBalance)}</p>
               </div>
-              <button type="button" onClick={() => setSelected(null)}><X className="w-5 h-5" /></button>
+              <button type="button" onClick={() => { setSelected(null); setPaymentRequestId(''); }}><X className="w-5 h-5" /></button>
             </div>
             <div className="flex gap-2">
               <input type="number" step="0.01" placeholder="Pay ₹" value={payAmount} onChange={(e) => { setPayAmount(e.target.value); setPayError(''); }} className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono" />

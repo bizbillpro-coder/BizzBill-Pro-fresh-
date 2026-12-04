@@ -1077,7 +1077,8 @@ export async function recordCustomerPayment(
   method: string,
   note: string,
   actorUid: string,
-  actorName: string
+  actorName: string,
+  paymentRequestId = makeId('rcpt')
 ): Promise<void> {
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error('Enter a payment amount greater than ₹0.');
@@ -1085,12 +1086,18 @@ export async function recordCustomerPayment(
 
   const now = new Date().toISOString();
   const appliedAmount = roundMoney(amount);
+  const paymentId = String(paymentRequestId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
   const customerRef = doc(db, `tenants/${tenantId}/customers`, customer.id);
+  let wasAlreadyRecorded = false;
   try {
     await runTransaction(db, async (transaction) => {
       const snapshot = await transaction.get(customerRef);
       if (!snapshot.exists()) throw new Error('Customer record no longer exists.');
       const current = snapshot.data() as Customer;
+      if ((current.ledger || []).some((entry) => entry.id === paymentId)) {
+        wasAlreadyRecorded = true;
+        return;
+      }
       const outstanding = roundMoney(Math.max(0, current.outstandingBalance || 0));
       if (outstanding <= 0) {
         throw new Error('This customer has no outstanding balance to settle.');
@@ -1101,10 +1108,10 @@ export async function recordCustomerPayment(
       const nextOut = roundMoney(outstanding - appliedAmount);
       const ledger = [
         {
-          id: makeId('led'),
+          id: paymentId,
           date: getTodayIST(),
           type: 'payment' as const,
-          reference: `RCPT-${Date.now().toString().slice(-5)}`,
+          reference: `RCPT-${paymentId.slice(-8).toUpperCase()}`,
           debit: 0,
           credit: appliedAmount,
           balanceAfter: nextOut,
@@ -1119,7 +1126,7 @@ export async function recordCustomerPayment(
         updatedAt: now,
       });
     });
-    await recordAuditLog(tenantId, actorUid, actorName, 'CUSTOMER_PAYMENT', customer.name, `Received ₹${appliedAmount.toFixed(2)} via ${method}`);
+    if (!wasAlreadyRecorded) await recordAuditLog(tenantId, actorUid, actorName, 'CUSTOMER_PAYMENT', customer.name, `Received ₹${appliedAmount.toFixed(2)} via ${method}`);
   } catch (err) {
     if (err instanceof Error && /outstanding balance|record no longer exists|payment amount/.test(err.message)) throw err;
     handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/customers/${customer.id}`);
@@ -1157,7 +1164,8 @@ export async function recordSupplierPayment(
   method: string,
   note: string,
   actorUid: string,
-  actorName: string
+  actorName: string,
+  paymentRequestId = makeId('pay')
 ): Promise<void> {
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error('Enter a payment amount greater than ₹0.');
@@ -1165,12 +1173,18 @@ export async function recordSupplierPayment(
 
   const now = new Date().toISOString();
   const appliedAmount = roundMoney(amount);
+  const paymentId = String(paymentRequestId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
   const supplierRef = doc(db, `tenants/${tenantId}/suppliers`, supplier.id);
+  let wasAlreadyRecorded = false;
   try {
     await runTransaction(db, async (transaction) => {
       const snapshot = await transaction.get(supplierRef);
       if (!snapshot.exists()) throw new Error('Supplier record no longer exists.');
       const current = snapshot.data() as Supplier;
+      if ((current.ledger || []).some((entry) => entry.id === paymentId)) {
+        wasAlreadyRecorded = true;
+        return;
+      }
       const outstanding = roundMoney(Math.max(0, current.outstandingBalance || 0));
       if (outstanding <= 0) {
         throw new Error('This supplier has no payable balance to settle.');
@@ -1181,10 +1195,10 @@ export async function recordSupplierPayment(
       const nextOut = roundMoney(outstanding - appliedAmount);
       const ledger = [
         {
-          id: makeId('led'),
+          id: paymentId,
           date: getTodayIST(),
           type: 'payment' as const,
-          reference: `PAY-${Date.now().toString().slice(-5)}`,
+          reference: `PAY-${paymentId.slice(-8).toUpperCase()}`,
           debit: appliedAmount,
           credit: 0,
           balanceAfter: nextOut,
@@ -1199,7 +1213,7 @@ export async function recordSupplierPayment(
         updatedAt: now,
       });
     });
-    await recordAuditLog(tenantId, actorUid, actorName, 'SUPPLIER_PAYMENT', supplier.name, `Paid ₹${appliedAmount.toFixed(2)} via ${method}`);
+    if (!wasAlreadyRecorded) await recordAuditLog(tenantId, actorUid, actorName, 'SUPPLIER_PAYMENT', supplier.name, `Paid ₹${appliedAmount.toFixed(2)} via ${method}`);
   } catch (err) {
     if (err instanceof Error && /outstanding balance|payable balance|record no longer exists|payment amount/.test(err.message)) throw err;
     handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/suppliers/${supplier.id}`);
