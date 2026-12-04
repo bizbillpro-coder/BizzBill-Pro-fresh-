@@ -408,7 +408,7 @@ export default function App() {
       { id: 'suppliers', label: t(lang, 'suppliers'), icon: Truck, allowed: permissions.suppliers },
       { id: 'expenses', label: t(lang, 'expenses'), icon: Wallet, allowed: permissions.expenses },
       { id: 'reports', label: t(lang, 'reports'), icon: BarChart3, allowed: permissions.reports },
-      { id: 'staff', label: t(lang, 'staff'), icon: Shield, allowed: permissions.staffManagement || userRole === 'owner' },
+      { id: 'staff', label: permissions.auditCenter && !permissions.staffManagement ? 'Audit & Alerts Center' : t(lang, 'staff'), icon: Shield, allowed: permissions.staffManagement || permissions.auditCenter || userRole === 'owner' },
       { id: 'settings', label: t(lang, 'settings'), icon: Settings, allowed: permissions.settings || permissions.scaleConfig },
       { id: 'help', label: 'Help & Support', icon: LifeBuoy, allowed: true },
     ];
@@ -1048,6 +1048,9 @@ export default function App() {
                 auditLogs={auditLogs}
                 activeRoleId={activeRoleId}
                 isActualOwner={userRole === 'owner' || isSuperAdmin}
+                canManageStaff={permissions.staffManagement || userRole === 'owner' || isSuperAdmin}
+                canManageRoles={permissions.staffManagement || userRole === 'owner' || isSuperAdmin}
+                canViewAudit={permissions.auditCenter || userRole === 'owner' || isSuperAdmin}
                 actorUid={user.uid}
                 actorName={actorName}
                 onSwitchPreviewRole={(rid) => setActiveRoleId(rid)}
