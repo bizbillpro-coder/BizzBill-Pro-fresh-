@@ -126,6 +126,9 @@ export async function enqueueOfflineSyncBatch(items: OfflineSyncItem[]): Promise
       tx.onerror = () => reject(tx.error || new Error('Offline queue write failed.'));
       tx.onabort = () => reject(tx.error || new Error('Offline queue write was aborted.'));
     });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('bizbill:outbox-changed'));
+    }
   } catch (error) {
     throw new Error(`Offline transaction could not be saved. Please keep the app open and retry. ${error instanceof Error ? error.message : ''}`.trim());
   } finally {

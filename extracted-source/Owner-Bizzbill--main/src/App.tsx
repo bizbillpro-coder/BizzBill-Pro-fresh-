@@ -447,8 +447,13 @@ export default function App() {
       await syncOfflineOutbox(tenant.id);
       await refreshOutboxCount();
     };
+    const handleOutboxChanged = () => { void refreshOutboxCount(); };
     window.addEventListener('online', handleOnline);
-    return () => window.removeEventListener('online', handleOnline);
+    window.addEventListener('bizbill:outbox-changed', handleOutboxChanged);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('bizbill:outbox-changed', handleOutboxChanged);
+    };
   }, [tenant, refreshOutboxCount]);
 
   // Resolve active RBAC permissions from tenant role definitions
