@@ -165,17 +165,14 @@ export async function provisionClientAuthUser(
 
   const secondaryAuth = getAuth(secondaryApp);
 
-  let cred;
-  try {
-    cred = await createUserWithEmailAndPassword(
-      secondaryAuth,
-      authEmail,
-      password
-    );
-  } catch (error) {
+  const cred = await createUserWithEmailAndPassword(
+    secondaryAuth,
+    authEmail,
+    password
+  ).catch(async (error) => {
     await signOut(secondaryAuth).catch(() => undefined);
     throw error;
-  }
+  });
 
   try {
     await updateProfile(cred.user, {
