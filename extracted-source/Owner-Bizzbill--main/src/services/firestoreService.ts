@@ -1475,10 +1475,12 @@ export async function removeHeldInvoiceAfterResume(tenantId: string, invoice: In
   });
 
   if (typeof navigator !== 'undefined' && navigator.onLine) {
-    await syncOfflineOutbox(tenantId);
-    const remaining = await getOfflineOutbox(tenantId);
-    if (remaining.some((item) => item.id === deleteId)) {
-      throw new Error('The bill was saved, but the previous held copy is still waiting to sync.');
+    // The delete is already durable in IndexedDB. A transient network/rules
+    // failure must leave it queued for retry, not undo the replacement sale.
+    try {
+      await syncOfflineOutbox(tenantId);
+    } catch {
+      // Pending delete remains visible in the outbox and retries on reconnect.
     }
   }
 }
