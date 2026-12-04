@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Download, MessageCircle, Plus, Trash2, Wallet, X } from 'lucide-react';
 import { formatDateDisplay, formatINR, getTodayIST } from '../engines/financial';
 import { exportTableCSV } from '../engines/receiptPdf';
-import { makeId } from '../services/firestoreService';
 import {
+  makeId,
   deleteExpenseDoc,
   recordCustomerPayment,
   recordSupplierPayment,
