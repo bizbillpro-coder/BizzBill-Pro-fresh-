@@ -438,6 +438,9 @@ export async function createInvoiceWithStockUpdate(
   if (isOffline) {
     const offlineInvoice: Invoice = {
       ...invoiceInput,
+      // Persist the normalized key even when the caller omitted one. The
+      // outbox uses this as its IndexedDB primary key and retry identity.
+      idempotencyKey: safeKey,
       // Offline devices cannot reserve the shared sequential counter. Use a
       // visibly marked unique temporary number rather than risk duplicate bills.
       invoiceNumber: `${tenant.invoicePrefix}-OFF-${Date.now().toString(36).toUpperCase()}-${safeKey.slice(-6).toUpperCase()}`,
@@ -523,6 +526,7 @@ export async function createInvoiceWithStockUpdate(
 
       const fullInvoice: Invoice = {
         ...invoiceInput,
+        idempotencyKey: safeKey,
         id,
         invoiceNumber,
         createdAt: now,
