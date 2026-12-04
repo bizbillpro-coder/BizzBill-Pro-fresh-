@@ -21,6 +21,9 @@ interface StaffRolesAuditViewProps {
   auditLogs: AuditLog[];
   activeRoleId: string;
   isActualOwner: boolean;
+  canManageStaff: boolean;
+  canManageRoles: boolean;
+  canViewAudit: boolean;
   actorUid: string;
   actorName: string;
   onSwitchPreviewRole: (roleId: string) => void;
@@ -42,7 +45,8 @@ const PERMISSION_META: { key: keyof RolePermissions; label: string; group: strin
   { key: 'exportReports', label: 'Export PDF / Excel / CSV', group: 'Analytics' },
   { key: 'scaleConfig', label: 'Weighing Scale & Barcode Rules', group: 'Settings' },
   { key: 'settings', label: 'Shop & Receipt Settings', group: 'Settings' },
-  { key: 'staffManagement', label: 'Staff, Roles & Audit Logs', group: 'Admin' },
+  { key: 'staffManagement', label: 'Staff & Role Administration', group: 'Admin' },
+  { key: 'auditCenter', label: 'Audit & Alerts Center', group: 'Admin' },
 ];
 
 export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
@@ -51,12 +55,23 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
   auditLogs,
   activeRoleId,
   isActualOwner,
+  canManageStaff,
+  canManageRoles,
+  canViewAudit,
   actorUid,
   actorName,
   onSwitchPreviewRole,
 }) => {
-  const [subTab, setSubTab] = useState<'staff' | 'roles' | 'audit'>('staff');
+  const [subTab, setSubTab] = useState<'staff' | 'roles' | 'audit'>(canManageStaff ? 'staff' : canManageRoles ? 'roles' : 'audit');
   const [showStaffModal, setShowStaffModal] = useState(false);
+  useEffect(() => {
+    const allowed = (tab: 'staff' | 'roles' | 'audit') =>
+      tab === 'staff' ? canManageStaff : tab === 'roles' ? canManageRoles : canViewAudit;
+    if (!allowed(subTab)) {
+      setSubTab(canManageStaff ? 'staff' : canManageRoles ? 'roles' : 'audit');
+    }
+  }, [subTab, canManageStaff, canManageRoles, canViewAudit]);
+
 
   useEffect(() => {
     const handleNestedBack = (event: Event) => {
@@ -228,6 +243,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
       {/* Sub-navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+          {canManageStaff && (
           <button
             type="button"
             onClick={() => setSubTab('staff')}
@@ -239,6 +255,8 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
           >
             <Users className="w-3.5 h-3.5" /> Staff ({staff.length})
           </button>
+          )}
+          {canManageRoles && (
           <button
             type="button"
             onClick={() => {
@@ -253,6 +271,8 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
           >
             <ShieldCheck className="w-3.5 h-3.5" /> Roles & Permissions ({roles.length})
           </button>
+          )}
+          {canViewAudit && (
           <button
             type="button"
             onClick={() => setSubTab('audit')}
@@ -264,9 +284,10 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
           >
             <History className="w-3.5 h-3.5" /> Audit Logs ({auditLogs.length})
           </button>
+          )}
         </div>
 
-        {subTab === 'staff' && (
+        {subTab === 'staff' && canManageStaff && (
           <button
             type="button"
             onClick={() => openStaffForm()}
@@ -338,7 +359,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
       )}
 
       {/* ROLE & PERMISSIONS MATRIX */}
-      {subTab === 'roles' && (
+      {subTab === 'roles' && canManageRoles && (
         <div className="space-y-4">
           {/* Create Custom Role */}
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-wrap items-end gap-3 text-xs">
@@ -428,7 +449,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
       )}
 
       {/* AUDIT LOGS */}
-      {subTab === 'audit' && (
+      {subTab === 'audit' && canViewAudit && (
         <div className="space-y-3">
           <input
             type="text"
