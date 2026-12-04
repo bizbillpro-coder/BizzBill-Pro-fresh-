@@ -462,6 +462,7 @@ export interface Expense {
 export interface StockMovement {
   id: string;
   tenantId: string;
+  invoiceId?: string;
   productId: string;
   productName: string;
   type: 'sale' | 'purchase' | 'purchase_return' | 'adjustment' | 'sale_cancel';

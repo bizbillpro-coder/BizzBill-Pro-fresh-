@@ -148,7 +148,13 @@ export async function getOfflineOutbox(tenantId: string): Promise<OfflineSyncIte
     });
     return all
       .filter((i) => i.tenantId === tenantId)
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+      .sort((a, b) => {
+        const timeOrder = a.createdAt.localeCompare(b.createdAt);
+        if (timeOrder !== 0) return timeOrder;
+        if (a.collection === 'invoices' && b.collection !== 'invoices') return -1;
+        if (b.collection === 'invoices' && a.collection !== 'invoices') return 1;
+        return a.id.localeCompare(b.id);
+      });
   } catch {
     return [];
   }

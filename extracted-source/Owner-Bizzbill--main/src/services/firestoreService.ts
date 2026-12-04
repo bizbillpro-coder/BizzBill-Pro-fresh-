@@ -474,6 +474,7 @@ export async function createInvoiceWithStockUpdate(
           docId: movementId, operation: 'stockDelta',
           payload: {
             tenantId: tenant.id, productId, productName: product.name,
+            invoiceId: id,
             type: 'sale', quantityDelta: -soldQty, unit: product.unit,
             reference: offlineInvoice.invoiceNumber, note: 'Offline POS sale', createdAt: now,
           },
@@ -640,13 +641,23 @@ export async function cancelInvoiceWithStockRestore(
           quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.baseQty);
         }
       }
-      const productRefs = Array.from(quantities.keys()).map((productId) =>
+      const productIds = Array.from(quantities.keys());
+      const productRefs = productIds.map((productId) =>
         doc(db, `tenants/${tenantId}/products`, productId)
       );
-      const movementRefs = Array.from(quantities.keys()).map((productId) =>
+      const movementRefs = productIds.map((productId) =>
         doc(db, `tenants/${tenantId}/stockMovements`, `cancel_${invoice.id}_${productId}`.slice(0, 150))
       );
+      const offlineKey = currentInvoice.id.startsWith('inv_') ? currentInvoice.id.slice(4) : currentInvoice.id;
+      const saleMovementRefs = currentInvoice.offlineCreated
+        ? productIds.map((productId) =>
+            doc(db, `tenants/${tenantId}/stockMovements`, `off_sale_${offlineKey.slice(0, 72)}_${productId.slice(0, 40)}`)
+          )
+        : [];
       const productSnaps = await Promise.all(productRefs.map((ref) => transaction.get(ref)));
+      const saleMovementSnaps = currentInvoice.offlineCreated
+        ? await Promise.all(saleMovementRefs.map((ref) => transaction.get(ref)))
+        : [];
       const customerRef = currentInvoice.status !== 'held' && currentInvoice.customerId
         ? doc(db, `tenants/${tenantId}/customers`, currentInvoice.customerId)
         : null;
@@ -659,17 +670,24 @@ export async function cancelInvoiceWithStockRestore(
         throw new Error('Customer record no longer exists. Refresh customers before cancelling this invoice.');
       }
 
-      const stockUpdates = productSnaps.map((snap, index) => {
+      const stockUpdates = productSnaps.reduce<Array<{
+        product: Product;
+        delta: number;
+        nextStock: number;
+        index: number;
+      }>>((updates, snap, index) => {
+        if (currentInvoice.offlineCreated && !saleMovementSnaps[index]?.exists()) return updates;
         if (!snap.exists()) throw new Error(`Product ${productRefs[index].id} is missing; cancellation was not applied.`);
         const product = snap.data() as Product;
         const delta = quantities.get(productRefs[index].id) || 0;
-        return {
+        updates.push({
           product,
           delta,
           nextStock: addStockDecimal(product.currentStock, delta),
           index,
-        };
-      });
+        });
+        return updates;
+      }, []);
 
       let customerUpdate: Record<string, unknown> | null = null;
       if (customerSnap?.exists()) {
@@ -1385,6 +1403,11 @@ export async function syncOfflineOutbox(tenantId: string): Promise<{ synced: num
         await runTransaction(db, async (transaction) => {
           const movementSnap = await transaction.get(movementRef);
           if (movementSnap.exists()) return;
+          const linkedInvoiceRef = movement.invoiceId
+            ? doc(db, `tenants/${tenantId}/invoices`, movement.invoiceId)
+            : null;
+          const linkedInvoiceSnap = linkedInvoiceRef ? await transaction.get(linkedInvoiceRef) : null;
+          if (linkedInvoiceSnap?.exists() && linkedInvoiceSnap.data().status === 'cancelled') return;
           const productSnap = await transaction.get(productRef);
           if (!productSnap.exists()) throw new Error(`Product ${movement.productId} is missing; stock event remains queued.`);
           const product = productSnap.data() as Product;

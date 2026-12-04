@@ -388,11 +388,12 @@ service cloud.firestore {
     function isValidStockMovement(data, tenantId) {
       return data.keys().hasAll(['tenantId', 'productId', 'type', 'quantityDelta', 'unit', 'createdAt']) &&
         data.keys().hasOnly([
-          'tenantId', 'productId', 'productName', 'type', 'quantityDelta',
+          'tenantId', 'invoiceId', 'productId', 'productName', 'type', 'quantityDelta',
           'unit', 'previousStock', 'newStock', 'reference', 'note', 'createdAt'
         ]) &&
         data.tenantId == tenantId &&
         isStr(data.productId, 128) &&
+        isOptStr(data, 'invoiceId', 128) &&
         isOptStr(data, 'productName', 160) &&
         data.type in ['sale', 'purchase', 'purchase_return', 'adjustment', 'sale_cancel'] &&
         data.quantityDelta is number &&
@@ -739,7 +740,11 @@ service cloud.firestore {
         allow get: if isValidId(tenantId) && isValidId(movementId) && (canReadTenantPermission(tenantId, 'inventory', 'reports'));
         allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'inventory', 'reports'));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(movementId) &&
-          isValidStockMovement(incoming(), tenantId) && isTenantOperational(tenantId) && (
+          isValidStockMovement(incoming(), tenantId) && isTenantOperational(tenantId) &&
+          (!('invoiceId' in incoming()) || (
+            exists(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)) &&
+            get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.status != 'cancelled'
+          )) && (
             isTenantOwner(tenantId) ||
             (incoming().type == 'sale' && hasTenantPermission(tenantId, 'billing')) ||
             (incoming().type == 'sale_cancel' && hasTenantPermission(tenantId, 'cancelBills')) ||
