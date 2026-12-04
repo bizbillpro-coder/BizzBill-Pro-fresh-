@@ -44,6 +44,9 @@ jobs:
           bun install
           bun add @capacitor/core@^8 @capacitor/cli@^8 @capacitor/android@^8 @capacitor-firebase/authentication@^8
 
+      - name: Run Regression Tests
+        run: bunx vitest run
+
       - name: Build Web Application
         run: CAPACITOR_BUILD=1 bun run build
 
