@@ -886,7 +886,7 @@ export async function deleteExpenseDoc(tenantId: string, id: string): Promise<vo
 // --- Staff & Roles ---
 export async function createStaffAccount(
   tenant: Pick<Tenant, 'id' | 'shopCode'>,
-  staff: Omit<StaffMember, 'id' | 'tenantId' | 'uid' | 'createdAt'>,
+  staff: Omit<StaffMember, 'id' | 'tenantId' | 'createdAt'>,
   password: string
 ): Promise<string> {
   if (!tenant.shopCode) throw new Error('This shop does not have a Shop Code yet. Reopen the workspace and try again.');
