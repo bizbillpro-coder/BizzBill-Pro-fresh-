@@ -1310,8 +1310,12 @@ export async function superAdminCreateTenant(input: {
   });
 
   try {
-    await setDoc(doc(db, 'tenants', tenantId), payload);
-    await setDoc(
+    // Commit all Firestore identity records together so a new client cannot be
+    // left with a tenant but no directory mapping or UID-keyed owner staff row.
+    const ownerRole = SYSTEM_DEFAULT_ROLES[0];
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'tenants', tenantId), payload);
+    batch.set(
       doc(db, 'userDirectory', uid),
       stripUndefined({
         uid,
@@ -1324,8 +1328,7 @@ export async function superAdminCreateTenant(input: {
         updatedAt: now,
       })
     );
-    const ownerRole = SYSTEM_DEFAULT_ROLES[0];
-    await setDoc(
+    batch.set(
       doc(db, `tenants/${tenantId}/staff`, uid),
       stripUndefined({
         tenantId,
@@ -1339,6 +1342,7 @@ export async function superAdminCreateTenant(input: {
         createdAt: now,
       })
     );
+    await batch.commit();
     // Client workspaces start empty; the owner imports or creates their own catalogue.
     return { tenantId, uid, clientUserId, authEmail };
   } catch (err) {
