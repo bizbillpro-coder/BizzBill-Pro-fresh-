@@ -80,14 +80,41 @@ service cloud.firestore {
         (alternatePermission != '' && hasTenantPermission(tenantId, alternatePermission));
     }
 
+    function isTenantOperational(tenantId) {
+      return exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
+        get(/databases/$(database)/documents/tenants/$(tenantId)).data.planStatus in ['active', 'trial'];
+    }
+
     function canWriteTenantPermission(tenantId, permission) {
       return isTenantOperational(tenantId) &&
         (isTenantOwner(tenantId) || hasTenantPermission(tenantId, permission));
     }
 
-    function isTenantOperational(tenantId) {
-      return exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
-        get(/databases/$(database)/documents/tenants/$(tenantId)).data.planStatus in ['active', 'trial'];
+    function canUpdateProduct(tenantId) {
+      return canWriteTenant(tenantId) && (
+        isTenantOwner(tenantId) ||
+        hasTenantPermission(tenantId, 'inventory') ||
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'updatedAt']) &&
+          (
+            (incoming().currentStock < existing().currentStock && (
+              hasTenantPermission(tenantId, 'billing') ||
+              hasTenantPermission(tenantId, 'purchases') ||
+              hasTenantPermission(tenantId, 'adjustStock')
+            )) ||
+            (incoming().currentStock > existing().currentStock && (
+              hasTenantPermission(tenantId, 'purchases') ||
+              hasTenantPermission(tenantId, 'cancelBills') ||
+              hasTenantPermission(tenantId, 'adjustStock')
+            )) ||
+            (incoming().currentStock == existing().currentStock && (
+              hasTenantPermission(tenantId, 'billing') ||
+              hasTenantPermission(tenantId, 'purchases') ||
+              hasTenantPermission(tenantId, 'adjustStock')
+            ))
+          )
+        )
+      );
     }
 
     function canWriteTenant(tenantId) {
@@ -439,6 +466,14 @@ service cloud.firestore {
             'receiptConfig', 'printerConfig', 'scaleConfig', 'barcodeScaleRules', 'regionalConfig',
             'customRoles', 'updatedAt'
           ])
+        ) || (
+          canWriteTenantPermission(tenantId, 'billing') &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().planType == existing().planType &&
+          incoming().planStatus == existing().planStatus &&
+          incoming().invoiceCounter == existing().invoiceCounter + 1 &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['invoiceCounter', 'updatedAt'])
         )
       );
       allow delete: if isSuperAdmin() && isValidId(tenantId);
@@ -476,7 +511,7 @@ service cloud.firestore {
           isValidProduct(incoming(), tenantId) &&
           incoming().tenantId == existing().tenantId &&
           incoming().createdAt == existing().createdAt &&
-          (canWriteTenant(tenantId) &&
+          (canUpdateProduct(tenantId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'sku', 'barcode', 'category', 'brand', 'hsn', 'gstRate',
               'gstInclusive', 'purchasePrice', 'sellingPrice', 'mrp', 'unit',
