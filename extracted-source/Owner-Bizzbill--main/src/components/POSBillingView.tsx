@@ -1110,7 +1110,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                       Qty ({item.enteredUnit})
                       <input
                         type="number"
-                        step={item.baseUnit === 'kg' || item.baseUnit === 'l' ? '0.05' : '1'}
+                        step={item.baseUnit === 'kg' || item.baseUnit === 'g' || item.baseUnit === 'l' || item.baseUnit === 'ml' ? '0.001' : '1'}
                         min="0.001"
                         value={quantityDrafts[item.id] ?? String(item.enteredQty)}
                         onChange={(e) => setQuantityDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
@@ -1135,7 +1135,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                       Rate (₹/{item.baseUnit})
                       <input
                         type="number"
-                        step="0.5"
+                        step="0.01"
                         min="0"
                         disabled={!permissions.modifyPrices}
                         value={item.unitPrice === 0 ? '' : item.unitPrice}
@@ -1185,7 +1185,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
               <input
                 type="number"
                 min="0"
-                step="1"
+                step="0.01"
                 disabled={!permissions.applyDiscounts}
                 value={billDiscount === 0 ? '' : billDiscount}
                 onChange={(e) => setBillDiscount(Math.max(0, parseFloat(e.target.value) || 0))}
@@ -1573,7 +1573,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                         ))}
                         <input
                           type="number"
-                          step="0.05"
+                          step="0.001"
                           min="0"
                           value={simWeightInput}
                           onChange={(e) => {
