@@ -1126,6 +1126,7 @@ export default function App() {
                   <X className="w-5 h-5 text-slate-400" />
                 </button>
               </div>
+              <Suspense fallback={<div className="py-8 text-center text-xs text-slate-500">Loading receipt…</div>}>
               <ReceiptPreview
                 invoice={quickViewInvoice}
                 tenant={tenant}
@@ -1138,6 +1139,7 @@ export default function App() {
                     : undefined
                 }
               />
+              </Suspense>
             </div>
           </div>
         )}
