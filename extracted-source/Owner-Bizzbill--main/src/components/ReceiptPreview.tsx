@@ -267,7 +267,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     };
     window.addEventListener('keydown', onReceiptShortcut);
     return () => window.removeEventListener('keydown', onReceiptShortcut);
-  }, [isActive]);
+  });
 
   const widthPx = thermalPaperWidth === '58mm' ? (340 * 384) / 576 : 340;
   const isCompactPaper = thermalPaperWidth === '58mm';
