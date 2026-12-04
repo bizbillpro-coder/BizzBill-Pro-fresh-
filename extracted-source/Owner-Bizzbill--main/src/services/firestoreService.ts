@@ -9,12 +9,14 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   db,
   handleFirestoreError,
   OperationType,
   provisionClientAuthUser,
+  provisionStaffAuthUser,
 } from '../lib/firebase';
 import { addStockDecimal, deductStockDecimal, getTodayIST, roundMoney } from '../engines/financial';
 import {
@@ -881,6 +883,46 @@ export async function deleteExpenseDoc(tenantId: string, id: string): Promise<vo
 }
 
 // --- Staff & Roles ---
+export async function createStaffAccount(
+  tenant: Pick<Tenant, 'id' | 'shopCode'>,
+  staff: Omit<StaffMember, 'id' | 'tenantId' | 'uid' | 'createdAt'>,
+  password: string
+): Promise<string> {
+  if (!tenant.shopCode) throw new Error('This shop does not have a Shop Code yet. Reopen the workspace and try again.');
+  const { uid, authEmail, staffCode } = await provisionStaffAuthUser(
+    tenant.shopCode,
+    staff.staffCode || '',
+    password,
+    staff.name
+  );
+  const now = new Date().toISOString();
+  const batch = writeBatch(db);
+  batch.set(doc(db, `tenants/${tenant.id}/staff`, uid), stripUndefined({
+    ...staff,
+    staffCode,
+    email: staff.email || authEmail,
+    uid,
+    tenantId: tenant.id,
+    createdAt: now,
+  }));
+  batch.set(doc(db, 'userDirectory', uid), {
+    uid,
+    email: authEmail,
+    displayName: staff.name.slice(0, 120),
+    tenantId: tenant.id,
+    role: staff.role,
+    active: staff.active,
+    createdAt: now,
+    updatedAt: now,
+  });
+  try {
+    await batch.commit();
+    return uid;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `tenants/${tenant.id}/staff/${uid}`);
+  }
+}
+
 export async function saveStaffMember(
   tenantId: string,
   staff: Omit<StaffMember, 'id' | 'tenantId' | 'createdAt'>,
@@ -897,7 +939,15 @@ export async function saveStaffMember(
         role: staff.role,
         active: staff.active,
         permissions: staff.permissions,
+        staffCode: staff.staffCode || '',
       }));
+      if (staff.uid) {
+        await updateDoc(doc(db, 'userDirectory', staff.uid), {
+          role: staff.role,
+          active: staff.active,
+          updatedAt: new Date().toISOString(),
+        });
+      }
     } else {
       await setDoc(doc(db, `tenants/${tenantId}/staff`, id), stripUndefined({
         ...staff,
@@ -914,6 +964,7 @@ export async function saveStaffMember(
 export async function deleteStaffMember(tenantId: string, staffId: string): Promise<void> {
   try {
     await deleteDoc(doc(db, `tenants/${tenantId}/staff`, staffId));
+    await deleteDoc(doc(db, 'userDirectory', staffId)).catch(() => undefined);
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `tenants/${tenantId}/staff/${staffId}`);
   }
