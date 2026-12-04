@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { History, Plus, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import {
   createStaffLoginMember,
-  deleteStaffMember,
+  deactivateStaffMember,
   makeId,
   recordAuditLog,
   saveCustomRoles,
@@ -148,7 +148,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
         // Older staff entries had random document IDs and no Firebase UID.
         // Deactivate that legacy row after the new secure login is linked.
         if (editingStaff) {
-          await deleteStaffMember(tenant.id, editingStaff.id);
+          await deactivateStaffMember(tenant.id, editingStaff.id);
         }
       }
       await recordAuditLog(
@@ -381,7 +381,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
                           type="button"
                           onClick={async () => {
                             if (m.active) {
-                              await deleteStaffMember(tenant.id, m.id);
+                              await deactivateStaffMember(tenant.id, m.id);
                               await recordAuditLog(tenant.id, actorUid, actorName, 'STAFF_DEACTIVATED', m.name, `Deactivated staff login (${m.loginUserId || m.email})`);
                             } else {
                               const role = roles.find((r) => r.id === m.role);
