@@ -335,6 +335,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   useEffect(() => {
     if (!payTarget) return;
     const selectedPlan = planPrices[payPlan];
+    setPayError('');
     setCustomPayPrice(String(selectedPlan.fee));
     setCustomPayDays(String(selectedPlan.days));
   }, [payPlan, payTarget?.id]);
