@@ -719,23 +719,36 @@ export async function collectInvoicePayment(
   method: string,
   customer: Customer | undefined,
   actorUid: string,
-  actorName: string
+  actorName: string,
+  paymentId: string = makeId('payment')
 ): Promise<void> {
   if (!Number.isFinite(amount) || amount <= 0) throw new Error('Payment amount must be greater than zero.');
+  const safePaymentId = String(paymentId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+  if (!safePaymentId) throw new Error('A valid payment reference is required.');
   const now = new Date().toISOString();
   const paymentDate = getTodayIST();
   const invoiceRef = doc(db, `tenants/${tenantId}/invoices`, invoice.id);
   const customerRef = customer
     ? doc(db, `tenants/${tenantId}/customers`, customer.id)
     : null;
-  const ledgerEntryId = makeId('payment');
   let collected = 0;
+  let wasAlreadyRecorded = false;
 
   try {
     await runTransaction(db, async (transaction) => {
       const invoiceSnap = await transaction.get(invoiceRef);
       if (!invoiceSnap.exists()) throw new Error('Invoice was not found.');
       const currentInvoice = invoiceSnap.data() as Invoice;
+      const recordedPaymentIds = Array.isArray((currentInvoice as any).paymentIds)
+        ? (currentInvoice as any).paymentIds as string[]
+        : [];
+
+      // A retry after a lost network response must not collect the same payment twice.
+      if (recordedPaymentIds.includes(safePaymentId)) {
+        wasAlreadyRecorded = true;
+        collected = 0;
+        return;
+      }
       if (currentInvoice.status === 'cancelled' || currentInvoice.status === 'held') {
         throw new Error('Payment cannot be collected for a cancelled or held invoice.');
       }
@@ -754,6 +767,7 @@ export async function collectInvoicePayment(
         amountPaid: newPaid,
         balanceDue: newBalance,
         status: newStatus,
+        paymentIds: [...recordedPaymentIds, safePaymentId].slice(-1000),
         updatedAt: now,
       });
 
@@ -761,7 +775,7 @@ export async function collectInvoicePayment(
         const currentCustomer = customerSnap.data() as Customer;
         const nextOut = roundMoney(Math.max(0, currentCustomer.outstandingBalance - collected));
         const ledger = [{
-          id: ledgerEntryId,
+          id: safePaymentId,
           date: paymentDate,
           type: 'payment' as const,
           reference: currentInvoice.invoiceNumber,
@@ -770,7 +784,7 @@ export async function collectInvoicePayment(
           balanceAfter: nextOut,
           method,
           note: `Payment collected against ${currentInvoice.invoiceNumber}`,
-        }, ...(currentCustomer.ledger || [])].slice(0, 190);
+        }, ...(currentCustomer.ledger || []).filter((entry) => entry.id !== safePaymentId)].slice(0, 190);
         transaction.update(customerRef, {
           outstandingBalance: nextOut,
           ledger,
@@ -781,14 +795,16 @@ export async function collectInvoicePayment(
       }
     });
 
-    await recordAuditLog(
-      tenantId,
-      actorUid,
-      actorName,
-      'PAYMENT_COLLECTED',
-      invoice.invoiceNumber,
-      `Collected ₹${collected.toFixed(2)} via ${method}`
-    );
+    if (!wasAlreadyRecorded && collected > 0) {
+      await recordAuditLog(
+        tenantId,
+        actorUid,
+        actorName,
+        'PAYMENT_COLLECTED',
+        invoice.invoiceNumber,
+        `Collected ₹${collected.toFixed(2)} via ${method}`
+      );
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/invoices/${invoice.id}`);
   }

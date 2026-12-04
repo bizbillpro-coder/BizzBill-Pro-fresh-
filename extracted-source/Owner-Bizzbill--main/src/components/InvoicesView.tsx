@@ -4,6 +4,7 @@ import { formatDateDisplay, formatINR } from '../engines/financial';
 import {
   cancelInvoiceWithStockRestore,
   collectInvoicePayment,
+  makeId,
 } from '../services/firestoreService';
 import { ReceiptPreview } from './ReceiptPreview';
 import type { Customer, Invoice, Product, RolePermissions, Tenant } from '../types';
@@ -47,6 +48,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const [collectTarget, setCollectTarget] = useState<Invoice | null>(null);
   const [collectAmount, setCollectAmount] = useState(0);
   const [collectMethod, setCollectMethod] = useState('cash');
+  const [collectPaymentId, setCollectPaymentId] = useState('');
   const [busy, setBusy] = useState(false);
 
   const filtered = useMemo(() => {
@@ -94,9 +96,11 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         collectMethod,
         cust,
         actorUid,
-        actorName
+        actorName,
+        collectPaymentId || makeId('payment')
       );
       setCollectTarget(null);
+      setCollectPaymentId('');
     } finally {
       setBusy(false);
     }
@@ -213,6 +217,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                             onClick={() => {
                               setCollectTarget(inv);
                               setCollectAmount(inv.balanceDue);
+                              setCollectPaymentId(makeId('payment'));
                             }}
                             className="p-1.5 rounded-md border border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
                             title="Collect Balance Payment"
@@ -346,7 +351,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setCollectTarget(null)}
+                onClick={() => { setCollectTarget(null); setCollectPaymentId(''); }}
                 className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
               >
                 Cancel
