@@ -914,7 +914,7 @@ export function buildEscPosLayoutPreviewText(
   };
 
   if (cfg.invoiceTitle) lines.push(center(cfg.invoiceTitle.toUpperCase()));
-  lines.push(center(tenant.businessName.toUpperCase()));
+  if (cfg.showBusinessName !== false) lines.push(center(tenant.businessName.toUpperCase()));
   if (tenant.address) wrapText(tenant.address, cols).forEach((l) => lines.push(center(l)));
   if (cfg.showGstin && tenant.gstin) lines.push(center(`GSTIN: ${tenant.gstin}`));
   lines.push('-'.repeat(cols));
