@@ -90,6 +90,8 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
     setItems([]);
     setDiscount(0);
     setAmountPaid(0);
+    setDiscountDraft(null);
+    setAmountPaidDraft(null);
     setNotes('');
     setShowModal(true);
   };
