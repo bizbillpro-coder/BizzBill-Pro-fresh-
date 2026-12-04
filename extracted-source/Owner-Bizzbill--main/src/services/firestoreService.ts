@@ -1108,7 +1108,13 @@ export async function saveStaffMember(
 
 export async function deleteStaffMember(tenantId: string, staffId: string): Promise<void> {
   try {
-    await deleteDoc(doc(db, `tenants/${tenantId}/staff`, staffId));
+    const staffRef = doc(db, `tenants/${tenantId}/staff`, staffId);
+    const staffSnap = await getDoc(staffRef);
+    const uid = staffSnap.exists() ? staffSnap.data().uid as string | undefined : undefined;
+    await deleteDoc(staffRef);
+    if (uid) {
+      await deleteDoc(doc(db, 'userDirectory', uid));
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `tenants/${tenantId}/staff/${staffId}`);
   }
