@@ -187,8 +187,8 @@ export const CustomersView: React.FC<{
               <button type="button" onClick={() => { setSelected(null); setPaymentRequestId(''); }}><X className="w-5 h-5" /></button>
             </div>
             <div className="flex gap-2">
-              <input type="number" step="0.01" placeholder="Receive ₹" value={payAmount} onChange={(e) => { setPayAmount(e.target.value); setPayError(''); }} className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono" />
-              <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+              <input type="number" step="0.01" placeholder="Receive ₹" value={payAmount} onChange={(e) => { setPayAmount(e.target.value); setPaymentRequestId(makeId('rcpt')); setPayError(''); }} className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono" />
+              <select value={payMethod} onChange={(e) => { setPayMethod(e.target.value); setPaymentRequestId(makeId('rcpt')); }} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
                 <option value="cash">Cash</option>
                 <option value="upi">UPI</option>
                 <option value="bank_transfer">Bank</option>
@@ -325,6 +325,7 @@ export const SuppliersView: React.FC<{
                       type="button"
                       onClick={() => {
                         setSelected(s);
+                        setPaymentRequestId(makeId('pay'));
                         setPayAmount(String(s.outstandingBalance || ''));
                         setPayError('');
                       }}
@@ -367,8 +368,8 @@ export const SuppliersView: React.FC<{
               <button type="button" onClick={() => { setSelected(null); setPaymentRequestId(''); }}><X className="w-5 h-5" /></button>
             </div>
             <div className="flex gap-2">
-              <input type="number" step="0.01" placeholder="Pay ₹" value={payAmount} onChange={(e) => { setPayAmount(e.target.value); setPayError(''); }} className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono" />
-              <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+              <input type="number" step="0.01" placeholder="Pay ₹" value={payAmount} onChange={(e) => { setPayAmount(e.target.value); setPaymentRequestId(makeId('pay')); setPayError(''); }} className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono" />
+              <select value={payMethod} onChange={(e) => { setPayMethod(e.target.value); setPaymentRequestId(makeId('pay')); }} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
                 <option value="bank_transfer">Bank Transfer</option>
                 <option value="upi">UPI</option>
                 <option value="cash">Cash</option>
