@@ -391,7 +391,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             <button
               type="button"
               disabled={printing}
-              title="Print thermal receipt (F6)" onClick={() => void handlePrintInvoice(false)}
+              onClick={() => void handlePrintInvoice(false)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50 transition whitespace-nowrap ${
                 printerInfo.status === 'connected'
                   ? 'bg-emerald-600'
@@ -399,7 +399,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               }`}
               title={
                 printerInfo.status === 'connected'
-                  ? `Send ESC/POS receipt to ${printerInfo.printerName}`
+                  ? `Send ESC/POS receipt to ${printerInfo.printerName} (F6)`
                   : 'Thermal printer disconnected — click to view connection error'
               }
             >
