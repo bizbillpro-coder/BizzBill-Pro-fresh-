@@ -11,6 +11,7 @@ import {
   classifyHardwareError,
   probeBrowserHardwareFeature,
 } from '../src/engines/hardwarePermissions';
+import { createReceiptLayoutModel } from '../src/engines/receiptLayout';
 import {
   DEFAULT_BARCODE_SCALE_RULES,
   DEFAULT_RECEIPT_CONFIG,
@@ -115,6 +116,83 @@ const sampleInvoice: Invoice = {
   createdAt: '2026-05-10T10:00:00Z',
   updatedAt: '2026-05-10T10:00:00Z',
 };
+
+describe('Shared receipt content model parity', () => {
+  it('adds the PAID stamp only to fully settled invoices by default', () => {
+    const paid = createReceiptLayoutModel(sampleInvoice, sampleTenant, DEFAULT_RECEIPT_CONFIG, '80mm');
+    expect(paid.stampLabel).toBe('PAID');
+
+    const partialInvoice: Invoice = {
+      ...sampleInvoice,
+      status: 'partial',
+      paymentMethod: 'cash',
+      paymentSplits: [{ method: 'cash', amount: 50 }],
+      amountPaid: 50,
+      balanceDue: 30,
+    };
+    const partial = createReceiptLayoutModel(partialInvoice, sampleTenant, DEFAULT_RECEIPT_CONFIG, '80mm');
+    expect(partial.stampLabel).toBe('');
+  });
+
+  it('keeps configured custom stamps and respects an explicit no-stamp setting', () => {
+    const custom = createReceiptLayoutModel(
+      sampleInvoice,
+      sampleTenant,
+      { ...DEFAULT_RECEIPT_CONFIG, stampPreset: 'CUSTOM', customStampText: 'VERIFIED' },
+      '80mm'
+    );
+    expect(custom.stampLabel).toBe('VERIFIED');
+
+    const none = createReceiptLayoutModel(
+      sampleInvoice,
+      sampleTenant,
+      { ...DEFAULT_RECEIPT_CONFIG, stampPreset: 'none' },
+      '80mm'
+    );
+    expect(none.stampLabel).toBe('');
+  });
+
+  it('shows UPI QR only for UPI payments or invoices with a remaining balance', () => {
+    const cashPaid: Invoice = {
+      ...sampleInvoice,
+      paymentMethod: 'cash',
+      paymentSplits: [{ method: 'cash', amount: 80 }],
+    };
+    expect(createReceiptLayoutModel(cashPaid, sampleTenant, DEFAULT_RECEIPT_CONFIG, '80mm').upi.visible).toBe(false);
+
+    const cashCredit: Invoice = {
+      ...cashPaid,
+      status: 'partial',
+      amountPaid: 50,
+      balanceDue: 30,
+    };
+    expect(createReceiptLayoutModel(cashCredit, sampleTenant, DEFAULT_RECEIPT_CONFIG, '80mm').upi.visible).toBe(true);
+  });
+
+  it('uses the shared payment breakdown and honours hidden shop name settings', () => {
+    const splitInvoice: Invoice = {
+      ...sampleInvoice,
+      paymentMethod: 'split',
+      paymentSplits: [
+        { method: 'cash', amount: 30 },
+        { method: 'upi', amount: 50 },
+      ],
+    };
+    const layout = createReceiptLayoutModel(
+      splitInvoice,
+      sampleTenant,
+      { ...DEFAULT_RECEIPT_CONFIG, showShopName: false },
+      '80mm'
+    );
+    expect(layout.header.businessName).toBe('');
+    expect(layout.payments.map((payment) => payment.label)).toEqual([
+      'Paid (SPLIT)',
+      '  - CASH',
+      '  - UPI',
+    ]);
+    expect(layout.upi.visible).toBe(true);
+  });
+});
 
 describe('ESC/POS Thermal Receipt Formatting (58mm & 80mm)', () => {
   it('wraps long product names cleanly within 58mm (32 cols) and 80mm (48 cols) without exceeding line width', () => {
