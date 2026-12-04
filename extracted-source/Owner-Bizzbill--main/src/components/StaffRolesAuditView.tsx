@@ -281,6 +281,14 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
 
       {/* STAFF DIRECTORY */}
       {subTab === 'staff' && (
+        <>
+        <div className="rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 p-3 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">Your Shop Code — share this with staff</div>
+            <div className="text-lg font-mono font-bold tracking-widest text-slate-900 dark:text-white">{tenant.shopCode || 'Generating…'}</div>
+          </div>
+          <button type="button" disabled={!tenant.shopCode} onClick={() => void navigator.clipboard?.writeText(tenant.shopCode)} className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50">Copy Shop Code</button>
+        </div>
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 border-b border-slate-200 dark:border-slate-800">
@@ -339,6 +347,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {/* ROLE & PERMISSIONS MATRIX */}
