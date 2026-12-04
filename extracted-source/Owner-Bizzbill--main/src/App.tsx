@@ -522,16 +522,30 @@ export default function App() {
   // --- Loading / Sign-In Gate ---
   if (!authReady || loadingWorkspace) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <div className="text-center space-y-3">
-          <img
-            src={BIZBILL_APP_ICON_URL}
-            alt="BizBill Pro"
-            className="w-14 h-14 rounded-xl mx-auto shadow-sm"
-          />
-          <div className="text-sm font-medium text-slate-600 dark:text-slate-300">
-            Loading BizBill Pro workspace...
+      <div className="min-h-screen relative overflow-hidden flex items-center justify-center bg-slate-950 text-white px-6">
+        <div className="absolute -top-32 -right-24 w-80 h-80 rounded-full bg-emerald-500/15 blur-3xl" />
+        <div className="absolute -bottom-36 -left-24 w-96 h-96 rounded-full bg-cyan-500/10 blur-3xl" />
+        <div className="relative w-full max-w-sm text-center space-y-6">
+          <div className="relative mx-auto w-24 h-24">
+            <div className="absolute inset-0 rounded-[2rem] border border-emerald-400/50 animate-ping opacity-20" />
+            <div className="absolute inset-1 rounded-[1.8rem] border border-emerald-300/30 animate-pulse" />
+            <img
+              src={BIZBILL_APP_ICON_URL}
+              alt="BizBill Pro"
+              className="absolute inset-3 w-18 h-18 rounded-2xl shadow-2xl shadow-emerald-950/40"
+            />
           </div>
+          <div className="space-y-1.5">
+            <div className="text-xl font-bold tracking-wide">BizBill Workspace</div>
+            <div className="text-xs text-slate-400">Your shop. Your counter. Ready for business.</div>
+          </div>
+          <div className="flex items-center justify-center gap-2.5">
+            <span className="w-4 h-4 rounded-full border-2 border-emerald-300/30 border-t-emerald-300 animate-spin" />
+            <span className="text-xs font-medium text-emerald-100">
+              {authReady ? 'Opening your shop workspace…' : 'Securing your session…'}
+            </span>
+          </div>
+          <div className="text-[10px] tracking-[0.18em] uppercase text-slate-500">BizBill Pro · Retail operations</div>
         </div>
       </div>
     );
