@@ -9,7 +9,7 @@ export interface OfflineSyncItem {
   tenantId: string;
   collection: 'invoices' | 'products' | 'customers' | 'stockMovements';
   docId: string;
-  operation: 'set' | 'update' | 'stockDelta';
+  operation: 'set' | 'update' | 'stockDelta' | 'delete';
   payload: Record<string, unknown>;
   createdAt: string;
   retries: number;
@@ -186,6 +186,12 @@ export async function getOfflineOutbox(tenantId: string): Promise<OfflineSyncIte
         // An offline invoice must exist before its linked stock deltas are applied.
         if (a.collection === 'invoices' && b.collection !== 'invoices') return -1;
         if (b.collection === 'invoices' && a.collection !== 'invoices') return 1;
+        // When a held invoice is queued and then removed offline, create it
+        // before applying its queued delete, even when timestamps are equal.
+        if (a.collection === 'invoices' && b.collection === 'invoices' && a.docId === b.docId) {
+          if (a.operation === 'set' && b.operation === 'delete') return -1;
+          if (b.operation === 'set' && a.operation === 'delete') return 1;
+        }
         return a.id.localeCompare(b.id);
       });
   } finally {
