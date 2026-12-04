@@ -1069,14 +1069,17 @@ export async function createStaffLoginMember(
   const staffRef = doc(db, `tenants/${tenantId}/staff`, provisioned.uid);
   const directoryRef = doc(db, 'userDirectory', provisioned.uid);
   try {
-    await setDoc(staffRef, stripUndefined({
+    // The staff record and login directory mapping are committed together:
+    // neither can be left behind if the Firestore batch fails.
+    const batch = writeBatch(db);
+    batch.set(staffRef, stripUndefined({
       ...staff,
       tenantId,
       uid: provisioned.uid,
       loginUserId: provisioned.loginUserId,
       createdAt: now,
     }));
-    await setDoc(directoryRef, {
+    batch.set(directoryRef, {
       uid: provisioned.uid,
       email: provisioned.authEmail,
       loginUserId: provisioned.loginUserId,
@@ -1086,10 +1089,13 @@ export async function createStaffLoginMember(
       createdAt: now,
       updatedAt: now,
     });
+    await batch.commit();
+    await provisioned.complete();
     return { id: provisioned.uid, loginUserId: provisioned.loginUserId };
   } catch (err) {
-    // Remove a partially created staff record if its login mapping could not be saved.
-    await deleteDoc(staffRef).catch(() => undefined);
+    // If Firestore rejected the atomic mapping write, remove the newly created
+    // Firebase Auth account too, preventing an unusable reserved login ID.
+    await provisioned.rollback();
     handleFirestoreError(err, OperationType.CREATE, `tenants/${tenantId}/staff/${provisioned.uid}`);
   }
 }
