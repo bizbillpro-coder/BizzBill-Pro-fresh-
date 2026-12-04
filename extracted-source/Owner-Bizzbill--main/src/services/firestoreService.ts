@@ -1395,8 +1395,20 @@ export async function syncOfflineOutbox(tenantId: string): Promise<{ synced: num
         });
       } else {
         const targetDoc = doc(db, `tenants/${tenantId}/${item.collection}`, item.docId);
-        if (item.operation === 'set') await setDoc(targetDoc, cleanPayload, { merge: true });
-        else await updateDoc(targetDoc, cleanPayload);
+        if (item.operation === 'set' && item.collection === 'invoices') {
+          // A previous attempt may already have created this invoice before a
+          // later customer-ledger step failed. Never replay stale offline data
+          // over an invoice that has since been paid, edited or cancelled.
+          await runTransaction(db, async (transaction) => {
+            const existing = await transaction.get(targetDoc);
+            if (existing.exists()) return;
+            transaction.set(targetDoc, cleanPayload);
+          });
+        } else if (item.operation === 'set') {
+          await setDoc(targetDoc, cleanPayload, { merge: true });
+        } else {
+          await updateDoc(targetDoc, cleanPayload);
+        }
       }
 
       // Reconcile offline customer balances using the latest customer snapshot.
