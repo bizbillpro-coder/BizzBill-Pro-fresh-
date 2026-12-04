@@ -1158,7 +1158,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       )}
 
-      {/* TAB 5: REGIONAL, LANGUAGE, THEME & SUBSCRIPTION */}
+      {/* TAB 5: REGIONAL, LANGUAGE & THEME */}
       {subTab === 'regional' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
@@ -1217,21 +1217,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-2.5">
-            <h4 className="text-sm font-bold text-slate-900 dark:text-white">Active Subscription</h4>
-            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-              <span className="text-slate-500">Plan Tier</span>
-              <span className="font-semibold uppercase">{tenant.planType.replace('_', ' ')}</span>
-            </div>
-            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-              <span className="text-slate-500">Account Status</span>
-              <span className="font-semibold capitalize text-emerald-600">{tenant.planStatus}</span>
-            </div>
-            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-              <span className="text-slate-500">Valid Until</span>
-              <span className="font-mono">{tenant.subscriptionEndsAt || 'Active'}</span>
-            </div>
-            <div className="flex justify-between py-1.5">
-              <span className="text-slate-500">Tenant Workspace ID</span>
+            <h4 className="text-sm font-bold text-slate-900 dark:text-white">Account Support</h4>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              Subscription plans, fees, expiry dates and renewals are managed only by the BizBill Pro administrator.
+              Shop owners and staff cannot view or change subscription records inside this workspace. Contact your administrator for renewal or account assistance.
+            </p>
+            <div className="flex justify-between pt-1.5 border-t border-slate-100 dark:border-slate-800">
+              <span className="text-slate-500">Workspace ID</span>
               <span className="font-mono text-[11px]">{tenant.id}</span>
             </div>
           </div>
