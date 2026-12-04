@@ -91,7 +91,6 @@ service cloud.firestore {
         data.uid == uid &&
         isStr(data.email, 200) &&
         isOptStr(data, 'clientUserId', 80) &&
-        isOptStr(data, 'shopCode', 20) &&
         isOptStr(data, 'displayName', 120) &&
         isValidId(data.tenantId) &&
         data.role is string && data.role.size() >= 1 && data.role.size() <= 50 &&
@@ -116,6 +115,7 @@ service cloud.firestore {
         data.planStatus in ['active', 'trial', 'inactive', 'suspended', 'expired'] &&
         isOptStr(data, 'ownerEmail', 200) &&
         isOptStr(data, 'clientUserId', 80) &&
+        isOptStr(data, 'shopCode', 20) &&
         isOptStr(data, 'businessType', 60) &&
         isOptStr(data, 'gstin', 20) &&
         isOptStr(data, 'phone', 25) &&
