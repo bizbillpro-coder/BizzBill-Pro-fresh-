@@ -569,6 +569,26 @@ service cloud.firestore {
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(productId) && canWriteTenantPermission(tenantId, 'deleteProducts');
       }
 
+      match /payments/{paymentId} {
+        allow get: if isValidId(tenantId) && isValidId(paymentId) && canReadTenantPermission(tenantId, 'billing', 'reports');
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && canReadTenantPermission(tenantId, 'billing', 'reports');
+        allow create: if isSignedIn() && isValidId(tenantId) && isValidId(paymentId) &&
+          isTenantOperational(tenantId) &&
+          (isTenantOwner(tenantId) || hasTenantPermission(tenantId, 'billing')) &&
+          incoming().keys().hasAll(['tenantId', 'invoiceId', 'invoiceNumber', 'amount', 'method', 'date', 'createdAt', 'actorUid', 'actorName']) &&
+          incoming().keys().hasOnly(['tenantId', 'invoiceId', 'invoiceNumber', 'amount', 'method', 'date', 'createdAt', 'actorUid', 'actorName']) &&
+          incoming().tenantId == tenantId &&
+          isValidId(incoming().invoiceId) &&
+          isStr(incoming().invoiceNumber, 40) &&
+          incoming().amount is number && incoming().amount > 0 &&
+          isStr(incoming().method, 30) &&
+          isStr(incoming().date, 30) &&
+          isStr(incoming().createdAt, 40) &&
+          incoming().actorUid == request.auth.uid &&
+          isStr(incoming().actorName, 120);
+        allow update, delete: if false;
+      }
+
       match /invoices/{invoiceId} {
         allow get: if isValidId(tenantId) && isValidId(invoiceId) && (canReadTenantPermission(tenantId, 'billing', 'reports'));
         allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'billing', 'reports'));

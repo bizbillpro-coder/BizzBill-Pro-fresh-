@@ -687,9 +687,11 @@ export async function collectInvoicePayment(
   if (!Number.isFinite(amount) || amount <= 0) throw new Error('Payment amount must be greater than zero.');
   const safePaymentId = String(paymentId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
   if (!safePaymentId) throw new Error('A valid payment reference is required.');
+  const safeMethod = String(method || 'other').slice(0, 30);
   const now = new Date().toISOString();
   const paymentDate = getTodayIST();
   const invoiceRef = doc(db, `tenants/${tenantId}/invoices`, invoice.id);
+  const paymentRef = doc(db, `tenants/${tenantId}/payments`, safePaymentId);
   const customerRef = customer
     ? doc(db, `tenants/${tenantId}/customers`, customer.id)
     : null;
@@ -698,22 +700,30 @@ export async function collectInvoicePayment(
 
   try {
     await runTransaction(db, async (transaction) => {
+      // Immutable payment document is the primary idempotency key. Concurrent
+      // retries serialize on this document and cannot collect the same payment twice.
+      const paymentSnap = await transaction.get(paymentRef);
+      if (paymentSnap.exists()) {
+        wasAlreadyRecorded = true;
+        return;
+      }
+
       const invoiceSnap = await transaction.get(invoiceRef);
       if (!invoiceSnap.exists()) throw new Error('Invoice was not found.');
       const currentInvoice = invoiceSnap.data() as Invoice;
-      const recordedPaymentIds = Array.isArray((currentInvoice as any).paymentIds)
+      const legacyPaymentIds = Array.isArray((currentInvoice as any).paymentIds)
         ? (currentInvoice as any).paymentIds as string[]
         : [];
 
-      // A retry after a lost network response must not collect the same payment twice.
-      if (recordedPaymentIds.includes(safePaymentId)) {
+      // Support retries of payments recorded by older app versions.
+      if (legacyPaymentIds.includes(safePaymentId)) {
         wasAlreadyRecorded = true;
-        collected = 0;
         return;
       }
       if (currentInvoice.status === 'cancelled' || currentInvoice.status === 'held') {
         throw new Error('Payment cannot be collected for a cancelled or held invoice.');
       }
+
       const currentBalance = Math.max(0, currentInvoice.balanceDue ?? (currentInvoice.grandTotal - currentInvoice.amountPaid));
       collected = roundMoney(Math.min(amount, currentBalance));
       if (collected <= 0) throw new Error('This invoice has no outstanding balance.');
@@ -721,15 +731,32 @@ export async function collectInvoicePayment(
       const newPaid = roundMoney(currentInvoice.amountPaid + collected);
       const newBalance = roundMoney(Math.max(0, currentInvoice.grandTotal - newPaid));
       const newStatus = newBalance <= 0 ? 'paid' : 'partial';
+      const customerSnap = customerRef ? await transaction.get(customerRef) : null;
 
-      let customerSnap = null;
-      if (customerRef) customerSnap = await transaction.get(customerRef);
+      if (customerRef && !customerSnap?.exists()) {
+        throw new Error('Customer record no longer exists. Refresh and try again.');
+      }
+
+      // Read operations are complete before any transaction writes.
+      transaction.set(paymentRef, {
+        tenantId,
+        invoiceId: invoice.id,
+        invoiceNumber: currentInvoice.invoiceNumber,
+        amount: collected,
+        method: safeMethod,
+        date: paymentDate,
+        createdAt: now,
+        actorUid,
+        actorName: String(actorName || '').slice(0, 120),
+      });
 
       transaction.update(invoiceRef, {
         amountPaid: newPaid,
         balanceDue: newBalance,
         status: newStatus,
-        paymentIds: [...recordedPaymentIds, safePaymentId].slice(-1000),
+        // Keep the bounded legacy list temporarily for compatibility with
+        // previously installed clients; the payments subcollection is canonical.
+        paymentIds: [...legacyPaymentIds, safePaymentId].slice(-1000),
         updatedAt: now,
       });
 
@@ -744,7 +771,7 @@ export async function collectInvoicePayment(
           debit: 0,
           credit: collected,
           balanceAfter: nextOut,
-          method,
+          method: safeMethod,
           note: `Payment collected against ${currentInvoice.invoiceNumber}`,
         }, ...(currentCustomer.ledger || []).filter((entry) => entry.id !== safePaymentId)].slice(0, 190);
         transaction.update(customerRef, {
@@ -752,8 +779,6 @@ export async function collectInvoicePayment(
           ledger,
           updatedAt: now,
         });
-      } else if (customerRef) {
-        throw new Error('Customer record no longer exists. Refresh and try again.');
       }
     });
 
@@ -764,14 +789,13 @@ export async function collectInvoicePayment(
         actorName,
         'PAYMENT_COLLECTED',
         invoice.invoiceNumber,
-        `Collected ₹${collected.toFixed(2)} via ${method}`
+        `Collected ₹${collected.toFixed(2)} via ${safeMethod}`
       );
     }
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/invoices/${invoice.id}`);
   }
 }
-
 
 // --- Purchases ---
 export async function createPurchaseWithStockUpdate(
