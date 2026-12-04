@@ -105,6 +105,7 @@ export async function bootstrapOrLoadUserTenant(
     const dirSnap = await getDoc(doc(db, 'userDirectory', uid));
     if (dirSnap.exists()) {
       const dirData = dirSnap.data();
+      if (dirData.active === false) return { tenant: null, role: 'none' };
       const tenantSnap = await getDoc(doc(db, 'tenants', dirData.tenantId));
       if (tenantSnap.exists()) {
         let tenant = normalizeTenant(tenantSnap.id, tenantSnap.data());
