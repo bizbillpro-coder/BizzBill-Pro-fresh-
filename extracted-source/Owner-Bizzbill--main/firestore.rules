@@ -546,7 +546,8 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['invoiceCounter', 'updatedAt'])
         )
       );
-      allow delete: if isSuperAdmin() && isValidId(tenantId);
+      // Preserve tenant history and subcollections; use reversible suspension instead.
+      allow delete: if false;
 
       // Tenant subcollections (strictly isolated via parent Master Gate + operational status)
       match /staff/{staffId} {
@@ -759,8 +760,8 @@ service cloud.firestore {
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(movementId) &&
           isValidStockMovement(incoming(), tenantId) && isTenantOperational(tenantId) &&
           (!('invoiceId' in incoming()) || (
-            exists(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)) &&
-            get(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.status != 'cancelled'
+            existsAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)) &&
+            getAfter(/databases/$(database)/documents/tenants/$(tenantId)/invoices/$(incoming().invoiceId)).data.status != 'cancelled'
           )) && (
             isTenantOwner(tenantId) ||
             (incoming().type == 'sale' && hasTenantPermission(tenantId, 'billing')) ||
