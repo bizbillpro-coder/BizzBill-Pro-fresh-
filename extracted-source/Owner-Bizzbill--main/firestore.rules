@@ -429,7 +429,7 @@ service cloud.firestore {
         request.auth.uid == uid ||
         isSuperAdmin() ||
         (
-          isTenantOwner(existing().tenantId) &&
+          canManageTenantStaff(existing().tenantId) &&
           exists(/databases/$(database)/documents/tenants/$(existing().tenantId)/staff/$(uid))
         )
       );
@@ -438,7 +438,7 @@ service cloud.firestore {
       allow create: if isValidId(uid) && isValidUserDir(incoming(), uid) && (
         isSuperAdmin() ||
         (
-          isTenantOwner(incoming().tenantId) &&
+          canManageTenantStaff(incoming().tenantId) && isTenantOperational(incoming().tenantId) &&
           exists(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)) &&
           get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.uid == uid &&
           get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.active == true &&
@@ -454,7 +454,7 @@ service cloud.firestore {
           incoming().tenantId == existing().tenantId &&
           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
         ) || (
-          isTenantOwner(incoming().tenantId) &&
+          canManageTenantStaff(incoming().tenantId) && isTenantOperational(incoming().tenantId) &&
           incoming().uid == existing().uid &&
           incoming().tenantId == existing().tenantId &&
           incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']) &&
