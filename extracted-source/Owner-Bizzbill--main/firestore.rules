@@ -559,7 +559,7 @@ service cloud.firestore {
               'isWeightBased', 'defaultWeightMethod', 'openingStock', 'currentStock',
               'minStock', 'expiryDate', 'description', 'imageUrl', 'updatedAt'
             ])
-          ));
+          );
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(productId) && canWriteTenantPermission(tenantId, 'deleteProducts');
       }
 
@@ -583,7 +583,7 @@ service cloud.firestore {
               'billDiscount', 'taxableTotal', 'cgstTotal', 'sgstTotal', 'igstTotal',
               'taxTotal', 'grandTotal', 'estimatedCost', 'estimatedProfit', 'updatedAt'
             ])
-          ));
+          );
         allow delete: if isTenantOwner(tenantId) && isTenantOperational(tenantId) && isValidId(invoiceId);
       }
 
@@ -598,7 +598,7 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           (canWriteTenantPermission(tenantId, 'purchases') &&
             incoming().diff(existing()).affectedKeys().hasOnly(['amountPaid', 'balanceDue', 'paymentStatus', 'notes'])
-          ));
+          );
         allow delete: if isTenantOwner(tenantId) && isTenantOperational(tenantId) && isValidId(purchaseId);
       }
 
@@ -651,7 +651,7 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           (canWriteTenantPermission(tenantId, 'expenses') &&
             incoming().diff(existing()).affectedKeys().hasOnly(['category', 'amount', 'date', 'paymentMethod', 'description', 'receiptRef'])
-          ));
+          );
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(expenseId) &&
           (isTenantOwner(tenantId) && isTenantOperational(tenantId));
       }
