@@ -175,7 +175,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {isOnline ? 'Online' : 'Offline'}
           </span>
           <span className="rounded-full px-2.5 py-1 bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-            {pendingSyncCount === 0 ? 'All changes synced' : `${pendingSyncCount} pending sync`}
+            {pendingSyncCount < 0 ? 'Sync status unavailable' : pendingSyncCount === 0 ? 'All changes synced' : `${pendingSyncCount} pending sync`}
           </span>
         </div>
       </div>
