@@ -53,6 +53,10 @@ import {
   type Tenant,
 } from '../types';
 
+function subscriptionExpiryTimestamp(date: string): Date {
+  return new Date(`${date}T23:59:59.999+05:30`);
+}
+
 export function makeId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 8);
   return `${prefix}_${Date.now().toString(36)}_${rand}`;
@@ -179,6 +183,7 @@ export async function bootstrapOrLoadUserTenant(
     planStatus: 'trial' as PlanStatus,
     monthlyFee: 999,
     subscriptionEndsAt: trialEnd,
+    subscriptionEndsAtTimestamp: subscriptionExpiryTimestamp(trialEnd),
     invoicePrefix: 'BBP',
     invoiceCounter: 1001,
     features: DEFAULT_TENANT_FEATURES,
@@ -265,6 +270,7 @@ export function normalizeTenant(id: string, raw: Record<string, any>): Tenant {
     planStatus: raw.planStatus || 'trial',
     monthlyFee: typeof raw.monthlyFee === 'number' ? raw.monthlyFee : 999,
     subscriptionEndsAt: raw.subscriptionEndsAt || '',
+    subscriptionEndsAtTimestamp: raw.subscriptionEndsAtTimestamp || (raw.subscriptionEndsAt ? subscriptionExpiryTimestamp(raw.subscriptionEndsAt) : undefined),
     invoicePrefix: raw.invoicePrefix || 'BBP',
     invoiceCounter: typeof raw.invoiceCounter === 'number' ? raw.invoiceCounter : 1001,
     features: { ...DEFAULT_TENANT_FEATURES, ...(raw.features || {}) },
@@ -1369,6 +1375,7 @@ export async function superAdminCreateTenant(input: {
     planStatus: input.planStatus,
     monthlyFee: input.monthlyFee,
     subscriptionEndsAt: input.subscriptionEndsAt,
+    subscriptionEndsAtTimestamp: subscriptionExpiryTimestamp(input.subscriptionEndsAt),
     invoicePrefix: 'BBP',
     invoiceCounter: 1001,
     features: DEFAULT_TENANT_FEATURES,
@@ -1432,6 +1439,9 @@ export async function superAdminUpdateTenant(
   patch: Partial<Tenant>
 ): Promise<void> {
   const clean: Record<string, unknown> = stripUndefined({ ...patch, updatedAt: new Date().toISOString() });
+  if (typeof patch.subscriptionEndsAt === 'string' && patch.subscriptionEndsAt) {
+    clean.subscriptionEndsAtTimestamp = subscriptionExpiryTimestamp(patch.subscriptionEndsAt);
+  }
   delete clean.id;
   try {
     await updateDoc(doc(db, 'tenants', tenantId), clean);
@@ -1492,6 +1502,7 @@ export async function superAdminRecordPaymentAndRenewTenant(
         monthlyFee: payment.amount,
         planStatus: 'active',
         subscriptionEndsAt: nextExpiry,
+        subscriptionEndsAtTimestamp: subscriptionExpiryTimestamp(nextExpiry),
         updatedAt: now,
       });
     });

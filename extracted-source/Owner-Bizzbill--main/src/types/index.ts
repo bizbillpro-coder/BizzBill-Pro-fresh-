@@ -242,6 +242,7 @@ export interface Tenant {
   planStatus: PlanStatus;
   monthlyFee: number;
   subscriptionEndsAt: string;
+  subscriptionEndsAtTimestamp?: Date;
   invoicePrefix: string;
   invoiceCounter: number;
   features: TenantFeatures;

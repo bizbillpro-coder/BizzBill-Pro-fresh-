@@ -97,6 +97,26 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   const [pricingMessage, setPricingMessage] = useState('');
   // Keep the field as text while editing so clearing it never snaps back to zero.
   const [dayInputs, setDayInputs] = useState<Record<string, string>>({});
+  const migratedExpiryIds = useRef<Set<string>>(new Set());
+
+  // Backfill an exact server-enforced expiry timestamp for older tenant records.
+  useEffect(() => {
+    tenants.forEach((tenant) => {
+      if (
+        tenant.subscriptionEndsAt &&
+        !tenant.subscriptionEndsAtTimestamp &&
+        !migratedExpiryIds.current.has(tenant.id)
+      ) {
+        migratedExpiryIds.current.add(tenant.id);
+        void superAdminUpdateTenant(tenant.id, {
+          subscriptionEndsAt: tenant.subscriptionEndsAt,
+        }).catch((error) => {
+          migratedExpiryIds.current.delete(tenant.id);
+          console.error('Unable to migrate subscription expiry', error);
+        });
+      }
+    });
+  }, [tenants]);
 
   useEffect(() => {
     let alive = true;

@@ -84,9 +84,8 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
         get(/databases/$(database)/documents/tenants/$(tenantId)).data.planStatus in ['active', 'trial'] &&
         (
-          !('subscriptionEndsAt' in get(/databases/$(database)/documents/tenants/$(tenantId)).data) ||
-          get(/databases/$(database)/documents/tenants/$(tenantId)).data.subscriptionEndsAt == '' ||
-          request.time.date() <= get(/databases/$(database)/documents/tenants/$(tenantId)).data.subscriptionEndsAt
+          !('subscriptionEndsAtTimestamp' in get(/databases/$(database)/documents/tenants/$(tenantId)).data) ||
+          request.time <= get(/databases/$(database)/documents/tenants/$(tenantId)).data.subscriptionEndsAtTimestamp
         );
     }
 
@@ -138,6 +137,10 @@ service cloud.firestore {
       return !(key in data) || (data[key] is number);
     }
 
+    function isOptTimestamp(data, key) {
+      return !(key in data) || data[key] is timestamp;
+    }
+
     function isOptBool(data, key) {
       return !(key in data) || (data[key] is bool);
     }
@@ -171,7 +174,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'ownerId', 'ownerEmail', 'clientUserId', 'businessName', 'businessType', 'gstin', 'phone',
           'email', 'address', 'state', 'upiId', 'upiMerchantName', 'planType',
-          'planStatus', 'monthlyFee', 'subscriptionEndsAt', 'invoicePrefix',
+          'planStatus', 'monthlyFee', 'subscriptionEndsAt', 'subscriptionEndsAtTimestamp', 'invoicePrefix',
           'invoiceCounter', 'features', 'receiptConfig', 'printerConfig', 'scaleConfig',
           'barcodeScaleRules', 'regionalConfig', 'customRoles', 'createdAt', 'updatedAt'
         ]) &&
@@ -192,6 +195,7 @@ service cloud.firestore {
         isOptStr(data, 'upiMerchantName', 120) &&
         isOptNum(data, 'monthlyFee') &&
         isOptStr(data, 'subscriptionEndsAt', 40) &&
+        isOptTimestamp(data, 'subscriptionEndsAtTimestamp') &&
         isOptStr(data, 'invoicePrefix', 20) &&
         isOptNum(data, 'invoiceCounter') &&
         (!('barcodeScaleRules' in data) || (data.barcodeScaleRules is list && data.barcodeScaleRules.size() <= 20)) &&
