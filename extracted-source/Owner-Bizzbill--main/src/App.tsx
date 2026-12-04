@@ -185,6 +185,7 @@ export default function App() {
   const [darkMode, setDarkMode] = useState(false);
   const [lang, setLang] = useState<Language>('en');
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [isOnline, setIsOnline] = useState(() => typeof navigator === 'undefined' ? true : navigator.onLine);
   const [quickViewInvoice, setQuickViewInvoice] = useState<Invoice | null>(null);
 
   // Keep a root history entry so Android Back reaches the app's own exit prompt.
@@ -444,14 +445,19 @@ export default function App() {
   useEffect(() => {
     if (!tenant) return;
     const handleOnline = async () => {
+      setIsOnline(true);
       await syncOfflineOutbox(tenant.id);
       await refreshOutboxCount();
     };
+    const handleOffline = () => setIsOnline(false);
     const handleOutboxChanged = () => { void refreshOutboxCount(); };
+    setIsOnline(navigator.onLine);
     window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
     window.addEventListener('bizbill:outbox-changed', handleOutboxChanged);
     return () => {
       window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
       window.removeEventListener('bizbill:outbox-changed', handleOutboxChanged);
     };
   }, [tenant, refreshOutboxCount]);
@@ -1080,6 +1086,9 @@ export default function App() {
                 suppliers={suppliers}
                 expenses={expenses}
                 lang={lang}
+                actorName={actorName}
+                isOnline={isOnline}
+                pendingSyncCount={pendingSyncCount}
                 onNavigate={(tab) => navigateTo(tab as NavTab)}
                 onViewInvoice={(inv) => setQuickViewInvoice(inv)}
               />

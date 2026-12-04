@@ -38,6 +38,9 @@ interface DashboardViewProps {
   suppliers: Supplier[];
   expenses: Expense[];
   lang: Language;
+  actorName: string;
+  isOnline: boolean;
+  pendingSyncCount: number;
   onNavigate: (tab: string) => void;
   onViewInvoice: (invoice: Invoice) => void;
 }
@@ -51,6 +54,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   suppliers,
   expenses,
   lang,
+  actorName,
+  isOnline,
+  pendingSyncCount,
   onNavigate,
   onViewInvoice,
 }) => {
@@ -144,8 +150,35 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
   }, [invoices, purchases, products, customers, expenses, today, currentMonth]);
 
+  const hour = Number(new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    hour12: false,
+  }).format(new Date()));
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const localTime = new Date().toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+
   return (
     <div className="space-y-6">
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="text-base font-bold text-slate-900 dark:text-white">{greeting}{actorName ? `, ${actorName}` : ''}</div>
+          <div className="text-xs text-slate-500 mt-1">{tenant.businessName} · {today} · {localTime} IST</div>
+        </div>
+        <div className="flex items-center gap-2 text-xs font-semibold">
+          <span className={`rounded-full px-2.5 py-1 ${isOnline ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'}`}>
+            {isOnline ? 'Online' : 'Offline'}
+          </span>
+          <span className="rounded-full px-2.5 py-1 bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+            {pendingSyncCount === 0 ? 'All changes synced' : `${pendingSyncCount} pending sync`}
+          </span>
+        </div>
+      </div>
       {/* Primary KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
