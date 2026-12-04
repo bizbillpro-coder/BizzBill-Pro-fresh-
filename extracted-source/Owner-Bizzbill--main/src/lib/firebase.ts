@@ -49,8 +49,12 @@ export function normalizeClientUserId(raw: string): string {
 /**
  * Signs in a provisioned shop client using their User ID and Password.
  */
-export function resolveStaffLoginEmail(userIdOrEmail: string): string {
-  const cleaned = normalizeClientUserId(userIdOrEmail);
+export function normalizeStaffLoginId(raw: string): string {
+  return raw.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 60);
+}
+
+export function resolveStaffLoginEmail(userId: string): string {
+  const cleaned = normalizeStaffLoginId(userId);
   return cleaned ? `${cleaned}@${STAFF_AUTH_DOMAIN}` : '';
 }
 
@@ -79,7 +83,7 @@ export async function provisionStaffAuthUser(
   password: string,
   staffName: string
 ): Promise<{ uid: string; authEmail: string; loginUserId: string }> {
-  const loginUserId = normalizeClientUserId(userIdOrEmail);
+  const loginUserId = normalizeStaffLoginId(userIdOrEmail);
   const authEmail = resolveStaffLoginEmail(loginUserId);
   if (!loginUserId || !authEmail) {
     throw new Error('Staff Login ID must contain letters or numbers (e.g. cashier01).');
