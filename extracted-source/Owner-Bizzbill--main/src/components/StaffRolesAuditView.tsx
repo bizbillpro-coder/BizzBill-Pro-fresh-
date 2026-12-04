@@ -462,9 +462,15 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
                         {!r.isSystem && (
                           <button
                             type="button"
-                            onClick={() => setRolesDraft((prev) => prev.filter((x) => x.id !== r.id))}
-                            className="text-rose-500"
-                            title="Delete Custom Role"
+                            disabled={staff.some((member) => member.role === r.id)}
+                            onClick={() => {
+                              if (staff.some((member) => member.role === r.id)) return;
+                              setRolesDraft((prev) => prev.filter((x) => x.id !== r.id));
+                            }}
+                            className="text-rose-500 disabled:opacity-30 disabled:cursor-not-allowed"
+                            title={staff.some((member) => member.role === r.id)
+                              ? 'Reassign every staff member using this role before deleting it.'
+                              : 'Delete Custom Role'}
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>

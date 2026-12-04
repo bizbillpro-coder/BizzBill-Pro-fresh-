@@ -439,8 +439,40 @@ export default function App() {
   // Resolve active RBAC permissions from tenant role definitions
   const activeRoleDef = useMemo(() => {
     const roles = tenant?.customRoles?.length ? tenant.customRoles : SYSTEM_DEFAULT_ROLES;
-    return roles.find((r) => r.id === activeRoleId) || roles[0];
-  }, [tenant, activeRoleId]);
+    const assignedRole = roles.find((role) => role.id === activeRoleId);
+    if (assignedRole) return assignedRole;
+
+    // Never fall back to the first role: owner is first in the default matrix.
+    // A deleted/malformed staff role must lose UI permissions, not inherit owner access.
+    if (tenant && user && tenant.ownerId === user.uid) {
+      return roles.find((role) => role.id === 'owner') || SYSTEM_DEFAULT_ROLES[0];
+    }
+    return {
+      id: 'restricted',
+      name: 'Restricted',
+      description: 'No permissions are assigned to this account.',
+      isSystem: true,
+      permissions: {
+        billing: false,
+        applyDiscounts: false,
+        modifyPrices: false,
+        cancelBills: false,
+        inventory: false,
+        deleteProducts: false,
+        adjustStock: false,
+        purchases: false,
+        customers: false,
+        suppliers: false,
+        expenses: false,
+        reports: false,
+        exportReports: false,
+        settings: false,
+        scaleConfig: false,
+        staffManagement: false,
+        auditCenter: false,
+      },
+    };
+  }, [tenant, user, activeRoleId]);
 
   const permissions: RolePermissions = activeRoleDef.permissions;
 
