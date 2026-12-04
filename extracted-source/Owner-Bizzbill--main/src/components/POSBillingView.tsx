@@ -354,9 +354,14 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  // Release the camera when the POS screen is hidden by tab navigation.
+  useEffect(() => {
+    if (!isActive && showCameraScanner) setShowCameraScanner(false);
+  }, [isActive, showCameraScanner]);
+
   // Camera barcode scanner lifecycle
   useEffect(() => {
-    if (!showCameraScanner) return;
+    if (!showCameraScanner || !isActive) return;
     let stream: MediaStream | null = null;
     let rafId = 0;
     let stopped = false;
