@@ -204,9 +204,12 @@ export function normalizeTenant(id: string, raw: Record<string, any>): Tenant {
   // Add newly introduced system roles to existing shops without overwriting
   // any role definitions or permissions that the shop has already customized.
   const mergedRoles = [
-    ...SYSTEM_DEFAULT_ROLES.map((defaultRole) =>
-      savedRoles.find((savedRole: RoleDefinition) => savedRole.id === defaultRole.id) || defaultRole
-    ),
+    ...SYSTEM_DEFAULT_ROLES.map((defaultRole) => {
+      const savedRole = savedRoles.find((role: RoleDefinition) => role.id === defaultRole.id);
+      return savedRole
+        ? { ...defaultRole, ...savedRole, permissions: { ...defaultRole.permissions, ...(savedRole.permissions || {}) } }
+        : defaultRole;
+    }),
     ...savedRoles.filter(
       (savedRole: RoleDefinition) => !SYSTEM_DEFAULT_ROLES.some((defaultRole) => defaultRole.id === savedRole.id)
     ),
