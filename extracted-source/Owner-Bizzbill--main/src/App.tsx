@@ -356,14 +356,14 @@ export default function App() {
       unsubs.push(u);
     };
 
-    if (subscriptionPermissions.billing || subscriptionPermissions.inventory) subscribeCol<Product>('products', setProducts, 'products');
+    if (subscriptionPermissions.billing || subscriptionPermissions.inventory || subscriptionPermissions.reports) subscribeCol<Product>('products', setProducts, 'products');
     if (subscriptionPermissions.billing || subscriptionPermissions.reports) subscribeCol<Invoice>('invoices', setInvoices, 'invoices');
-    if (subscriptionPermissions.purchases) subscribeCol<Purchase>('purchases', setPurchases);
-    if (subscriptionPermissions.customers || subscriptionPermissions.billing) subscribeCol<Customer>('customers', setCustomers, 'customers');
-    if (subscriptionPermissions.suppliers || subscriptionPermissions.purchases) subscribeCol<Supplier>('suppliers', setSuppliers);
-    if (subscriptionPermissions.expenses) subscribeCol<Expense>('expenses', setExpenses);
+    if (subscriptionPermissions.purchases || subscriptionPermissions.reports) subscribeCol<Purchase>('purchases', setPurchases);
+    if (subscriptionPermissions.customers || subscriptionPermissions.billing || subscriptionPermissions.reports) subscribeCol<Customer>('customers', setCustomers, 'customers');
+    if (subscriptionPermissions.suppliers || subscriptionPermissions.purchases || subscriptionPermissions.reports) subscribeCol<Supplier>('suppliers', setSuppliers);
+    if (subscriptionPermissions.expenses || subscriptionPermissions.reports) subscribeCol<Expense>('expenses', setExpenses);
     if (subscriptionPermissions.staffManagement || userRole === 'owner') subscribeCol<StaffMember>('staff', setStaff);
-    if (subscriptionPermissions.inventory || subscriptionPermissions.purchases) subscribeCol<StockMovement>('stockMovements', setStockMovements);
+    if (subscriptionPermissions.inventory || subscriptionPermissions.purchases || subscriptionPermissions.reports) subscribeCol<StockMovement>('stockMovements', setStockMovements);
     if (subscriptionPermissions.staffManagement || userRole === 'owner') subscribeCol<AuditLog>('auditLogs', setAuditLogs);
 
     return () => {
