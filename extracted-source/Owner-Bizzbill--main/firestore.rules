@@ -91,9 +91,10 @@ service cloud.firestore {
         data.uid == uid &&
         isStr(data.email, 200) &&
         isOptStr(data, 'clientUserId', 80) &&
+        isOptStr(data, 'shopCode', 20) &&
         isOptStr(data, 'displayName', 120) &&
         isValidId(data.tenantId) &&
-        data.role in ['owner', 'manager', 'cashier', 'inventory_manager'] &&
+        data.role is string && data.role.size() >= 1 && data.role.size() <= 50 &&
         isStr(data.createdAt, 40) &&
         isOptStr(data, 'updatedAt', 40);
     }
@@ -101,7 +102,7 @@ service cloud.firestore {
     function isValidTenant(data) {
       return data.keys().hasAll(['ownerId', 'businessName', 'planType', 'planStatus', 'createdAt']) &&
         data.keys().hasOnly([
-          'ownerId', 'ownerEmail', 'clientUserId', 'businessName', 'businessType', 'gstin', 'phone',
+          'ownerId', 'ownerEmail', 'clientUserId', 'businessName', 'shopCode', 'businessType', 'gstin', 'phone',
           'email', 'address', 'state', 'upiId', 'upiMerchantName', 'planType',
           'planStatus', 'monthlyFee', 'subscriptionEndsAt', 'invoicePrefix',
           'invoiceCounter', 'features', 'receiptConfig', 'printerConfig', 'scaleConfig',
@@ -358,14 +359,16 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
       allow list: if isSuperAdmin();
       allow create, update: if isSuperAdmin() && isValidId(uid) && isValidAdmin(incoming());
-      allow delete: if isSuperAdmin() && isValidId(uid);
+      allow delete: if isValidId(uid) && (isSuperAdmin() || (isTenantOwner(existing().tenantId) && existing().role != 'owner'));
     }
 
     match /userDirectory/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
       allow list: if isSuperAdmin();
-      // Only Super Admin can provision new client user mappings (no public self-signup)
-      allow create: if isSuperAdmin() && isValidId(uid) && isValidUserDir(incoming(), uid);
+      // Super Admin provisions shop owners; a shop owner may provision staff mappings only inside their own tenant.
+      allow create: if isValidId(uid) && isValidUserDir(incoming(), uid) && (
+        isSuperAdmin() || (isTenantOwner(incoming().tenantId) && incoming().role != 'owner')
+      );
       allow update: if isSignedIn() && isValidId(uid) && isValidUserDir(incoming(), uid) && (
         isSuperAdmin() || (
           request.auth.uid == uid &&
@@ -373,6 +376,12 @@ service cloud.firestore {
           incoming().role == existing().role &&
           incoming().tenantId == existing().tenantId &&
           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+        ) || (
+          isTenantOwner(existing().tenantId) &&
+          incoming().uid == existing().uid &&
+          incoming().tenantId == existing().tenantId &&
+          incoming().role != 'owner' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'updatedAt'])
         )
       );
       allow delete: if isSuperAdmin() && isValidId(uid);
