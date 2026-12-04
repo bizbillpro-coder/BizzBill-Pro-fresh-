@@ -321,7 +321,7 @@ export class EscPosEncoder {
       return this.rasterTextLine(clean);
     }
 
-    if (/[^\\x00-\\x7f]/.test(clean)) {
+    if (/[^\x00-\x7f]/.test(clean)) {
       if (typeof document !== 'undefined') {
         const fontSize = this.charSize === 'compact' ? 18 : this.charSize === 'large' ? 28 : 22;
         const measureCanvas = document.createElement('canvas');
