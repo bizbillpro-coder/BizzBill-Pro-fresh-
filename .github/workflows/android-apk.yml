@@ -214,8 +214,10 @@ jobs:
 
           import android.Manifest
           import android.content.pm.PackageManager
+          import android.graphics.Color
           import android.os.Build
           import android.os.Bundle
+          import androidx.core.view.WindowCompat
           import com.getcapacitor.BridgeActivity
           import com.bizbillpro.hardware.BizBillHardwareBridge
 
@@ -224,6 +226,13 @@ jobs:
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
+
+                  // Keep the WebView below Android system bars; do not draw app controls behind them.
+                  WindowCompat.setDecorFitsSystemWindows(window, true)
+                  window.statusBarColor = Color.parseColor("#0F172A")
+                  window.navigationBarColor = Color.parseColor("#020617")
+                  WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
+                  WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = false
 
                   val webView = bridge?.webView ?: return
                   val nativeBridge = BizBillHardwareBridge(this, webView)
@@ -268,17 +277,17 @@ jobs:
           for index, line in enumerate(lines):
               value = line.strip()
               if value.startswith("versionCode "):
-                  lines[index] = "    versionCode 910"
+                  lines[index] = "    versionCode 911"
                   code_count += 1
               elif value.startswith("versionName "):
-                  lines[index] = '    versionName "1.0.13"'
+                  lines[index] = '    versionName "1.0.14"'
                   name_count += 1
 
           if code_count != 1 or name_count != 1:
               raise SystemExit("Could not safely set Android version: code entries=" + str(code_count) + ", name entries=" + str(name_count))
 
           gradle.write_text(chr(10).join(lines) + chr(10))
-          print("Configured versionName 1.0.13 and versionCode 910")
+          print("Configured versionName 1.0.14 and versionCode 911")
           PY
 
       - name: Restore Android Debug Keystore
