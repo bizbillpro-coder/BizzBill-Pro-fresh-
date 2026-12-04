@@ -20,7 +20,7 @@ import {
   buildEscPosLayoutPreviewText,
   getPaperColumnWidth,
 } from '../engines/escposBuilder';
-import { type NativeAndroidDeviceInfo } from '../engines/hardwarePermissions';
+import { isAndroidDevice, type NativeAndroidDeviceInfo } from '../engines/hardwarePermissions';
 import type {
   Invoice,
   Tenant,
@@ -103,6 +103,13 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
 
+  const availableTransportOptions = useMemo(
+    () => isAndroidDevice()
+      ? TRANSPORT_OPTIONS.filter((option) => option.id === 'android_bridge' || option.id === 'wifi_lan')
+      : TRANSPORT_OPTIONS,
+    []
+  );
+
   const isConnected = info.status === 'connected';
   const isBusy = info.status === 'connecting' || info.status === 'printing';
 
@@ -173,7 +180,7 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
       )}
 
       {/* Embedded Preview Permissions-Policy Banner */}
-      {(capabilities.inEmbeddedIframe || anyPolicyBlocked) && (
+      {(!isAndroidDevice() && (capabilities.inEmbeddedIframe || anyPolicyBlocked)) && (
         <div className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 p-4 space-y-2.5">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
