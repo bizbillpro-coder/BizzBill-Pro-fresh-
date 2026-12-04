@@ -580,17 +580,19 @@ export async function buildInvoiceEscPosBytes(
     enc.bold(true).line(cfg.headerUppercase ? cfg.invoiceTitle.toUpperCase() : cfg.invoiceTitle).bold(false);
   }
 
-  const shopName = cfg.headerUppercase
-    ? tenant.businessName.toUpperCase()
-    : tenant.businessName;
-  enc.bold(cfg.headerBold !== false);
-  // Double height + double width if it fits cleanly, otherwise double height
-  if (shopName.length <= Math.floor(enc.cols / 2)) {
-    enc.scale(2, 2).line(shopName);
-  } else {
-    enc.scale(1, 2).wrapped(shopName);
+  if (cfg.showBusinessName !== false) {
+    const shopName = cfg.headerUppercase
+      ? tenant.businessName.toUpperCase()
+      : tenant.businessName;
+    enc.bold(cfg.headerBold !== false);
+    // Double height + double width if it fits cleanly, otherwise double height
+    if (shopName.length <= Math.floor(enc.cols / 2)) {
+      enc.scale(2, 2).line(shopName);
+    } else {
+      enc.scale(1, 2).wrapped(shopName);
+    }
+    enc.applyBaseFont().bold(false);
   }
-  enc.applyBaseFont().bold(false);
 
   if (cfg.businessTagline) {
     enc.wrapped(cfg.businessTagline);
