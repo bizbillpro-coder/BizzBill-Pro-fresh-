@@ -47,6 +47,9 @@ jobs:
       - name: TypeScript Type Check
         run: bun run lint
 
+      - name: Unit Tests
+        run: bun run test
+
       - name: Build Web Application
         run: CAPACITOR_BUILD=1 bun run build
 
