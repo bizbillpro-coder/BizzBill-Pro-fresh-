@@ -1,5 +1,5 @@
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import {
@@ -36,18 +36,24 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { DashboardView } from './components/DashboardView';
-import { InvoicesView } from './components/InvoicesView';
-import { CustomersView, ExpensesView, SuppliersView } from './components/LedgersExpensesView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
-import { POSBillingView } from './components/POSBillingView';
-import { ProductsInventoryView } from './components/ProductsInventoryView';
-import { PurchasesView } from './components/PurchasesView';
-import { ReceiptPreview } from './components/ReceiptPreview';
-import { ReportsView } from './components/ReportsView';
-import { SettingsView, type SettingsSubTab } from './components/SettingsView';
-import { StaffRolesAuditView } from './components/StaffRolesAuditView';
-import { SuperAdminView } from './components/SuperAdminView';
+import type { SettingsSubTab } from './components/SettingsView';
+
+// Split heavy workspaces into separate chunks so the sign-in shell and first screen
+// do not download every POS, reporting, inventory and administration module at launch.
+const DashboardView = lazy(() => import('./components/DashboardView').then((m) => ({ default: m.DashboardView })));
+const InvoicesView = lazy(() => import('./components/InvoicesView').then((m) => ({ default: m.InvoicesView })));
+const CustomersView = lazy(() => import('./components/LedgersExpensesView').then((m) => ({ default: m.CustomersView })));
+const ExpensesView = lazy(() => import('./components/LedgersExpensesView').then((m) => ({ default: m.ExpensesView })));
+const SuppliersView = lazy(() => import('./components/LedgersExpensesView').then((m) => ({ default: m.SuppliersView })));
+const POSBillingView = lazy(() => import('./components/POSBillingView').then((m) => ({ default: m.POSBillingView })));
+const ProductsInventoryView = lazy(() => import('./components/ProductsInventoryView').then((m) => ({ default: m.ProductsInventoryView })));
+const PurchasesView = lazy(() => import('./components/PurchasesView').then((m) => ({ default: m.PurchasesView })));
+const ReceiptPreview = lazy(() => import('./components/ReceiptPreview').then((m) => ({ default: m.ReceiptPreview })));
+const ReportsView = lazy(() => import('./components/ReportsView').then((m) => ({ default: m.ReportsView })));
+const SettingsView = lazy(() => import('./components/SettingsView').then((m) => ({ default: m.SettingsView })));
+const StaffRolesAuditView = lazy(() => import('./components/StaffRolesAuditView').then((m) => ({ default: m.StaffRolesAuditView })));
+const SuperAdminView = lazy(() => import('./components/SuperAdminView').then((m) => ({ default: m.SuperAdminView })));
 import { ThermalPrinterProvider, useThermalPrinter } from './context/ThermalPrinterContext';
 import { getOfflineOutbox, loadOfflineCache, saveOfflineCache } from './engines/offlineSync';
 import { t, type Language } from './i18n/translations';
@@ -948,6 +954,7 @@ export default function App() {
 
           {/* Active Module Viewport */}
           <main className="flex-1 p-4 sm:p-6 max-w-[1520px] w-full mx-auto">
+            <Suspense fallback={<div className="min-h-[35vh] flex items-center justify-center text-xs text-slate-500">Loading workspace module…</div>}>
             {activeTab === 'dashboard' && (
               <DashboardView
                 tenant={tenant}
@@ -1105,6 +1112,7 @@ export default function App() {
                 onRefresh={() => void refreshSuperAdminData()}
               />
             )}
+            </Suspense>
           </main>
         </div>
 
