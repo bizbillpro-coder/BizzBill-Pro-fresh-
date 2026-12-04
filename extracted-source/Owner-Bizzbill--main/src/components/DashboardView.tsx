@@ -38,6 +38,7 @@ interface DashboardViewProps {
   suppliers: Supplier[];
   expenses: Expense[];
   lang: Language;
+  staffName: string;
   onNavigate: (tab: string) => void;
   onViewInvoice: (invoice: Invoice) => void;
 }
@@ -51,10 +52,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   suppliers,
   expenses,
   lang,
+  staffName,
   onNavigate,
   onViewInvoice,
 }) => {
   const today = getTodayIST();
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const currentMonth = today.slice(0, 7);
 
   const metrics = useMemo(() => {
@@ -146,6 +150,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="space-y-6">
+      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4">
+        <div className="text-sm font-medium text-emerald-600 dark:text-emerald-400">{greeting}, {staffName || 'Team'} 👋</div>
+        <h1 className="mt-1 text-xl font-bold tracking-tight text-slate-900 dark:text-white">{tenant.businessName}</h1>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Your shop overview and daily business activity</p>
+      </section>
       {/* Primary KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
