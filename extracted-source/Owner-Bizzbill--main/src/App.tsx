@@ -557,7 +557,7 @@ export default function App() {
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
             Public self-signup is disabled on BizBill Pro. Please sign in with the{' '}
-            <strong>Client User ID & Password</strong> issued by your BizBill Pro administrator.
+            <strong>shop login credentials</strong> issued by your BizBill Pro administrator.
           </p>
           <button
             type="button"
@@ -627,10 +627,10 @@ export default function App() {
                 />
                 <div>
                   <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                    Client Shop Sign In
+                    {loginMode === 'staff' ? 'Staff Sign In' : 'Client Shop Sign In'}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Enter the User ID & Password provided by your administrator
+                    {loginMode === 'staff' ? 'Enter your Shop Code, Staff ID and Password' : 'Enter the User ID & Password provided by your administrator'}
                   </p>
                 </div>
               </div>
