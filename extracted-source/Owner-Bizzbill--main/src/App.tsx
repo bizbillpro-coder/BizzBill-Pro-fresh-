@@ -532,7 +532,7 @@ export default function App() {
             <img
               src={BIZBILL_APP_ICON_URL}
               alt="BizBill Pro"
-              className="absolute inset-3 w-18 h-18 rounded-2xl shadow-2xl shadow-emerald-950/40"
+              className="absolute inset-4 w-16 h-16 rounded-2xl shadow-2xl shadow-emerald-950/40"
             />
           </div>
           <div className="space-y-1.5">
