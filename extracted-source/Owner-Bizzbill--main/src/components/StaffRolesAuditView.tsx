@@ -100,7 +100,8 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
       setStaffFormError('Enter a Staff ID and a password of at least 6 characters.');
       return;
     }
-    const matchedRole = roles.find((r) => r.id === staffForm.role) || roles[0];
+    const matchedRole = roles.find((r) => r.id === staffForm.role && r.id !== 'owner') || roles.find((r) => r.id !== 'owner');
+    if (!matchedRole) { setStaffFormError('Create a non-owner staff role before adding staff.'); return; }
     const staffPayload = {
       name: staffForm.name.trim(),
       email: staffForm.email.trim(),
@@ -512,7 +513,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
             <label className="block font-medium">
               Assign Role
               <select value={staffForm.role} onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2">
-                {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                {roles.filter((r) => r.id !== 'owner').map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
               </select>
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
