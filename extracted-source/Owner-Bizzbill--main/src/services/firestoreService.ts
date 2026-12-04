@@ -1448,6 +1448,52 @@ export async function superAdminDeleteTenant(tenantId: string): Promise<void> {
   }
 }
 
+export async function superAdminRecordPaymentAndRenewTenant(
+  payment: Omit<SubscriptionPayment, 'id' | 'createdAt'>,
+  durationDays: number
+): Promise<void> {
+  if (!Number.isInteger(durationDays) || durationDays < 1) {
+    throw new Error('Subscription duration must be at least one whole day.');
+  }
+  const safeReference = String(payment.reference || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100);
+  if (!safeReference) throw new Error('A unique subscription payment reference is required.');
+  const paymentId = `subpay_${safeReference}`;
+  const paymentRef = doc(db, 'subscriptionPayments', paymentId);
+  const tenantRef = doc(db, 'tenants', payment.tenantId);
+  const now = new Date().toISOString();
+
+  try {
+    await runTransaction(db, async (transaction) => {
+      const paymentSnap = await transaction.get(paymentRef);
+      const tenantSnap = await transaction.get(tenantRef);
+      if (paymentSnap.exists()) return; // A retried renewal must not charge/extend twice.
+      if (!tenantSnap.exists()) throw new Error('Client shop no longer exists.');
+
+      const tenantData = tenantSnap.data();
+      const expiryMs = tenantData.subscriptionEndsAt
+        ? new Date(`${tenantData.subscriptionEndsAt}T00:00:00`).getTime()
+        : Date.now();
+      const baseMs = Number.isFinite(expiryMs) && expiryMs > Date.now() ? expiryMs : Date.now();
+      const nextExpiry = new Date(baseMs + durationDays * 86400000).toISOString().slice(0, 10);
+
+      transaction.set(paymentRef, stripUndefined({
+        ...payment,
+        createdAt: now,
+      }));
+      transaction.update(tenantRef, {
+        planType: payment.planType,
+        monthlyFee: payment.amount,
+        planStatus: 'active',
+        subscriptionEndsAt: nextExpiry,
+        updatedAt: now,
+      });
+    });
+  } catch (err) {
+    if (err instanceof Error && /duration|reference|shop no longer exists/.test(err.message)) throw err;
+    handleFirestoreError(err, OperationType.UPDATE, `tenants/${payment.tenantId}`);
+  }
+}
+
 export async function superAdminRecordPayment(
   payment: Omit<SubscriptionPayment, 'id' | 'createdAt'>
 ): Promise<string> {

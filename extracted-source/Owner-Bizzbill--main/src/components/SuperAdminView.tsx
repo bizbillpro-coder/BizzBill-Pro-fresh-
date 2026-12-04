@@ -20,7 +20,7 @@ import { db, FIREBASE_PROJECT_ID, normalizeClientUserId } from '../lib/firebase'
 import {
   superAdminCreateTenant,
   superAdminDeleteTenant,
-  superAdminRecordPayment,
+  superAdminRecordPaymentAndRenewTenant,
   superAdminUpdateTenant,
 } from '../services/firestoreService';
 import type { PlanStatus, PlanType, SubscriptionPayment, Tenant } from '../types';
@@ -332,21 +332,16 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   const handleRecordPayment = async () => {
     if (!payTarget) return;
     const planMeta = planPrices[payPlan];
-    await superAdminRecordPayment({
+    const reference = payRef.trim() || `SUB-${Date.now().toString().slice(-5)}`;
+    await superAdminRecordPaymentAndRenewTenant({
       tenantId: payTarget.id,
       businessName: payTarget.businessName,
       planType: payPlan,
       amount: planMeta.fee,
       paymentMethod: 'UPI / Bank',
-      reference: payRef || `SUB-${Date.now().toString().slice(-5)}`,
+      reference,
       date: getTodayIST(),
-    });
-    await handleAdjustSubscriptionDays(payTarget, planMeta.days);
-    await superAdminUpdateTenant(payTarget.id, {
-      planType: payPlan,
-      monthlyFee: planMeta.fee,
-      planStatus: 'active',
-    });
+    }, planMeta.days);
     setPayTarget(null);
     setPayRef('');
     onRefresh();
