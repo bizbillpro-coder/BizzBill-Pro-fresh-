@@ -736,6 +736,8 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   };
 
   const resumeHeldBill = (held: Invoice) => {
+    checkoutAttemptRef.current = null;
+    setQuantityDrafts({});
     setCart(held.items);
     setSelectedCustomerId(held.customerId || '');
     setBillCustomerName(
@@ -1260,6 +1262,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
           type="button"
           disabled={cart.length === 0 || savingBill}
           onClick={() => {
+            checkoutAttemptRef.current = null;
             setCart([]);
             setQuantityDrafts({});
             setBillDiscount(0);
