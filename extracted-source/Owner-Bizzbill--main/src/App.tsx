@@ -59,6 +59,7 @@ import {
   handleFirestoreError,
   OperationType,
   signInClientWithUserId,
+  signInStaffWithShopCode,
 } from './lib/firebase';
 import {
   bootstrapOrLoadUserTenant,
@@ -133,7 +134,10 @@ export default function App() {
   const [unprovisionedAccount, setUnprovisionedAccount] = useState(false);
 
   // Client User ID + Password login form state
+  const [loginMode, setLoginMode] = useState<'client' | 'staff'>('client');
   const [loginUserId, setLoginUserId] = useState('');
+  const [staffShopCode, setStaffShopCode] = useState('');
+  const [staffLoginId, setStaffLoginId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPwd, setShowLoginPwd] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
@@ -409,6 +413,27 @@ export default function App() {
     }
   }, [navItems, activeTab]);
 
+  const handleStaffLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    if (!staffShopCode.trim() || !staffLoginId.trim() || !loginPassword) return;
+    setSigningIn(true);
+    try {
+      await signInStaffWithShopCode(staffShopCode, staffLoginId, loginPassword);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Staff login failed';
+      if (msg.includes('operation-not-allowed')) {
+        setAuthError('Email/Password login must be enabled in Firebase Authentication.');
+      } else if (/invalid-credential|wrong-password|user-not-found/i.test(msg)) {
+        setAuthError('Invalid Shop Code, Staff ID or Password.');
+      } else {
+        setAuthError(msg);
+      }
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
   const handleClientLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
@@ -615,19 +640,36 @@ export default function App() {
                 </div>
               )}
 
-              <form onSubmit={handleClientLogin} className="space-y-3">
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                  Client User ID
-                  <input
-                    required
-                    type="text"
-                    autoComplete="username"
-                    placeholder="e.g. kaverimart01"
-                    value={loginUserId}
-                    onChange={(e) => setLoginUserId(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                </label>
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+                <button type="button" onClick={() => { setLoginMode('client'); setAuthError(''); }} className={`rounded-lg py-2 text-xs font-semibold ${loginMode === 'client' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}`}>Shop Owner Login</button>
+                <button type="button" onClick={() => { setLoginMode('staff'); setAuthError(''); }} className={`rounded-lg py-2 text-xs font-semibold ${loginMode === 'staff' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}`}>Staff Login</button>
+              </div>
+              <form onSubmit={loginMode === 'client' ? handleClientLogin : handleStaffLogin} className="space-y-3">
+                {loginMode === 'client' ? (
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Client User ID
+                    <input
+                      required
+                      type="text"
+                      autoComplete="username"
+                      placeholder="e.g. kaverimart01"
+                      value={loginUserId}
+                      onChange={(e) => setLoginUserId(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </label>
+                ) : (
+                  <>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Shop Code
+                      <input required type="text" autoCapitalize="characters" placeholder="e.g. BBP7K4M9Q" value={staffShopCode} onChange={(e) => setStaffShopCode(e.target.value.toUpperCase())} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-white" />
+                    </label>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Staff ID
+                      <input required type="text" autoComplete="username" placeholder="Enter Staff ID" value={staffLoginId} onChange={(e) => setStaffLoginId(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-white" />
+                    </label>
+                  </>
+                )}
 
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Password
@@ -657,7 +699,7 @@ export default function App() {
                   disabled={signingIn}
                   className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition disabled:opacity-50"
                 >
-                  {signingIn ? 'Signing In...' : 'Sign In to Shop'}
+                  {signingIn ? 'Signing In...' : loginMode === 'staff' ? 'Sign In as Staff' : 'Sign In to Shop'}
                 </button>
               </form>
 
