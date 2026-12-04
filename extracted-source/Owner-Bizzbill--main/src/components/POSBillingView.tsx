@@ -932,6 +932,11 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
       setCompletedInvoice(saved);
       setCart([]);
       setQuantityDrafts({});
+      setPriceDrafts({});
+      setDiscountDrafts({});
+      setBillDiscountDraft(null);
+      setAmountPaidDraft(null);
+      setSplitAmountDrafts({});
       setBillDiscount(0);
       setNotes('');
       setSelectedCustomerId('');
