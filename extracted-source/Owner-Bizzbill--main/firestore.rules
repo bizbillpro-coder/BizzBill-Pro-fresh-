@@ -434,7 +434,7 @@ service cloud.firestore {
         )
       );
       allow list: if isSuperAdmin();
-      // Only Super Admin can provision new client user mappings (no public self-signup)
+      // Super Admin provisions client owners; authorized shop staff managers may provision staff logins.
       allow create: if isValidId(uid) && isValidUserDir(incoming(), uid) && (
         isSuperAdmin() ||
         (
@@ -466,7 +466,8 @@ service cloud.firestore {
       allow delete: if isValidId(uid) && (
         isSuperAdmin() ||
         (
-          isTenantOwner(existing().tenantId) &&
+          canManageTenantStaff(existing().tenantId) &&
+          isTenantOperational(existing().tenantId) &&
           !exists(/databases/$(database)/documents/tenants/$(existing().tenantId)/staff/$(uid))
         )
       );
