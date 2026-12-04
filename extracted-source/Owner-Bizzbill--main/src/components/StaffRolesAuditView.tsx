@@ -124,7 +124,8 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
   const handleSaveStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!staffForm.name.trim() || !staffForm.email.trim()) return;
-    if (!editingStaff && (!staffForm.loginUserId.trim() || staffForm.password.length < 6)) {
+    const needsLoginProvisioning = !editingStaff || !editingStaff.uid || !editingStaff.loginUserId;
+    if (needsLoginProvisioning && (!staffForm.loginUserId.trim() || staffForm.password.length < 6)) {
       setStaffError('Enter a Staff Login ID and a password of at least 6 characters.');
       return;
     }
@@ -140,10 +141,15 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
     setSavingStaff(true);
     setStaffError('');
     try {
-      if (editingStaff) {
+      if (editingStaff && !needsLoginProvisioning) {
         await saveStaffMember(tenant.id, staffPayload, editingStaff.id);
       } else {
         await createStaffLoginMember(tenant.id, staffForm.loginUserId, staffForm.password, staffPayload);
+        // Older staff entries had random document IDs and no Firebase UID.
+        // Deactivate that legacy row after the new secure login is linked.
+        if (editingStaff) {
+          await deleteStaffMember(tenant.id, editingStaff.id);
+        }
       }
       await recordAuditLog(
         tenant.id,
@@ -151,7 +157,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
         actorName,
         editingStaff ? 'STAFF_UPDATED' : 'STAFF_ADDED',
         staffForm.name,
-        `Role assigned: ${matchedRole.name} (${staffForm.active ? 'Active' : 'Inactive'}); login ID: ${editingStaff?.loginUserId || staffForm.loginUserId}`
+        `${needsLoginProvisioning && editingStaff ? 'Legacy staff login migrated. ' : ''}Role assigned: ${matchedRole.name} (${staffForm.active ? 'Active' : 'Inactive'}); login ID: ${staffForm.loginUserId || editingStaff?.loginUserId}`
       );
       setShowStaffModal(false);
     } catch (err) {
@@ -543,7 +549,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
             <input required placeholder="Full Name *" value={staffForm.name} onChange={(e) => setStaffForm({ ...staffForm, name: e.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
             <input required type="email" placeholder="Contact Email *" value={staffForm.email} onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
             <input placeholder="Phone" value={staffForm.phone} onChange={(e) => setStaffForm({ ...staffForm, phone: e.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
-            {!editingStaff ? (
+            {(!editingStaff || !editingStaff.uid || !editingStaff.loginUserId) ? (
               <>
                 <input required autoComplete="off" placeholder="Staff Login ID * (e.g. cashier01)" value={staffForm.loginUserId} onChange={(e) => setStaffForm({ ...staffForm, loginUserId: e.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
                 <input required minLength={6} type="password" autoComplete="new-password" placeholder="Temporary Password * (minimum 6 characters)" value={staffForm.password} onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
@@ -551,7 +557,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
               </>
             ) : (
               <div className="rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-600 dark:text-slate-300">
-                Staff Login ID: <span className="font-mono font-semibold">{staffForm.loginUserId || 'Legacy account — login not linked'}</span>
+                Staff Login ID: <span className="font-mono font-semibold">{staffForm.loginUserId}</span>
               </div>
             )}
             {staffError && <p role="alert" className="rounded-lg bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-rose-700 dark:text-rose-300">{staffError}</p>}
