@@ -463,8 +463,8 @@ service cloud.firestore {
       }
 
       match /products/{productId} {
-        allow get: if isValidId(tenantId) && isValidId(productId) && (canReadTenantPermission(tenantId, 'inventory', 'billing'));
-        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && (canReadTenantPermission(tenantId, 'inventory', 'billing'));
+        allow get: if isValidId(tenantId) && isValidId(productId) && ((canReadTenantPermission(tenantId, 'inventory', 'billing') || hasTenantPermission(tenantId, 'reports')));
+        allow list: if isValidId(tenantId) && resource.data.tenantId == tenantId && ((canReadTenantPermission(tenantId, 'inventory', 'billing') || hasTenantPermission(tenantId, 'reports')));
         allow create: if isSignedIn() && isValidId(tenantId) && isValidId(productId) &&
           isValidProduct(incoming(), tenantId) && canWriteTenant(tenantId);
         allow update: if isSignedIn() && isValidId(tenantId) && isValidId(productId) &&
