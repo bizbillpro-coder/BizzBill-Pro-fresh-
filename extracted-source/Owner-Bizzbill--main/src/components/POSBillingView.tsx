@@ -94,6 +94,11 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const [posDraftLoaded, setPosDraftLoaded] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>({});
+  const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
+  const [discountDrafts, setDiscountDrafts] = useState<Record<string, string>>({});
+  const [billDiscountDraft, setBillDiscountDraft] = useState<string | null>(null);
+  const [amountPaidDraft, setAmountPaidDraft] = useState<string | null>(null);
+  const [splitAmountDrafts, setSplitAmountDrafts] = useState<Record<number, string>>({});
   const [billCustomerName, setBillCustomerName] = useState('');
   const [billCustomerPhone, setBillCustomerPhone] = useState('');
   const [billCustomerGstin, setBillCustomerGstin] = useState('');
@@ -1230,10 +1235,18 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                         step="0.01"
                         min="0"
                         disabled={!permissions.modifyPrices}
-                        value={item.unitPrice === 0 ? '' : item.unitPrice}
-                        onChange={(e) =>
-                          updateCartItem(item.id, { unitPrice: parseFloat(e.target.value) || 0 })
-                        }
+                        value={priceDrafts[item.id] ?? (item.unitPrice === 0 ? '' : String(item.unitPrice))}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setPriceDrafts((prev) => ({ ...prev, [item.id]: raw }));
+                          const parsed = Number.parseFloat(raw);
+                          updateCartItem(item.id, { unitPrice: Number.isFinite(parsed) ? parsed : 0 });
+                        }}
+                        onBlur={() => setPriceDrafts((prev) => {
+                          const next = { ...prev };
+                          delete next[item.id];
+                          return next;
+                        })}
                         className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono-tabular text-slate-900 dark:text-white disabled:opacity-50"
                       />
                     </label>
@@ -1245,12 +1258,18 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                         min="0"
                         max="100"
                         disabled={!permissions.applyDiscounts}
-                        value={item.discountPercent === 0 ? '' : item.discountPercent}
-                        onChange={(e) =>
-                          updateCartItem(item.id, {
-                            discountPercent: parseFloat(e.target.value) || 0,
-                          })
-                        }
+                        value={discountDrafts[item.id] ?? (item.discountPercent === 0 ? '' : String(item.discountPercent))}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setDiscountDrafts((prev) => ({ ...prev, [item.id]: raw }));
+                          const parsed = Number.parseFloat(raw);
+                          updateCartItem(item.id, { discountPercent: Number.isFinite(parsed) ? parsed : 0 });
+                        }}
+                        onBlur={() => setDiscountDrafts((prev) => {
+                          const next = { ...prev };
+                          delete next[item.id];
+                          return next;
+                        })}
                         className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono-tabular text-slate-900 dark:text-white disabled:opacity-50"
                       />
                     </label>
@@ -1279,8 +1298,14 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                 min="0"
                 step="0.01"
                 disabled={!permissions.applyDiscounts}
-                value={billDiscount === 0 ? '' : billDiscount}
-                onChange={(e) => setBillDiscount(Math.max(0, parseFloat(e.target.value) || 0))}
+                value={billDiscountDraft ?? (billDiscount === 0 ? '' : String(billDiscount))}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setBillDiscountDraft(raw);
+                  const parsed = Number.parseFloat(raw);
+                  setBillDiscount(Number.isFinite(parsed) ? Math.max(0, parsed) : 0);
+                }}
+                onBlur={() => setBillDiscountDraft(null)}
                 className="w-24 text-right rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-900 dark:text-white disabled:opacity-50"
               />
             </div>
@@ -1913,8 +1938,14 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                     step="0.01"
                     min="0"
                     max={totals.grandTotal}
-                    value={amountPaid === 0 ? '' : amountPaid}
-                    onChange={(e) => setAmountPaid(parseFloat(e.target.value) || 0)}
+                    value={amountPaidDraft ?? (amountPaid === 0 ? '' : String(amountPaid))}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setAmountPaidDraft(raw);
+                      const parsed = Number.parseFloat(raw);
+                      setAmountPaid(Number.isFinite(parsed) ? parsed : 0);
+                    }}
+                    onBlur={() => setAmountPaidDraft(null)}
                     className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-base font-mono-tabular font-bold text-slate-900 dark:text-white"
                   />
                 </label>
@@ -1954,14 +1985,20 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                       type="number"
                       step="0.01"
                       min="0"
-                      value={sp.amount === 0 ? '' : sp.amount}
-                      onChange={(e) =>
+                      value={splitAmountDrafts[idx] ?? (sp.amount === 0 ? '' : String(sp.amount))}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setSplitAmountDrafts((prev) => ({ ...prev, [idx]: raw }));
+                        const parsed = Number.parseFloat(raw);
                         setSplits((prev) =>
-                          prev.map((s, i) =>
-                            i === idx ? { ...s, amount: parseFloat(e.target.value) || 0 } : s
-                          )
-                        )
-                      }
+                          prev.map((s, i) => i === idx ? { ...s, amount: Number.isFinite(parsed) ? parsed : 0 } : s)
+                        );
+                      }}
+                      onBlur={() => setSplitAmountDrafts((prev) => {
+                        const next = { ...prev };
+                        delete next[idx];
+                        return next;
+                      })}
                       className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono-tabular"
                     />
                     {splits.length > 2 && (
