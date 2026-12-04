@@ -136,6 +136,8 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const [completedInvoice, setCompletedInvoice] = useState<Invoice | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const scannerBufferRef = useRef('');
+  const scannerLastKeyAtRef = useRef(0);
 
   const showNotice = (text: string, type: 'ok' | 'err' = 'ok') => {
     setToast({ text, type });
@@ -292,6 +294,45 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  // Global HID scanner capture: barcode scanners type rapidly and finish with Enter.
+  // Editable fields keep normal keyboard behaviour; the cashier does not need to focus search
+  // when the POS itself has focus.
+  useEffect(() => {
+    const onGlobalScannerKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditable = !!target && (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable
+      );
+      if (isEditable || e.ctrlKey || e.altKey || e.metaKey) return;
+
+      const now = Date.now();
+      if (now - scannerLastKeyAtRef.current > 90) scannerBufferRef.current = '';
+      scannerLastKeyAtRef.current = now;
+
+      if (e.key === 'Enter') {
+        const scanned = scannerBufferRef.current.trim();
+        scannerBufferRef.current = '';
+        if (scanned.length >= 4) {
+          e.preventDefault();
+          const accepted = handleBarcodeInput(scanned);
+          if (!accepted) showNotice('Barcode not recognised. Search the product manually.', 'err');
+        }
+        return;
+      }
+
+      if (e.key.length === 1 && !e.repeat) {
+        scannerBufferRef.current += e.key;
+        if (scannerBufferRef.current.length > 80) scannerBufferRef.current = '';
+      }
+    };
+
+    window.addEventListener('keydown', onGlobalScannerKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalScannerKeyDown);
   });
 
   // Camera barcode scanner lifecycle
@@ -600,6 +641,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
       { method: 'upi', amount: roundMoney(totals.grandTotal - roundMoney(totals.grandTotal / 2)) },
     ]);
     setUpiConfirmedManually(false);
+    setShowCartModal(false);
     setShowCheckout(true);
   };
 
