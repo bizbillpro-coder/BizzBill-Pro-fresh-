@@ -354,7 +354,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                   min="0.01"
                   max={collectTarget.balanceDue}
                   value={collectAmount === 0 ? '' : collectAmount}
-                  onChange={(e) => setCollectAmount(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => { setCollectAmount(parseFloat(e.target.value) || 0); setCollectPaymentId(makeId('payment')); }}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono-tabular"
                 />
               </label>
@@ -362,7 +362,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 Method
                 <select
                   value={collectMethod}
-                  onChange={(e) => setCollectMethod(e.target.value)}
+                  onChange={(e) => { setCollectMethod(e.target.value); setCollectPaymentId(makeId('payment')); }}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
                 >
                   <option value="cash">Cash</option>
