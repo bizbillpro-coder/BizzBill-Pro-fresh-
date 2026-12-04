@@ -317,7 +317,7 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     type="number"
                     min={1}
                     max={2000}
-                    value={pickerCopies}
+                    value={pickerCopies || ''}
                     onChange={(e) => setPickerCopies(Math.max(1, parseInt(e.target.value, 10) || 1))}
                     className="w-20 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs font-mono font-semibold text-center"
                   />
@@ -394,7 +394,7 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                           type="number"
                           min={0}
                           max={2000}
-                          value={item.copies}
+                          value={item.copies || ''}
                           onChange={(e) =>
                             updateCopies(item.product.id, parseInt(e.target.value, 10) || 0)
                           }
@@ -477,9 +477,9 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     step="0.5"
                     min="20"
                     max="150"
-                    value={cfg.labelWidthMm}
+                    value={cfg.labelWidthMm || ''}
                     onChange={(e) =>
-                      setCfg({ ...cfg, preset: 'custom', labelWidthMm: parseFloat(e.target.value) || 50 })
+                      setCfg({ ...cfg, preset: 'custom', labelWidthMm: e.target.value === '' ? 0 : parseFloat(e.target.value) })
                     }
                     className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
                   />
@@ -491,9 +491,9 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     step="0.5"
                     min="12"
                     max="120"
-                    value={cfg.labelHeightMm}
+                    value={cfg.labelHeightMm || ''}
                     onChange={(e) =>
-                      setCfg({ ...cfg, preset: 'custom', labelHeightMm: parseFloat(e.target.value) || 25 })
+                      setCfg({ ...cfg, preset: 'custom', labelHeightMm: e.target.value === '' ? 0 : parseFloat(e.target.value) })
                     }
                     className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
                   />
@@ -504,9 +504,9 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     type="number"
                     min="1"
                     max="5"
-                    value={cfg.columns}
+                    value={cfg.columns || ''}
                     onChange={(e) =>
-                      setCfg({ ...cfg, preset: 'custom', columns: Math.max(1, parseInt(e.target.value, 10) || 1) })
+                      setCfg({ ...cfg, preset: 'custom', columns: e.target.value === '' ? 0 : parseInt(e.target.value, 10) })
                     }
                     className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
                   />
@@ -518,9 +518,9 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     step="0.5"
                     min="0"
                     max="15"
-                    value={cfg.horizontalGapMm}
+                    value={cfg.horizontalGapMm || ''}
                     onChange={(e) =>
-                      setCfg({ ...cfg, preset: 'custom', horizontalGapMm: parseFloat(e.target.value) || 0 })
+                      setCfg({ ...cfg, preset: 'custom', horizontalGapMm: e.target.value === '' ? 0 : parseFloat(e.target.value) })
                     }
                     className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
                   />
@@ -584,9 +584,9 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     type="number"
                     min={1}
                     max={15}
-                    value={cfg.darkness}
+                    value={cfg.darkness || ''}
                     onChange={(e) =>
-                      setCfg({ ...cfg, darkness: Math.max(1, Math.min(15, parseInt(e.target.value, 10) || 10)) })
+                      setCfg({ ...cfg, darkness: e.target.value === '' ? 0 : parseInt(e.target.value, 10) })
                     }
                     className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
                   />
