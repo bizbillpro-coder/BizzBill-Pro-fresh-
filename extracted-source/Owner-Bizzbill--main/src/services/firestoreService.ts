@@ -192,8 +192,12 @@ export async function bootstrapOrLoadUserTenant(
   };
 
   try {
-    await setDoc(doc(db, 'tenants', tenantId), newTenantData);
-    await setDoc(doc(db, 'userDirectory', uid), {
+    // Create the tenant, owner directory entry, and UID-keyed owner staff
+    // record together. Bootstrap can never observe a half-provisioned owner.
+    const ownerRole = SYSTEM_DEFAULT_ROLES[0];
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'tenants', tenantId), newTenantData);
+    batch.set(doc(db, 'userDirectory', uid), {
       uid,
       email,
       displayName: displayName || email.split('@')[0],
@@ -202,10 +206,7 @@ export async function bootstrapOrLoadUserTenant(
       createdAt: now,
       updatedAt: now,
     });
-
-    // Seed owner staff record
-    const ownerRole = SYSTEM_DEFAULT_ROLES[0];
-    await setDoc(doc(db, `tenants/${tenantId}/staff`, uid), {
+    batch.set(doc(db, `tenants/${tenantId}/staff`, uid), {
       tenantId,
       uid,
       name: displayName || email.split('@')[0],
@@ -216,6 +217,7 @@ export async function bootstrapOrLoadUserTenant(
       permissions: ownerRole.permissions,
       createdAt: now,
     });
+    await batch.commit();
 
     // Start with a clean workspace: no demo products, customers, or suppliers are inserted.
     await recordAuditLog(tenantId, uid, displayName || email, 'TENANT_CREATED', businessName, 'Initialized shop workspace with default GST, scale, and receipt configuration.');
