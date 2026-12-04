@@ -57,6 +57,49 @@ export async function signInClientWithUserId(userIdOrEmail: string, password: st
 }
 
 /**
+ * Creates a deterministic Firebase email for a staff account scoped to one shop.
+ * The visible login remains Shop Code + Staff ID + Password.
+ */
+export function resolveStaffLoginEmail(shopCode: string, staffId: string): string {
+  const shop = shopCode.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  const staff = staffId.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  if (!shop || !staff) return '';
+  return `${staff}.${shop}@staff.bizbill.pro`;
+}
+
+export async function provisionStaffAuthUser(
+  shopCode: string,
+  staffId: string,
+  password: string,
+  staffName: string
+): Promise<{ uid: string; authEmail: string; staffCode: string }> {
+  const authEmail = resolveStaffLoginEmail(shopCode, staffId);
+  const staffCode = staffId.trim().toUpperCase();
+  if (!authEmail) throw new Error('Enter a valid Shop Code and Staff ID.');
+  if (password.length < 6) throw new Error('Staff password must be at least 6 characters.');
+  const secondaryName = 'BizBillStaffProvisioner';
+  const secondaryApp = getApps().find((a) => a.name === secondaryName) ||
+    initializeApp(firebaseConfig, secondaryName);
+  const secondaryAuth = getAuth(secondaryApp);
+  try {
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, authEmail, password);
+    await updateProfile(cred.user, { displayName: staffName.slice(0, 120) }).catch(() => undefined);
+    return { uid: cred.user.uid, authEmail, staffCode };
+  } finally {
+    await signOut(secondaryAuth).catch(() => undefined);
+  }
+}
+
+/**
+ * Signs in a shop staff member using the visible three-field login.
+ */
+export async function signInStaffWithShopCode(shopCode: string, staffId: string, password: string) {
+  const authEmail = resolveStaffLoginEmail(shopCode, staffId);
+  if (!authEmail) throw new Error('Enter a valid Shop Code and Staff ID.');
+  return signInWithEmailAndPassword(auth, authEmail, password);
+}
+
+/**
  * Creates a client account using a secondary Firebase App.
  */
 export async function provisionClientAuthUser(
