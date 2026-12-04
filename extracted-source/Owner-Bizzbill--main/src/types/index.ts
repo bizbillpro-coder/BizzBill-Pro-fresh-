@@ -27,6 +27,7 @@ export interface RolePermissions {
   settings: boolean;
   scaleConfig: boolean;
   staffManagement: boolean;
+  auditCenter: boolean;
 }
 
 export interface RoleDefinition {
@@ -514,6 +515,7 @@ export const SYSTEM_DEFAULT_ROLES: RoleDefinition[] = [
       settings: true,
       scaleConfig: true,
       staffManagement: true,
+      auditCenter: true,
     },
   },
   {
@@ -538,6 +540,7 @@ export const SYSTEM_DEFAULT_ROLES: RoleDefinition[] = [
       settings: false,
       scaleConfig: true,
       staffManagement: false,
+      auditCenter: true,
     },
   },
   {
@@ -562,6 +565,7 @@ export const SYSTEM_DEFAULT_ROLES: RoleDefinition[] = [
       settings: false,
       scaleConfig: false,
       staffManagement: false,
+      auditCenter: false,
     },
   },
   {
@@ -586,6 +590,7 @@ export const SYSTEM_DEFAULT_ROLES: RoleDefinition[] = [
       settings: false,
       scaleConfig: false,
       staffManagement: false,
+      auditCenter: false,
     },
   },
   {
