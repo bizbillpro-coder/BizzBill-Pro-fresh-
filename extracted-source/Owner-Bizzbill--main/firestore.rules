@@ -446,6 +446,14 @@ service cloud.firestore {
           incoming().role == existing().role &&
           incoming().tenantId == existing().tenantId &&
           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+        ) || (
+          isTenantOwner(incoming().tenantId) &&
+          incoming().uid == existing().uid &&
+          incoming().tenantId == existing().tenantId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']) &&
+          exists(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)) &&
+          get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.uid == uid &&
+          get(/databases/$(database)/documents/tenants/$(incoming().tenantId)/staff/$(uid)).data.role == incoming().role
         )
       );
       allow delete: if isSuperAdmin() && isValidId(uid);
