@@ -473,7 +473,7 @@ service cloud.firestore {
               'minStock', 'expiryDate', 'description', 'imageUrl', 'updatedAt'
             ]) &&
             (hasPermission(tenantId, 'inventory') ||
-              ((hasPermission(tenantId, 'billing') || hasPermission(tenantId, 'adjustStock')) &&
+              ((hasPermission(tenantId, 'billing') || hasPermission(tenantId, 'purchases') || hasPermission(tenantId, 'adjustStock')) &&
                 incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'updatedAt'])))
           ));
         allow delete: if isSignedIn() && isValidId(tenantId) && isValidId(productId) && hasPermission(tenantId, 'deleteProducts') && isTenantOperational(tenantId);
