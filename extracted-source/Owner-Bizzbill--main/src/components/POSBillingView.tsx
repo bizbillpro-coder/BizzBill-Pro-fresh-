@@ -161,6 +161,8 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const cartPanelRef = useRef<HTMLDivElement | null>(null);
+  const barcodeBufferRef = useRef('');
+  const barcodeLastKeyAtRef = useRef(0);
 
   const showNotice = (text: string, type: 'ok' | 'err' = 'ok') => {
     setToast({ text, type });
@@ -297,9 +299,35 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     };
   }, [showCheckout, paymentMethod, amountPaid, splits, tenant]);
 
-  // Keyboard shortcuts for PC POS billing counters
+  // Global keyboard-wedge scanner capture. A USB/Bluetooth scanner can add
+  // items without the cashier first focusing the product search field.
+  // Normal text fields and modal inputs keep their native keyboard behavior.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const activeElement = document.activeElement as HTMLElement | null;
+      const isTextEntry = Boolean(activeElement && (
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeElement.tagName) ||
+        activeElement.isContentEditable
+      ));
+      if (!isTextEntry && !showCheckout && !weightProduct && !showCameraScanner) {
+        if (e.key === 'Enter' && barcodeBufferRef.current.length >= 3) {
+          const scannedCode = barcodeBufferRef.current;
+          barcodeBufferRef.current = '';
+          barcodeLastKeyAtRef.current = 0;
+          e.preventDefault();
+          handleBarcodeInput(scannedCode);
+          return;
+        }
+        if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
+          const now = Date.now();
+          if (now - barcodeLastKeyAtRef.current > 120) barcodeBufferRef.current = '';
+          barcodeBufferRef.current += e.key;
+          barcodeLastKeyAtRef.current = now;
+          if (barcodeBufferRef.current.length > 128) barcodeBufferRef.current = '';
+          return;
+        }
+      }
+
       if (e.key === 'F2') {
         e.preventDefault();
         searchInputRef.current?.focus();
