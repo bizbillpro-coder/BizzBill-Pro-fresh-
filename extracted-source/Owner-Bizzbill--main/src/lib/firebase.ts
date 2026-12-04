@@ -54,13 +54,18 @@ export function normalizeStaffLoginId(raw: string): string {
   return raw.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 60);
 }
 
-export function resolveStaffLoginEmail(userId: string): string {
-  const cleaned = normalizeStaffLoginId(userId);
-  return cleaned ? `${cleaned}@${STAFF_AUTH_DOMAIN}` : '';
+export function normalizeShopCode(raw: string): string {
+  return raw.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 60);
 }
 
-export async function signInStaffWithUserId(userIdOrEmail: string, password: string) {
-  const authEmail = resolveStaffLoginEmail(userIdOrEmail);
+export function resolveStaffLoginEmail(shopCode: string, userId: string): string {
+  const shop = normalizeShopCode(shopCode);
+  const staff = normalizeStaffLoginId(userId);
+  return shop && staff ? `${shop}.${staff}@${STAFF_AUTH_DOMAIN}` : '';
+}
+
+export async function signInStaffWithUserId(shopCode: string, userId: string, password: string) {
+  const authEmail = resolveStaffLoginEmail(shopCode, userId);
   if (!authEmail) {
     throw new Error('Enter a valid Staff User ID');
   }
@@ -80,6 +85,7 @@ export async function signInClientWithUserId(userIdOrEmail: string, password: st
  * collide with shop-owner Client User IDs.
  */
 export async function provisionStaffAuthUser(
+  shopCode: string,
   userIdOrEmail: string,
   password: string,
   staffName: string
@@ -91,7 +97,7 @@ export async function provisionStaffAuthUser(
   rollback: () => Promise<void>;
 }> {
   const loginUserId = normalizeStaffLoginId(userIdOrEmail);
-  const authEmail = resolveStaffLoginEmail(loginUserId);
+  const authEmail = resolveStaffLoginEmail(shopCode, loginUserId);
   if (!loginUserId || !authEmail) {
     throw new Error('Staff Login ID must contain letters or numbers (e.g. cashier01).');
   }
