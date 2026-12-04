@@ -47,6 +47,9 @@ jobs:
       - name: Run Regression Tests
         run: bunx vitest run
 
+      - name: TypeScript Validation
+        run: bun run lint
+
       - name: Build Web Application
         run: CAPACITOR_BUILD=1 bun run build
 
