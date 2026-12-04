@@ -146,7 +146,9 @@ export const ThermalPrinterProvider: React.FC<ThermalPrinterProviderProps> = ({
   // automatically; a single direct USB Printer-Class device may be adopted on
   // first connection. Android's USB permission prompt is still controlled by OS.
   useEffect(() => {
-    if (!hasAndroidNativeHardwareBridge() || config.connectionType !== 'android_bridge') return;
+    if (!hasAndroidNativeHardwareBridge()) return;
+    if (config.connectionType !== 'android_bridge' && config.connectionType !== 'wifi_lan') return;
+    if (config.connectionType === 'wifi_lan' && !config.printerIp.trim()) return;
     const scan = async () => {
       if (autoConnectBusyRef.current) return;
       if (thermalPrinterManager.getInfo().status !== 'disconnected' &&
@@ -156,9 +158,14 @@ export const ThermalPrinterProvider: React.FC<ThermalPrinterProviderProps> = ({
       autoConnectLastAttemptRef.current = now;
       autoConnectBusyRef.current = true;
       try {
-        const devices = thermalPrinterManager.listAndroidNativeDevices();
-        setAndroidDevices(devices);
-        const result = await thermalPrinterManager.autoConnectAndroidPrinter(config);
+        let result: PrinterConnectionInfo;
+        if (config.connectionType === 'wifi_lan') {
+          result = await thermalPrinterManager.connect(config);
+        } else {
+          const devices = thermalPrinterManager.listAndroidNativeDevices();
+          setAndroidDevices(devices);
+          result = await thermalPrinterManager.autoConnectAndroidPrinter(config);
+        }
         if (result.status === 'connected' && result.printerName) {
           const nextConfig: ThermalPrinterConfig = {
             ...config,
@@ -175,12 +182,14 @@ export const ThermalPrinterProvider: React.FC<ThermalPrinterProviderProps> = ({
     };
     const handleUsbAttach = () => void scan();
     window.addEventListener('__bizbillUsbDeviceChanged', handleUsbAttach);
+    window.addEventListener('online', handleUsbAttach);
     document.addEventListener('visibilitychange', handleUsbAttach);
     void scan();
-    const timer = window.setInterval(() => void scan(), 8000);
+    const timer = window.setInterval(() => void scan(), 12000);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('__bizbillUsbDeviceChanged', handleUsbAttach);
+      window.removeEventListener('online', handleUsbAttach);
       document.removeEventListener('visibilitychange', handleUsbAttach);
     };
   }, [config, onPersistPrinterConfig, tenant.id]);
