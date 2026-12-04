@@ -15,7 +15,7 @@ import {
   db,
   handleFirestoreError,
   OperationType,
-  provisionClientAuthUser,
+  provisionStaffAuthUser,
 } from '../lib/firebase';
 import { addStockDecimal, deductStockDecimal, getTodayIST, roundMoney } from '../engines/financial';
 import {
@@ -1063,7 +1063,7 @@ export async function createStaffLoginMember(
   password: string,
   staff: Omit<StaffMember, 'id' | 'tenantId' | 'createdAt' | 'uid' | 'loginUserId'>
 ): Promise<{ id: string; loginUserId: string }> {
-  const provisioned = await provisionClientAuthUser(loginUserId, password, staff.name);
+  const provisioned = await provisionStaffAuthUser(loginUserId, password, staff.name);
   const now = new Date().toISOString();
   const staffRef = doc(db, `tenants/${tenantId}/staff`, provisioned.uid);
   const directoryRef = doc(db, 'userDirectory', provisioned.uid);
