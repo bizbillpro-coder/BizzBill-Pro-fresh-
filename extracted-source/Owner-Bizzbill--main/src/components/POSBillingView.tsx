@@ -47,6 +47,7 @@ import {
   recordAuditLog,
   saveCustomer,
 } from '../services/firestoreService';
+import { loadOfflineCache, saveOfflineCache } from '../engines/offlineSync';
 import { ReceiptPreview } from './ReceiptPreview';
 import type {
   Customer,
@@ -89,6 +90,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [cart, setCart] = useState<InvoiceLineItem[]>([]);
+  const [posDraftLoaded, setPosDraftLoaded] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>({});
   const [billCustomerName, setBillCustomerName] = useState('');
@@ -99,6 +101,35 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const [billDiscount, setBillDiscount] = useState(0);
   const [notes, setNotes] = useState('');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Persist the in-progress cart locally so an app restart or process kill
+  // does not silently discard an unfinished bill.
+  useEffect(() => {
+    let active = true;
+    setPosDraftLoaded(false);
+    void loadOfflineCache<{ items: InvoiceLineItem[]; billDiscount: number }>(tenant.id, 'posDraft')
+      .then((draft) => {
+        if (!active) return;
+        if (draft?.items?.length) {
+          const available = products.length ? new Set(products.map((product) => product.id)) : null;
+          const restored = available
+            ? draft.items.filter((item) => available.has(item.productId))
+            : draft.items;
+          setCart(restored);
+          setBillDiscount(Number.isFinite(draft.billDiscount) ? Math.max(0, draft.billDiscount) : 0);
+        }
+        setPosDraftLoaded(true);
+      })
+      .catch(() => {
+        if (active) setPosDraftLoaded(true);
+      });
+    return () => { active = false; };
+  }, [tenant.id]);
+
+  useEffect(() => {
+    if (!posDraftLoaded) return;
+    void saveOfflineCache(tenant.id, 'posDraft', { items: cart, billDiscount });
+  }, [tenant.id, posDraftLoaded, cart, billDiscount]);
 
   // Weight-based billing modal (Methods A, B, C)
   const [weightProduct, setWeightProduct] = useState<Product | null>(null);
