@@ -44,6 +44,7 @@ import {
   type Product,
   type Purchase,
   type RoleDefinition,
+  type RolePermissions,
   type StaffMember,
   type StockMovement,
   type SubscriptionPayment,
@@ -1109,23 +1110,43 @@ export async function saveCustomRoles(
   actorUid: string,
   actorName: string
 ): Promise<void> {
-  await updateTenantSettings(tenantId, { customRoles: roles });
-
-  // Keep the permission snapshot used by Firestore rules in sync with the
-  // role matrix used by the application. Unknown/removed roles fail closed.
   const staffSnap = await getDocs(collection(db, `tenants/${tenantId}/staff`));
-  const permissionsByRole = new Map(roles.map((role) => [role.id, role.permissions]));
-  for (let offset = 0; offset < staffSnap.docs.length; offset += 400) {
-    const batch = writeBatch(db);
-    staffSnap.docs.slice(offset, offset + 400).forEach((staffDoc) => {
-      const staffData = staffDoc.data() as StaffMember;
-      const rolePermissions = permissionsByRole.get(staffData.role);
-      if (rolePermissions) {
-        batch.update(staffDoc.ref, { permissions: rolePermissions });
-      }
-    });
-    await batch.commit();
+  // Keep the tenant role matrix and every staff permission snapshot in one
+  // atomic commit so the UI and Firestore authorization cannot drift apart.
+  if (staffSnap.docs.length > 499) {
+    throw new Error('This shop has more than 499 staff records. Role changes require a staged administrative migration.');
   }
+
+  const denyAllPermissions: RolePermissions = {
+    billing: false,
+    applyDiscounts: false,
+    modifyPrices: false,
+    cancelBills: false,
+    inventory: false,
+    deleteProducts: false,
+    adjustStock: false,
+    purchases: false,
+    customers: false,
+    suppliers: false,
+    expenses: false,
+    reports: false,
+    exportReports: false,
+    settings: false,
+    scaleConfig: false,
+    staffManagement: false,
+    auditCenter: false,
+  };
+  const permissionsByRole = new Map(roles.map((role) => [role.id, role.permissions]));
+  const now = new Date().toISOString();
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'tenants', tenantId), { customRoles: roles, updatedAt: now });
+  staffSnap.docs.forEach((staffDoc) => {
+    const staffData = staffDoc.data() as StaffMember;
+    batch.update(staffDoc.ref, {
+      permissions: permissionsByRole.get(staffData.role) || denyAllPermissions,
+    });
+  });
+  await batch.commit();
 
   await recordAuditLog(tenantId, actorUid, actorName, 'ROLES_UPDATED', 'RBAC Policy', `Updated ${roles.length} role definitions and synchronized staff permissions`);
 }
