@@ -78,10 +78,10 @@ export async function provisionStaffAuthUser(
   userIdOrEmail: string,
   password: string,
   staffName: string
-): Promise<{ uid: string; authEmail: string; clientUserId: string }> {
-  const clientUserId = normalizeClientUserId(userIdOrEmail);
-  const authEmail = resolveStaffLoginEmail(clientUserId);
-  if (!clientUserId || !authEmail) {
+): Promise<{ uid: string; authEmail: string; loginUserId: string }> {
+  const loginUserId = normalizeClientUserId(userIdOrEmail);
+  const authEmail = resolveStaffLoginEmail(loginUserId);
+  if (!loginUserId || !authEmail) {
     throw new Error('Staff Login ID must contain letters or numbers (e.g. cashier01).');
   }
   if (password.length < 6) {
@@ -100,7 +100,7 @@ export async function provisionStaffAuthUser(
     } catch {
       // Optional profile metadata; account creation remains valid.
     }
-    return { uid: cred.user.uid, authEmail, clientUserId };
+    return { uid: cred.user.uid, authEmail, loginUserId };
   } finally {
     await signOut(secondaryAuth).catch(() => undefined);
   }
