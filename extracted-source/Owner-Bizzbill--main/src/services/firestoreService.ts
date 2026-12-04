@@ -1112,7 +1112,14 @@ export async function saveStaffMember(
   const now = new Date().toISOString();
   try {
     const staffRef = doc(db, `tenants/${tenantId}/staff`, id);
-    await updateDoc(staffRef, stripUndefined({
+    const staffSnap = await getDoc(staffRef);
+    if (!staffSnap.exists()) {
+      throw new Error('Staff account no longer exists. Refresh the staff list and try again.');
+    }
+
+    const uid = staffSnap.data().uid as string | undefined;
+    const batch = writeBatch(db);
+    batch.update(staffRef, stripUndefined({
       name: staff.name,
       email: staff.email,
       phone: staff.phone,
@@ -1120,15 +1127,18 @@ export async function saveStaffMember(
       active: staff.active,
       permissions: staff.permissions,
     }));
-    const staffSnap = await getDoc(staffRef);
-    const uid = staffSnap.exists() ? staffSnap.data().uid as string | undefined : undefined;
+
+    // Keep the staff record and login directory role in sync in one commit.
+    // Firestore rules validate the directory role against getAfter(staff).
     if (uid) {
       const directoryRef = doc(db, 'userDirectory', uid);
       const directorySnap = await getDoc(directoryRef);
       if (directorySnap.exists()) {
-        await updateDoc(directoryRef, { role: staff.role, updatedAt: now });
+        batch.update(directoryRef, { role: staff.role, updatedAt: now });
       }
     }
+
+    await batch.commit();
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/staff/${id}`);
