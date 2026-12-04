@@ -720,6 +720,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
       checkoutAttemptRef.current = null;
       onInvoiceSaved(held);
       setCart([]);
+      setQuantityDrafts({});
       setBillDiscount(0);
       setNotes('');
       setSelectedCustomerId('');
@@ -849,6 +850,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
       setShowCheckout(false);
       setCompletedInvoice(saved);
       setCart([]);
+      setQuantityDrafts({});
       setBillDiscount(0);
       setNotes('');
       setSelectedCustomerId('');
