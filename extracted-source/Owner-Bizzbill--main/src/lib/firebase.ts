@@ -26,6 +26,7 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const CLIENT_AUTH_DOMAIN = 'client.bizbill.pro';
+export const STAFF_AUTH_DOMAIN = 'staff.bizbill.pro';
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 
 /**
@@ -48,12 +49,61 @@ export function normalizeClientUserId(raw: string): string {
 /**
  * Signs in a provisioned shop client using their User ID and Password.
  */
+export function resolveStaffLoginEmail(userIdOrEmail: string): string {
+  const cleaned = normalizeClientUserId(userIdOrEmail);
+  return cleaned ? `${cleaned}@${STAFF_AUTH_DOMAIN}` : '';
+}
+
+export async function signInStaffWithUserId(userIdOrEmail: string, password: string) {
+  const authEmail = resolveStaffLoginEmail(userIdOrEmail);
+  if (!authEmail) {
+    throw new Error('Enter a valid Staff User ID');
+  }
+  return signInWithEmailAndPassword(auth, authEmail, password);
+}
+
 export async function signInClientWithUserId(userIdOrEmail: string, password: string) {
   const authEmail = resolveClientLoginEmail(userIdOrEmail);
   if (!authEmail) {
     throw new Error('Enter a valid Client User ID or Email');
   }
   return signInWithEmailAndPassword(auth, authEmail, password);
+}
+
+/**
+ * Creates a staff account in a separate login namespace so staff IDs cannot
+ * collide with shop-owner Client User IDs.
+ */
+export async function provisionStaffAuthUser(
+  userIdOrEmail: string,
+  password: string,
+  staffName: string
+): Promise<{ uid: string; authEmail: string; clientUserId: string }> {
+  const clientUserId = normalizeClientUserId(userIdOrEmail);
+  const authEmail = resolveStaffLoginEmail(clientUserId);
+  if (!clientUserId || !authEmail) {
+    throw new Error('Staff Login ID must contain letters or numbers (e.g. cashier01).');
+  }
+  if (password.length < 6) {
+    throw new Error('Password must be at least 6 characters long.');
+  }
+
+  const secondaryName = 'BizBillStaffProvisioner';
+  const secondaryApp =
+    getApps().find((a) => a.name === secondaryName) ||
+    initializeApp(firebaseConfig, secondaryName);
+  const secondaryAuth = getAuth(secondaryApp);
+  try {
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, authEmail, password);
+    try {
+      await updateProfile(cred.user, { displayName: staffName.slice(0, 120) });
+    } catch {
+      // Optional profile metadata; account creation remains valid.
+    }
+    return { uid: cred.user.uid, authEmail, clientUserId };
+  } finally {
+    await signOut(secondaryAuth).catch(() => undefined);
+  }
 }
 
 /**
