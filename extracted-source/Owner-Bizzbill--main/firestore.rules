@@ -467,7 +467,6 @@ service cloud.firestore {
         isSuperAdmin() ||
         (
           canManageTenantStaff(existing().tenantId) &&
-          isTenantOperational(existing().tenantId) &&
           !exists(/databases/$(database)/documents/tenants/$(existing().tenantId)/staff/$(uid))
         )
       );
