@@ -823,7 +823,7 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5">
             <h4 className="text-sm font-bold text-slate-900 dark:text-white">BizBill Pro Direct Thermal Printing</h4>
             <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-              In the BizBill Pro Android APK, pair Bluetooth printers once in Android Bluetooth settings, or connect a supported USB/OTG printer. For Wi-Fi, enter the printer's local IP address and raw ESC/POS TCP port (commonly 9100). BizBill Pro opens the hardware connection itself; no third-party print-service or companion app is used.
+              In the BizBill Pro Android APK, pair Bluetooth printers once in Android Bluetooth settings, or connect a supported USB/OTG printer. For Wi-Fi/LAN thermal printers, enter the printer's local IP address and raw ESC/POS TCP port (commonly 9100). A4/A5 document printing opens Android's system Print Framework; Wi-Fi Direct printers can appear there when their manufacturer/Mopria print service is installed and the phone is connected to the printer's Wi-Fi Direct network.
             </p>
           </div>
         </div>
