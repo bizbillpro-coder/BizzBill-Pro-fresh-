@@ -126,6 +126,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [receiptCfg, setReceiptCfg] = useState<ReceiptConfig>(tenant.receiptConfig);
   const [scaleCfg, setScaleCfg] = useState<ScaleConfig>(tenant.scaleConfig);
   const [rules, setRules] = useState<BarcodeScaleRule[]>(tenant.barcodeScaleRules);
+  const [barcodeNumericDrafts, setBarcodeNumericDrafts] = useState<Record<string, string>>({});
+
+  const updateBarcodeNumericDraft = (
+    ruleId: string,
+    field: 'productCodeStart' | 'productCodeLength' | 'valueStart' | 'valueLength' | 'decimalPlaces',
+    rawValue: string
+  ) => {
+    const key = `${ruleId}.${field}`;
+    setBarcodeNumericDrafts((prev) => ({ ...prev, [key]: rawValue }));
+    if (rawValue.trim() !== '' && Number.isFinite(Number(rawValue))) {
+      setRules((prev) => prev.map((rule) =>
+        rule.id === ruleId ? { ...rule, [field]: Number.parseInt(rawValue, 10) } : rule
+      ));
+    }
+  };
+
+  const handleSaveBarcodeRules = async () => {
+    if (Object.values(barcodeNumericDrafts).some((value) => value.trim() === '')) {
+      showSaved('Please fill every barcode position/length field before saving. Empty values are not converted to zero.');
+      return;
+    }
+    if (rules.some((rule) =>
+      [rule.productCodeStart, rule.productCodeLength, rule.valueStart, rule.valueLength, rule.decimalPlaces]
+        .some((value) => !Number.isInteger(value) || value < 0)
+    )) {
+      showSaved('Barcode rule positions and lengths must be valid non-negative whole numbers.');
+      return;
+    }
+    await persistPatch(
+      { barcodeScaleRules: rules },
+      'BARCODE_RULES_UPDATED',
+      `Saved ${rules.length} weighing-scale barcode parsing rules`
+    );
+    setBarcodeNumericDrafts({});
+  };
   const [regionalCfg, setRegionalCfg] = useState<RegionalConfig>(tenant.regionalConfig);
 
   // Hardware test states
@@ -894,26 +929,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="flex gap-1">
                       <input
                         type="number"
-                        value={r.productCodeStart || ''}
-                        onChange={(e) =>
-                          setRules((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, productCodeStart: e.target.value === '' ? 0 : parseInt(e.target.value, 10) } : x
-                            )
-                          )
-                        }
+                        value={barcodeNumericDrafts[`${r.id}.productCodeStart`] ?? String(r.productCodeStart ?? '')}
+                        onChange={(e) => updateBarcodeNumericDraft(r.id, 'productCodeStart', e.target.value)}
                         className="w-1/2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-1.5 py-1.5 font-mono"
                       />
                       <input
                         type="number"
-                        value={r.productCodeLength || ''}
-                        onChange={(e) =>
-                          setRules((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, productCodeLength: e.target.value === '' ? 0 : parseInt(e.target.value, 10) } : x
-                            )
-                          )
-                        }
+                        value={barcodeNumericDrafts[`${r.id}.productCodeLength`] ?? String(r.productCodeLength ?? '')}
+                        onChange={(e) => updateBarcodeNumericDraft(r.id, 'productCodeLength', e.target.value)}
                         className="w-1/2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-1.5 py-1.5 font-mono"
                       />
                     </div>
@@ -923,38 +946,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="flex gap-1">
                       <input
                         type="number"
-                        value={r.valueStart || ''}
-                        onChange={(e) =>
-                          setRules((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, valueStart: e.target.value === '' ? 0 : parseInt(e.target.value, 10) } : x
-                            )
-                          )
-                        }
+                        value={barcodeNumericDrafts[`${r.id}.valueStart`] ?? String(r.valueStart ?? '')}
+                        onChange={(e) => updateBarcodeNumericDraft(r.id, 'valueStart', e.target.value)}
                         className="w-1/3 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-1 py-1.5 font-mono"
                       />
                       <input
                         type="number"
-                        value={r.valueLength || ''}
-                        onChange={(e) =>
-                          setRules((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, valueLength: e.target.value === '' ? 0 : parseInt(e.target.value, 10) } : x
-                            )
-                          )
-                        }
+                        value={barcodeNumericDrafts[`${r.id}.valueLength`] ?? String(r.valueLength ?? '')}
+                        onChange={(e) => updateBarcodeNumericDraft(r.id, 'valueLength', e.target.value)}
                         className="w-1/3 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-1 py-1.5 font-mono"
                       />
                       <input
                         type="number"
-                        value={r.decimalPlaces || ''}
-                        onChange={(e) =>
-                          setRules((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, decimalPlaces: e.target.value === '' ? 0 : parseInt(e.target.value, 10) } : x
-                            )
-                          )
-                        }
+                        value={barcodeNumericDrafts[`${r.id}.decimalPlaces`] ?? String(r.decimalPlaces ?? '')}
+                        onChange={(e) => updateBarcodeNumericDraft(r.id, 'decimalPlaces', e.target.value)}
                         className="w-1/3 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-1 py-1.5 font-mono"
                       />
                     </div>
@@ -1050,13 +1055,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               disabled={saving}
-              onClick={() =>
-                void persistPatch(
-                  { barcodeScaleRules: rules },
-                  'BARCODE_RULES_UPDATED',
-                  `Saved ${rules.length} weighing-scale barcode parsing rules`
-                )
-              }
+              onClick={() => void handleSaveBarcodeRules()}
               className="px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold"
             >
               Save Barcode Label Rules
