@@ -337,6 +337,13 @@ export async function exportInvoicePdf(
     }
   }
 
+  if (cfg.showCashierName && invoice.cashierName && !cfg.showCustomerDetails) {
+    ensureSpace(4);
+    doc.setFont(pdfFont, 'normal');
+    doc.text(`Cashier: ${invoice.cashierName}`, widthMm - margin, y, { align: 'right' });
+    y += 4;
+  }
+
   // Invoice Code 128 barcode is placed immediately before the footer, without a caption.
   const invoiceBarcode = generateInvoiceBarcodeDataUrl(invoice.invoiceNumber);
   if (invoiceBarcode) {
@@ -345,13 +352,6 @@ export async function exportInvoicePdf(
     ensureSpace(barcodeHeight + 4);
     doc.addImage(invoiceBarcode, 'PNG', (widthMm - barcodeWidth) / 2, y, barcodeWidth, barcodeHeight);
     y += barcodeHeight + 3;
-  }
-
-  if (cfg.showCashierName && invoice.cashierName && !cfg.showCustomerDetails) {
-    ensureSpace(4);
-    doc.setFont(pdfFont, 'normal');
-    doc.text(`Cashier: ${invoice.cashierName}`, widthMm - margin, y, { align: 'right' });
-    y += 4;
   }
 
   if (cfg.thankYouMessage) {
