@@ -668,49 +668,83 @@ export async function collectInvoicePayment(
   actorUid: string,
   actorName: string
 ): Promise<void> {
+  const appliedAmount = roundMoney(amount);
+  if (!Number.isFinite(appliedAmount) || appliedAmount <= 0) {
+    throw new Error('Enter a payment amount greater than zero.');
+  }
+
   const now = new Date().toISOString();
-  const newPaid = roundMoney(Math.min(invoice.grandTotal, invoice.amountPaid + amount));
-  const newBalance = roundMoney(Math.max(0, invoice.grandTotal - newPaid));
-  const newStatus = newBalance <= 0 ? 'paid' : 'partial';
+  const invoiceRef = doc(db, `tenants/${tenantId}/invoices`, invoice.id);
+  const customerRef = customer
+    ? doc(db, `tenants/${tenantId}/customers`, customer.id)
+    : null;
 
   try {
-    await updateDoc(doc(db, `tenants/${tenantId}/invoices`, invoice.id), {
-      amountPaid: newPaid,
-      balanceDue: newBalance,
-      status: newStatus,
-      updatedAt: now,
-    });
-    if (customer) {
-      const nextOut = roundMoney(Math.max(0, customer.outstandingBalance - amount));
-      const ledger = [
-        {
-          id: makeId('led'),
-          date: getTodayIST(),
-          type: 'payment' as const,
-          reference: invoice.invoiceNumber,
-          debit: 0,
-          credit: amount,
-          balanceAfter: nextOut,
-          method,
-          note: `Payment collected against ${invoice.invoiceNumber}`,
-        },
-        ...(customer.ledger || []),
-      ].slice(0, 190);
-      await updateDoc(doc(db, `tenants/${tenantId}/customers`, customer.id), {
-        outstandingBalance: nextOut,
-        ledger,
+    await runTransaction(db, async (transaction) => {
+      const invoiceSnap = await transaction.get(invoiceRef);
+      if (!invoiceSnap.exists()) throw new Error('Invoice no longer exists. Refresh and try again.');
+      const currentInvoice = { id: invoice.id, ...invoiceSnap.data() } as Invoice;
+      if (currentInvoice.status === 'cancelled' || currentInvoice.status === 'held') {
+        throw new Error('Payment cannot be collected against a cancelled or held invoice.');
+      }
+
+      const currentBalance = roundMoney(Math.max(0, Number(currentInvoice.balanceDue) || 0));
+      if (currentBalance <= 0) throw new Error('This invoice has no outstanding balance.');
+      if (appliedAmount > currentBalance + 0.009) {
+        throw new Error(`Payment exceeds the latest invoice balance of ₹${currentBalance.toFixed(2)}.`);
+      }
+
+      const newPaid = roundMoney((Number(currentInvoice.amountPaid) || 0) + appliedAmount);
+      const newBalance = roundMoney(Math.max(0, currentBalance - appliedAmount));
+      const newStatus: Invoice['status'] = newBalance <= 0 ? 'paid' : 'partial';
+
+      let customerSnap = null;
+      if (customerRef) customerSnap = await transaction.get(customerRef);
+
+      // All reads finish before writes: invoice and customer ledger settle atomically.
+      transaction.update(invoiceRef, {
+        amountPaid: newPaid,
+        balanceDue: newBalance,
+        status: newStatus,
         updatedAt: now,
       });
-    }
+
+      if (customerRef && customerSnap) {
+        if (!customerSnap.exists()) throw new Error('Customer record no longer exists. Refresh and try again.');
+        const customerData = customerSnap.data() as Customer;
+        const nextOut = roundMoney(Math.max(0, (Number(customerData.outstandingBalance) || 0) - appliedAmount));
+        const ledger = [
+          {
+            id: makeId('led'),
+            date: getTodayIST(),
+            type: 'payment' as const,
+            reference: currentInvoice.invoiceNumber,
+            debit: 0,
+            credit: appliedAmount,
+            balanceAfter: nextOut,
+            method,
+            note: `Payment collected against ${currentInvoice.invoiceNumber}`,
+          },
+          ...(customerData.ledger || []),
+        ].slice(0, 190);
+        transaction.update(customerRef, {
+          outstandingBalance: nextOut,
+          ledger,
+          updatedAt: now,
+        });
+      }
+    });
+
     await recordAuditLog(
       tenantId,
       actorUid,
       actorName,
       'PAYMENT_COLLECTED',
       invoice.invoiceNumber,
-      `Collected ₹${amount.toFixed(2)} via ${method}`
+      `Collected ₹${appliedAmount.toFixed(2)} via ${method}`
     );
   } catch (err) {
+    if (err instanceof Error && /invoice|payment|balance|customer/i.test(err.message)) throw err;
     handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/invoices/${invoice.id}`);
   }
 }
