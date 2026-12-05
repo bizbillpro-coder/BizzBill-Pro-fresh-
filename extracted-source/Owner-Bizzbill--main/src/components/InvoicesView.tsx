@@ -133,7 +133,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
           className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-700 dark:text-slate-200"
         >
           <option value="all">All Staff</option>
-          {Array.from(new Map(invoices.map((inv) => [inv.createdByUid || `legacy:${inv.cashierName}`, inv.createdByName || inv.cashierName]).filter((entry) => Boolean(entry[1]))).entries()).sort((a, b) => a[1].localeCompare(b[1])).map(([uid, name]) => (
+          {Array.from(new Map(invoices.map((inv) => [inv.createdByUid || `legacy:${inv.cashierName}`, inv.createdByName || inv.cashierName] as const).filter((entry) => Boolean(entry[1]))).entries()).sort((a, b) => a[1].localeCompare(b[1])).map(([uid, name]) => (
             <option key={uid} value={uid}>{name}</option>
           ))}
         </select>
