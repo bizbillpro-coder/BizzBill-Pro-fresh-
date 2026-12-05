@@ -672,7 +672,7 @@ export async function buildInvoiceEscPosBytes(
     enc.bold(true).line(itemGridVertical ? 'ITEM / QTY x RATE | AMOUNT' : 'ITEM / QTY x RATE     AMOUNT').bold(false);
     if (itemGridHorizontal) enc.rule('single');
     for (const [itemIndex, item] of invoice.items.entries()) {
-      enc.bold(true).wrapped(`${itemIndex + 1}. ${item.productName}`).bold(false);
+      enc.bold(true).wrapped(itemGridVertical ? `${itemIndex + 1} | ${item.productName}` : `${itemIndex + 1}. ${item.productName}`).bold(false);
       const qtyRate = `${formatQty(item.enteredQty, item.enteredUnit)} x ${formatNum(item.unitPrice)}/${item.baseUnit.toUpperCase()}`;
       if (itemGridVertical) {
         // Keep the 58mm amount column aligned without clipping long quantity/rate text.
