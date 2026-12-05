@@ -403,25 +403,22 @@ export async function adjustProductStock(
   };
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    // Store the movement as a delta, not a stale absolute stock value. The
+    // synchronizer applies it against the latest server stock in a transaction.
     await enqueueOfflineSync({
-      id: `prod_${product.id}_${moveId}`,
+      id: moveId,
       tenantId,
       collection: 'products',
       docId: product.id,
       operation: 'update',
-      payload: { currentStock: nextStock, updatedAt: now },
+      payload: { updatedAt: now },
       createdAt: now,
       retries: 0,
-    });
-    await enqueueOfflineSync({
-      id: moveId,
-      tenantId,
-      collection: 'stockMovements',
-      docId: moveId,
-      operation: 'set',
-      payload: movementPayload as Record<string, unknown>,
-      createdAt: now,
-      retries: 0,
+      stockDelta: delta,
+      stockType: type,
+      stockReference: reference,
+      stockNote: note.slice(0, 300),
+      movementId: moveId,
     });
     return nextStock;
   }
