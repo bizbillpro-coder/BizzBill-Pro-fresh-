@@ -760,6 +760,10 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
 
   const finalizeSale = async () => {
     if (cart.length === 0) return;
+    if (cart.some((item) => !Number.isFinite(item.enteredQty) || item.enteredQty <= 0)) {
+      showNotice('One or more item quantities are empty or invalid. Enter a quantity before completing the bill.', 'err');
+      return;
+    }
 
     const usesUpi =
       paymentMethod === 'upi' ||
@@ -1163,7 +1167,12 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                             updateCartItem(item.id, { qty: Number(raw) });
                           }
                         }}
-                        onBlur={() => clearCartNumericDraft(`${item.id}:qty`)}
+                        onBlur={() => {
+                          if ((cartNumericDrafts[`${item.id}:qty`] ?? '').trim() === '') {
+                            updateCartItem(item.id, { qty: 0 });
+                          }
+                          clearCartNumericDraft(`${item.id}:qty`);
+                        }}
                         className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono-tabular text-slate-900 dark:text-white"
                       />
                     </label>
@@ -1182,7 +1191,12 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                             updateCartItem(item.id, { unitPrice: Number(raw) });
                           }
                         }}
-                        onBlur={() => clearCartNumericDraft(`${item.id}:price`)}
+                        onBlur={() => {
+                          if ((cartNumericDrafts[`${item.id}:price`] ?? '').trim() === '') {
+                            updateCartItem(item.id, { unitPrice: 0 });
+                          }
+                          clearCartNumericDraft(`${item.id}:price`);
+                        }}
                         className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono-tabular text-slate-900 dark:text-white disabled:opacity-50"
                       />
                     </label>
@@ -1202,7 +1216,12 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                             updateCartItem(item.id, { discountPercent: Number(raw) });
                           }
                         }}
-                        onBlur={() => clearCartNumericDraft(`${item.id}:discount`)}
+                        onBlur={() => {
+                          if ((cartNumericDrafts[`${item.id}:discount`] ?? '').trim() === '') {
+                            updateCartItem(item.id, { discountPercent: 0 });
+                          }
+                          clearCartNumericDraft(`${item.id}:discount`);
+                        }}
                         className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono-tabular text-slate-900 dark:text-white disabled:opacity-50"
                       />
                     </label>
