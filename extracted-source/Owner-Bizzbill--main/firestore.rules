@@ -466,7 +466,7 @@ service cloud.firestore {
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().diff(existing()).affectedKeys().hasOnly(['invoiceCounter', 'updatedAt']) &&
-          incoming().invoiceCounter == ((existing().invoiceCounter is int) ? existing().invoiceCounter + 1 : 1002)
+          incoming().invoiceCounter == ((existing().invoiceCounter is int && existing().invoiceCounter > 0) ? existing().invoiceCounter + 1 : 1002)
         )
       );
       allow delete: if isSuperAdmin() && isValidId(tenantId);
