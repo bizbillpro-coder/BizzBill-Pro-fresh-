@@ -799,61 +799,109 @@ export async function collectInvoicePayment(
 export async function createPurchaseWithStockUpdate(
   tenantId: string,
   purchaseInput: Omit<Purchase, 'id' | 'tenantId' | 'createdAt'>,
-  products: Product[],
+  _products: Product[],
   supplier: Supplier | undefined,
   actorUid: string,
   actorName: string
 ): Promise<string> {
   const id = makeId('pur');
   const now = new Date().toISOString();
-  const payload = stripUndefined({
+  const purchaseRef = doc(db, `tenants/${tenantId}/purchases`, id);
+  const direction = purchaseInput.type === 'return' ? -1 : 1;
+  const stockByProduct = new Map<string, number>();
+  for (const item of purchaseInput.items) {
+    if (!item.productId) continue;
+    stockByProduct.set(
+      item.productId,
+      addStockDecimal(stockByProduct.get(item.productId) || 0, item.quantity)
+    );
+  }
+
+  const productRefs = Array.from(stockByProduct.keys()).map((productId) =>
+    doc(db, `tenants/${tenantId}/products`, productId)
+  );
+  const supplierRef = supplier ? doc(db, `tenants/${tenantId}/suppliers`, supplier.id) : null;
+  const purchasePayload = stripUndefined({
     ...purchaseInput,
     tenantId,
     createdAt: now,
   });
+
   try {
-    await setDoc(doc(db, `tenants/${tenantId}/purchases`, id), payload);
-    const direction = purchaseInput.type === 'return' ? -1 : 1;
-    for (const item of purchaseInput.items) {
-      const prod = products.find((p) => p.id === item.productId);
-      if (prod) {
-        await adjustProductStock(
+    await runTransaction(db, async (transaction) => {
+      const productSnaps = await Promise.all(productRefs.map((productRef) => transaction.get(productRef)));
+      const supplierSnap = supplierRef ? await transaction.get(supplierRef) : null;
+
+      // Purchase record, stock movements, inventory and supplier ledger commit together.
+      transaction.set(purchaseRef, purchasePayload);
+
+      let productIndex = 0;
+      for (const [productId, quantity] of stockByProduct) {
+        const productRef = productRefs[productIndex];
+        const productSnap = productSnaps[productIndex];
+        productIndex += 1;
+        if (!productSnap.exists()) {
+          throw new Error(`Product ${productId} is no longer in inventory. Refresh and try again.`);
+        }
+        const productData = productSnap.data();
+        const previousStock = Number.isFinite(Number(productData.currentStock))
+          ? Number(productData.currentStock)
+          : 0;
+        const delta = direction * quantity;
+        const nextStock = delta >= 0
+          ? addStockDecimal(previousStock, delta)
+          : deductStockDecimal(previousStock, Math.abs(delta));
+        const movementId = makeId('stk');
+        const movementPayload: Omit<StockMovement, 'id'> = {
           tenantId,
-          prod,
-          direction * item.quantity,
-          purchaseInput.type === 'return' ? 'purchase_return' : 'purchase',
-          purchaseInput.purchaseNumber,
-          `${purchaseInput.type === 'return' ? 'Return to' : 'Purchased from'} ${purchaseInput.supplierName}`
-        );
-      }
-    }
-    if (supplier) {
-      const balanceDelta =
-        purchaseInput.type === 'return' ? -purchaseInput.grandTotal : purchaseInput.balanceDue;
-      const newOut = roundMoney(Math.max(0, supplier.outstandingBalance + balanceDelta));
-      const newSupplied = roundMoney(
-        Math.max(0, supplier.totalSupplied + direction * purchaseInput.grandTotal)
-      );
-      const ledger = [
-        {
-          id: makeId('led'),
-          date: purchaseInput.date,
-          type: (purchaseInput.type === 'return' ? 'return' : 'purchase') as 'return' | 'purchase',
+          productId,
+          productName: String(productData.name || productId),
+          type: purchaseInput.type === 'return' ? 'purchase_return' : 'purchase',
+          quantityDelta: delta,
+          unit: (productData.unit || 'pcs') as Product['unit'],
+          previousStock,
+          newStock: nextStock,
           reference: purchaseInput.purchaseNumber,
-          debit: purchaseInput.type === 'return' ? purchaseInput.grandTotal : purchaseInput.amountPaid,
-          credit: purchaseInput.type === 'return' ? 0 : purchaseInput.grandTotal,
-          balanceAfter: newOut,
-          note: purchaseInput.notes || purchaseInput.type,
-        },
-        ...(supplier.ledger || []),
-      ].slice(0, 190);
-      await updateDoc(doc(db, `tenants/${tenantId}/suppliers`, supplier.id), {
-        outstandingBalance: newOut,
-        totalSupplied: newSupplied,
-        ledger,
-        updatedAt: now,
-      });
-    }
+          note: `${purchaseInput.type === 'return' ? 'Return to' : 'Purchased from'} ${purchaseInput.supplierName}`,
+          createdAt: now,
+        };
+        transaction.update(productRef, { currentStock: nextStock, updatedAt: now });
+        transaction.set(doc(db, `tenants/${tenantId}/stockMovements`, movementId), movementPayload);
+      }
+
+      if (supplierRef && supplierSnap) {
+        if (!supplierSnap.exists()) throw new Error('Supplier record no longer exists. Refresh and try again.');
+        const supplierData = supplierSnap.data() as Supplier;
+        const balanceDelta = purchaseInput.type === 'return'
+          ? -purchaseInput.grandTotal
+          : purchaseInput.balanceDue;
+        const newOut = roundMoney(Math.max(0, (Number(supplierData.outstandingBalance) || 0) + balanceDelta));
+        const newSupplied = roundMoney(Math.max(
+          0,
+          (Number(supplierData.totalSupplied) || 0) + direction * purchaseInput.grandTotal
+        ));
+        const ledger = [
+          {
+            id: makeId('led'),
+            date: purchaseInput.date,
+            type: (purchaseInput.type === 'return' ? 'return' : 'purchase') as 'return' | 'purchase',
+            reference: purchaseInput.purchaseNumber,
+            debit: purchaseInput.type === 'return' ? purchaseInput.grandTotal : purchaseInput.amountPaid,
+            credit: purchaseInput.type === 'return' ? 0 : purchaseInput.grandTotal,
+            balanceAfter: newOut,
+            note: purchaseInput.notes || purchaseInput.type,
+          },
+          ...(supplierData.ledger || []),
+        ].slice(0, 190);
+        transaction.update(supplierRef, {
+          outstandingBalance: newOut,
+          totalSupplied: newSupplied,
+          ledger,
+          updatedAt: now,
+        });
+      }
+    });
+
     await recordAuditLog(
       tenantId,
       actorUid,
@@ -864,6 +912,7 @@ export async function createPurchaseWithStockUpdate(
     );
     return id;
   } catch (err) {
+    if (err instanceof Error && /product|supplier/i.test(err.message)) throw err;
     handleFirestoreError(err, OperationType.CREATE, `tenants/${tenantId}/purchases/${id}`);
   }
 }
