@@ -378,6 +378,49 @@ export default function App() {
     );
   }, [user?.uid, tenant?.id, userRole]);
 
+  // Expire an unattended signed-in session after 12 hours. The timestamp is
+  // device-local metadata only; no credential or personal data is stored.
+  useEffect(() => {
+    if (!user) return;
+    const idleLimitMs = 12 * 60 * 60 * 1000;
+    const storageKey = `bizbill:last-active:${user.uid}`;
+    let lastActivityAt = Date.now();
+    try {
+      const saved = Number(localStorage.getItem(storageKey));
+      if (Number.isFinite(saved) && saved > 0) lastActivityAt = saved;
+    } catch {
+      // Continue with an in-memory inactivity clock if storage is unavailable.
+    }
+
+    const expireSession = () => {
+      setAuthError('Your session expired after 12 hours of inactivity. Please sign in again.');
+      try { localStorage.removeItem(storageKey); } catch { /* ignore */ }
+      void signOut(auth);
+    };
+
+    if (Date.now() - lastActivityAt >= idleLimitMs) {
+      expireSession();
+      return;
+    }
+
+    const recordActivity = () => {
+      lastActivityAt = Date.now();
+      try { localStorage.setItem(storageKey, String(lastActivityAt)); } catch { /* ignore */ }
+    };
+    const checkIdle = () => {
+      if (Date.now() - lastActivityAt >= idleLimitMs) expireSession();
+    };
+
+    recordActivity();
+    const activityEvents: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'touchstart', 'click'];
+    activityEvents.forEach((eventName) => window.addEventListener(eventName, recordActivity, { passive: true }));
+    const timer = window.setInterval(checkIdle, 60_000);
+    return () => {
+      window.clearInterval(timer);
+      activityEvents.forEach((eventName) => window.removeEventListener(eventName, recordActivity));
+    };
+  }, [user?.uid]);
+
   // Attach only the tenant collections permitted by the active staff role.
   useEffect(() => {
     if (!authReady || !user || !tenant) return;
