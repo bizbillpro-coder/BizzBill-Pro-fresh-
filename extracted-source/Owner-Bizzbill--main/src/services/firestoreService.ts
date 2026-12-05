@@ -176,7 +176,7 @@ export async function bootstrapOrLoadUserTenant(
 
   // Create isolated starter shop workspace for first-time Super Admin
   const now = new Date().toISOString();
-  const trialEnd = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+  const trialEnd = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(Date.now() + 14 * 86400000));
   const tenantId = makeId('shop');
   const businessName = displayName ? `${displayName}'s Mart` : 'My Retail Mart';
 
