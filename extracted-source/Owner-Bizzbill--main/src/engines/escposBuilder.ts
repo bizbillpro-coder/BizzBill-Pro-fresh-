@@ -640,7 +640,12 @@ export async function buildInvoiceEscPosBytes(
     for (const item of invoice.items) {
       enc.bold(true).wrapped(item.productName).bold(false);
       const qtyRate = `${formatQty(item.enteredQty, item.enteredUnit)} x ${formatNum(item.unitPrice)}/${item.baseUnit.toUpperCase()}`;
-      enc.line(itemGridVertical ? ` ${qtyRate} | ${formatNum(item.lineTotal)}` : ` ${qtyRate}   ${formatNum(item.lineTotal)}`);
+      if (itemGridVertical) {
+        // Keep the 58mm amount column aligned without clipping long quantity/rate text.
+        enc.leftRight(` ${qtyRate} |`, formatNum(item.lineTotal));
+      } else {
+        enc.leftRight(` ${qtyRate}`, formatNum(item.lineTotal));
+      }
       const metaBits: string[] = [];
       if (cfg.showHsn && item.hsn) metaBits.push(`HSN:${item.hsn}`);
       if (item.gstRate > 0) metaBits.push(`GST ${item.gstRate}%`);
