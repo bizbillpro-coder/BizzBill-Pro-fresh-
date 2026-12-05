@@ -22,6 +22,7 @@ import {
   superAdminDeleteTenant,
   superAdminRecordPayment,
   superAdminUpdateTenant,
+  toSubscriptionExpiryDate,
 } from '../services/firestoreService';
 import type { PlanStatus, PlanType, SubscriptionPayment, Tenant } from '../types';
 
@@ -100,6 +101,24 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   const [pricingMessage, setPricingMessage] = useState('');
   // Keep the field as text while editing so clearing it never snaps back to zero.
   const [dayInputs, setDayInputs] = useState<Record<string, string>>({});
+
+  // Backfill existing tenants so Firestore can enforce expiry server-side.
+  const expiryBackfillRef = useRef(new Set<string>());
+  useEffect(() => {
+    const legacyTenants = tenants.filter((tenant) =>
+      !tenant.subscriptionExpiryAt && tenant.subscriptionEndsAt && !expiryBackfillRef.current.has(tenant.id)
+    );
+    if (legacyTenants.length === 0) return;
+    legacyTenants.forEach((tenant) => expiryBackfillRef.current.add(tenant.id));
+    void Promise.all(legacyTenants.map((tenant) =>
+      superAdminUpdateTenant(tenant.id, {
+        subscriptionExpiryAt: toSubscriptionExpiryDate(tenant.subscriptionEndsAt),
+      })
+    )).then(onRefresh).catch((error) => {
+      legacyTenants.forEach((tenant) => expiryBackfillRef.current.delete(tenant.id));
+      console.error('Unable to migrate subscription expiry timestamps', error);
+    });
+  }, [tenants, onRefresh]);
 
   useEffect(() => {
     let alive = true;
@@ -220,7 +239,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
     setCreating(true);
     try {
       const planMeta = planPrices[form.planType];
-      const endsAt = new Date(Date.now() + planMeta.days * 86400000).toISOString().slice(0, 10);
+      const endsAt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(Date.now() + planMeta.days * 86400000));
       const plainPasswordSnapshot = form.password;
       const result = await superAdminCreateTenant({
         businessName: form.businessName,
@@ -298,12 +317,15 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
 
   const handleAdjustSubscriptionDays = async (t: Tenant, days: number) => {
     if (!Number.isInteger(days) || days === 0) return;
-    const parsedExpiry = t.subscriptionEndsAt ? new Date(`${t.subscriptionEndsAt}T00:00:00`).getTime() : Date.now();
+    const parsedExpiry = t.subscriptionExpiryAt instanceof Date
+      ? t.subscriptionExpiryAt.getTime()
+      : t.subscriptionEndsAt ? toSubscriptionExpiryDate(t.subscriptionEndsAt).getTime() : Date.now();
     const baseMs = Number.isFinite(parsedExpiry) ? parsedExpiry : Date.now();
     const adjustedMs = Math.max(Date.now(), baseMs) + days * 86400000;
-    const nextDate = new Date(adjustedMs).toISOString().slice(0, 10);
+    const nextDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(adjustedMs));
     await superAdminUpdateTenant(t.id, {
       subscriptionEndsAt: nextDate,
+      subscriptionExpiryAt: toSubscriptionExpiryDate(nextDate),
       planStatus: adjustedMs <= Date.now() ? 'expired' : 'active',
     });
     onRefresh();
