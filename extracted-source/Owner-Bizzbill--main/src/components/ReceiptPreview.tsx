@@ -746,6 +746,10 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             <table className="w-full border-collapse tabular-nums">
               <thead>
                 <tr className="text-[0.82em] text-slate-600">
+                  <th className="text-center py-1 font-semibold" style={{
+                    borderBottom: cfg.itemGridHorizontalLines ? '1px solid #cbd5e1' : 'none',
+                    borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                  }}>No.</th>
                   <th className="text-left py-1 font-semibold" style={{
                     borderBottom: cfg.itemGridHorizontalLines ? '1px solid #cbd5e1' : 'none',
                     borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
@@ -762,10 +766,13 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {invoice.items.map((item) => (
+                {invoice.items.map((item, index) => (
                   <tr key={item.id} className="align-top" style={{
                     borderBottom: cfg.itemGridHorizontalLines ? '1px solid #d1d5db' : 'none',
                   }}>
+                    <td className="py-1.5 text-center text-[0.82em] font-mono tabular-nums" style={{
+                      borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                    }}>{index + 1}</td>
                     <td className="py-1.5 pr-2" style={{
                       borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
                     }}>
