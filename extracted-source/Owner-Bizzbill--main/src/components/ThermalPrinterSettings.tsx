@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Bluetooth,
@@ -93,6 +93,26 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
     reconnect,
     printTestReceipt,
   } = useThermalPrinter();
+
+  type NumericPrinterField = 'bleChunkSize' | 'bleChunkDelayMs' | 'printerPort';
+  const [numericDrafts, setNumericDrafts] = useState<Record<NumericPrinterField, string>>({
+    bleChunkSize: String(config.bleChunkSize ?? ''),
+    bleChunkDelayMs: String(config.bleChunkDelayMs ?? ''),
+    printerPort: String(config.printerPort ?? ''),
+  });
+  useEffect(() => {
+    setNumericDrafts({
+      bleChunkSize: String(config.bleChunkSize ?? ''),
+      bleChunkDelayMs: String(config.bleChunkDelayMs ?? ''),
+      printerPort: String(config.printerPort ?? ''),
+    });
+  }, [config.bleChunkSize, config.bleChunkDelayMs, config.printerPort]);
+  const updateNumericDraft = (field: NumericPrinterField, raw: string) => {
+    setNumericDrafts((prev) => ({ ...prev, [field]: raw }));
+    if (raw.trim() === '') return;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) updateConfig({ [field]: parsed });
+  };
 
   const [selectedAndroidDevice, setSelectedAndroidDevice] =
     useState<NativeAndroidDeviceInfo | null>(null);
@@ -495,12 +515,8 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                       type="number"
                       min={20}
                       max={512}
-                      value={config.bleChunkSize || ''}
-                      onChange={(e) =>
-                        updateConfig({
-                          bleChunkSize: e.target.value === '' ? 0 : parseInt(e.target.value, 10),
-                        })
-                      }
+                      value={numericDrafts.bleChunkSize}
+                      onChange={(e) => updateNumericDraft('bleChunkSize', e.target.value)}
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                     />
                   </label>
@@ -510,12 +526,8 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                       type="number"
                       min={5}
                       max={150}
-                      value={config.bleChunkDelayMs || ''}
-                      onChange={(e) =>
-                        updateConfig({
-                          bleChunkDelayMs: e.target.value === '' ? 0 : parseInt(e.target.value, 10),
-                        })
-                      }
+                      value={numericDrafts.bleChunkDelayMs}
+                      onChange={(e) => updateNumericDraft('bleChunkDelayMs', e.target.value)}
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                     />
                   </label>
@@ -572,10 +584,8 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                     ESC/POS TCP Port
                     <input
                       type="number"
-                      value={config.printerPort || ''}
-                      onChange={(e) =>
-                        updateConfig({ printerPort: e.target.value === '' ? 0 : parseInt(e.target.value, 10) })
-                      }
+                      value={numericDrafts.printerPort}
+                      onChange={(e) => updateNumericDraft('printerPort', e.target.value)}
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                     />
                   </label>
