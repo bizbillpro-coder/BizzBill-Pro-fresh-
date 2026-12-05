@@ -39,7 +39,7 @@ exports.resetStaffPassword = onCall({ region: 'us-central1' }, async (request) =
   if (!isSuperAdmin && tenantSnap.data().ownerId !== request.auth.uid) {
     throw new HttpsError('permission-denied', 'Only this shop owner can reset its staff passwords.');
   }
-  if (!staffSnap.exists || staffSnap.data().role === 'owner') {
+  if (!staffSnap.exists || staffSnap.data().role === 'owner' || staffSnap.data().tenantId !== tenantId || staffSnap.data().uid !== staffUid) {
     throw new HttpsError('not-found', 'The staff account was not found.');
   }
   if (!directorySnap.exists || directorySnap.data().tenantId !== tenantId || directorySnap.data().uid !== staffUid) {
@@ -50,6 +50,21 @@ exports.resetStaffPassword = onCall({ region: 'us-central1' }, async (request) =
     await getAuth(app).updateUser(staffUid, { password: newPassword });
   } catch (error) {
     throw new HttpsError('internal', 'Firebase could not update this staff password. Please try again.');
+  }
+
+  // Best-effort server-side audit entry; a logging outage must not undo a successful reset.
+  try {
+    await db.collection(`tenants/${tenantId}/auditLogs`).add({
+      tenantId,
+      actorUid: request.auth.uid,
+      actorName: String(request.auth.token.name || request.auth.token.email || 'Shop Owner'),
+      action: 'STAFF_PASSWORD_RESET',
+      target: String(staffSnap.data().name || staffUid),
+      details: 'Staff Authentication password was reset by the shop owner.',
+      createdAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    // Password reset already succeeded; do not expose audit-storage failures to the caller.
   }
 
   return { success: true };
