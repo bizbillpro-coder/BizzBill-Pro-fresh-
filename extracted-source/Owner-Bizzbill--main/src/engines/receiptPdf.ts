@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import JsBarcode from 'jsbarcode';
 import QRCode from 'qrcode';
 import { formatDateDisplay, formatINR, formatQty } from './financial';
 import { getAndroidNativeBridge, isAndroidDevice } from './hardwarePermissions';
@@ -10,6 +11,20 @@ export function buildUpiUri(upiId: string, merchantName: string, amount: number,
   const am = amount.toFixed(2);
   const tn = encodeURIComponent(note);
   return `upi://pay?pa=${pa}&pn=${pn}&am=${am}&cu=INR&tn=${tn}`;
+}
+
+function generateInvoiceBarcodeDataUrl(invoiceNumber: string): string {
+  if (typeof document === 'undefined' || !invoiceNumber) return '';
+  try {
+    const canvas = document.createElement('canvas');
+    JsBarcode(canvas, invoiceNumber, {
+      format: 'CODE128', displayValue: false, margin: 0, height: 48, width: 2,
+      lineColor: '#111827', background: '#ffffff',
+    });
+    return canvas.toDataURL('image/png');
+  } catch {
+    return '';
+  }
 }
 
 export async function generateUpiQrDataUrl(
@@ -180,10 +195,13 @@ export async function exportInvoicePdf(
 
   // Invoice Meta
   doc.setFontSize(baseFs * 0.9);
-  doc.text(`Bill: ${invoice.invoiceNumber}`, margin, y);
-  doc.text(formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat), widthMm - margin, y, {
-    align: 'right',
+  const formattedTime = new Date(invoice.createdAt).toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
   });
+  doc.text(`Bill: ${invoice.invoiceNumber}`, margin, y);
+  doc.text(formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat), widthMm - margin, y, { align: 'right' });
+  y += 4;
+  doc.text(`Time: ${formattedTime}`, margin, y);
   y += 4;
 
   if (cfg.showCustomerDetails) {
@@ -317,6 +335,23 @@ export async function exportInvoicePdf(
       doc.text(`Scan UPI QR: ${tenant.upiId}`, widthMm / 2, y, { align: 'center' });
       y += 4;
     }
+  }
+
+  // Invoice Code 128 barcode is placed immediately before the footer, without a caption.
+  const invoiceBarcode = generateInvoiceBarcodeDataUrl(invoice.invoiceNumber);
+  if (invoiceBarcode) {
+    const barcodeWidth = Math.min(contentWidth * 0.68, isThermal ? 44 : 86);
+    const barcodeHeight = isThermal ? 13 : 18;
+    ensureSpace(barcodeHeight + 4);
+    doc.addImage(invoiceBarcode, 'PNG', (widthMm - barcodeWidth) / 2, y, barcodeWidth, barcodeHeight);
+    y += barcodeHeight + 3;
+  }
+
+  if (cfg.showCashierName && invoice.cashierName && !cfg.showCustomerDetails) {
+    ensureSpace(4);
+    doc.setFont(pdfFont, 'normal');
+    doc.text(`Cashier: ${invoice.cashierName}`, widthMm - margin, y, { align: 'right' });
+    y += 4;
   }
 
   if (cfg.thankYouMessage) {
