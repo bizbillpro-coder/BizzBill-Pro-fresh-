@@ -195,9 +195,12 @@ export async function exportInvoicePdf(
 
   // Invoice Meta
   doc.setFontSize(baseFs * 0.9);
-  const formattedTime = new Date(invoice.createdAt).toLocaleTimeString('en-IN', {
-    timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
-  });
+  const invoiceCreatedAt = invoice.createdAt ? new Date(invoice.createdAt) : null;
+  const formattedTime = invoiceCreatedAt && Number.isFinite(invoiceCreatedAt.getTime())
+    ? invoiceCreatedAt.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
+      })
+    : '—';
   doc.text(`Bill: ${invoice.invoiceNumber}`, margin, y);
   doc.text(formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat), widthMm - margin, y, { align: 'right' });
   y += 4;
