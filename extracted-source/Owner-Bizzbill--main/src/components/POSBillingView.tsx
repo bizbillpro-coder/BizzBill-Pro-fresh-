@@ -131,6 +131,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const [upiQrDataUrl, setUpiQrDataUrl] = useState('');
   const [upiConfirmedManually, setUpiConfirmedManually] = useState(false);
   const [savingBill, setSavingBill] = useState(false);
+  const checkoutIdempotencyKeyRef = useRef<string | null>(null);
 
   // Completed Invoice Receipt Preview
   const [completedInvoice, setCompletedInvoice] = useState<Invoice | null>(null);
@@ -651,6 +652,8 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
 
   const openCheckoutModal = () => {
     if (cart.length === 0) return;
+    // Reuse this key for retries inside the same checkout; a reopened checkout gets a new key.
+    checkoutIdempotencyKeyRef.current = makeId('idem');
     setPaymentMethod('cash');
     setAmountPaid(totals.grandTotal);
     setSplits([
@@ -678,7 +681,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
         {
           tenantId: tenant.id,
           invoiceNumber: invNum,
-          idempotencyKey: makeId('idem'),
+          idempotencyKey: checkoutIdempotencyKeyRef.current || (checkoutIdempotencyKeyRef.current = makeId('idem')),
           customerId: selectedCustomer?.id || '',
           customerName: resolvedCustomerName,
           customerPhone: resolvedCustomerPhone,
@@ -830,6 +833,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
       );
 
       onInvoiceSaved(saved);
+      checkoutIdempotencyKeyRef.current = null;
       setShowCheckout(false);
       setCompletedInvoice(saved);
       setCart([]);
