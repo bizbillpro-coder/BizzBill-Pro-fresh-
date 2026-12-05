@@ -709,22 +709,34 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             <div className="my-2 border-t border-dashed border-slate-400" />
 
-            {/* Line Items Table */}
+            {/* Line Items Table — grid settings are scoped to this table only */}
             <table className="w-full border-collapse tabular-nums">
               <thead>
-                <tr className="border-b border-slate-300 text-[0.82em] text-slate-600">
-                  <th className="text-left py-1 font-semibold">Item</th>
-                  <th className="text-right py-1 font-semibold">Qty × Rate</th>
-                  <th className="text-right py-1 font-semibold">Total</th>
+                <tr className="text-[0.82em] text-slate-600">
+                  <th className="text-left py-1 font-semibold" style={{
+                    borderBottom: cfg.itemGridHorizontalLines ? '1px solid #cbd5e1' : 'none',
+                    borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                  }}>Item</th>
+                  <th className="text-right py-1 font-semibold" style={{
+                    borderBottom: cfg.itemGridHorizontalLines ? '1px solid #cbd5e1' : 'none',
+                    borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                  }}>Qty × Rate</th>
+                  <th className="text-right py-1 font-semibold" style={{
+                    borderBottom: cfg.itemGridHorizontalLines ? '1px solid #cbd5e1' : 'none',
+                    borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                    borderRight: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                  }}>Total</th>
                 </tr>
               </thead>
               <tbody>
                 {invoice.items.map((item) => (
-                  <tr key={item.id} className="border-b border-dotted border-slate-200 align-top">
-                    <td className="py-1.5 pr-2">
-                      <div className="font-medium text-slate-900 leading-snug">
-                        {item.productName}
-                      </div>
+                  <tr key={item.id} className="align-top" style={{
+                    borderBottom: cfg.itemGridHorizontalLines ? '1px solid #d1d5db' : 'none',
+                  }}>
+                    <td className="py-1.5 pr-2" style={{
+                      borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                    }}>
+                      <div className="font-medium text-slate-900 leading-snug">{item.productName}</div>
                       <div className="text-[0.78em] text-slate-500 flex flex-wrap gap-x-2">
                         {cfg.showHsn && item.hsn && <span>HSN {item.hsn}</span>}
                         {item.gstRate > 0 && <span>GST {item.gstRate}%</span>}
@@ -733,15 +745,16 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                         )}
                       </div>
                     </td>
-                    <td className="py-1.5 text-right whitespace-nowrap text-[0.88em]">
+                    <td className="py-1.5 text-right whitespace-nowrap text-[0.88em]" style={{
+                      borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                    }}>
                       <div>{formatQty(item.enteredQty, item.enteredUnit)}</div>
-                      <div className="text-[0.82em] text-slate-500">
-                        × ₹{item.unitPrice.toFixed(2)}/{item.baseUnit.toUpperCase()}
-                      </div>
+                      <div className="text-[0.82em] text-slate-500">× ₹{item.unitPrice.toFixed(2)}/{item.baseUnit.toUpperCase()}</div>
                     </td>
-                    <td className="py-1.5 text-right font-semibold whitespace-nowrap">
-                      ₹{item.lineTotal.toFixed(2)}
-                    </td>
+                    <td className="py-1.5 text-right font-semibold whitespace-nowrap" style={{
+                      borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                      borderRight: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                    }}>₹{item.lineTotal.toFixed(2)}</td>
                   </tr>
                 ))}
               </tbody>
