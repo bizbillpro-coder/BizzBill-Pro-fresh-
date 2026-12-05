@@ -618,44 +618,91 @@ export async function createInvoiceWithStockUpdate(
 export async function cancelInvoiceWithStockRestore(
   tenantId: string,
   invoice: Invoice,
-  products: Product[],
+  _products: Product[],
   reason: string,
   actorUid: string,
   actorName: string
 ): Promise<void> {
   const now = new Date().toISOString();
-  const path = `tenants/${tenantId}/invoices/${invoice.id}`;
+  const invoiceRef = doc(db, `tenants/${tenantId}/invoices`, invoice.id);
+  const safeReason = reason.slice(0, 250);
+
   try {
-    await updateDoc(doc(db, `tenants/${tenantId}/invoices`, invoice.id), {
-      status: 'cancelled',
-      cancelReason: reason.slice(0, 250),
-      updatedAt: now,
-    });
-    if (invoice.status !== 'held') {
-      for (const item of invoice.items) {
-        const prod = products.find((p) => p.id === item.productId);
-        if (prod) {
-          await adjustProductStock(
-            tenantId,
-            prod,
-            item.baseQty,
-            'sale_cancel',
-            invoice.invoiceNumber,
-            `Cancelled invoice stock restore: ${reason}`
+    const cancelled = await runTransaction(db, async (transaction) => {
+      const invoiceSnap = await transaction.get(invoiceRef);
+      if (!invoiceSnap.exists()) throw new Error('Invoice no longer exists. Refresh and try again.');
+      const currentInvoice = { id: invoice.id, ...invoiceSnap.data() } as Invoice;
+      if (currentInvoice.status === 'cancelled') return false;
+
+      const stockByProduct = new Map<string, number>();
+      if (currentInvoice.status !== 'held') {
+        for (const item of currentInvoice.items) {
+          if (!item.productId) continue;
+          stockByProduct.set(
+            item.productId,
+            addStockDecimal(stockByProduct.get(item.productId) || 0, item.baseQty)
           );
         }
       }
+
+      const productRefs = Array.from(stockByProduct.keys()).map((productId) =>
+        doc(db, `tenants/${tenantId}/products`, productId)
+      );
+      const productSnaps = await Promise.all(productRefs.map((productRef) => transaction.get(productRef)));
+
+      // The invoice status, restored stock and stock movement records commit as one unit.
+      transaction.update(invoiceRef, {
+        status: 'cancelled',
+        cancelReason: safeReason,
+        updatedAt: now,
+      });
+
+      let productIndex = 0;
+      for (const [productId, quantity] of stockByProduct) {
+        const productRef = productRefs[productIndex];
+        const productSnap = productSnaps[productIndex];
+        productIndex += 1;
+        if (!productSnap.exists()) {
+          throw new Error(`Product ${productId} is no longer in inventory; cancellation was not applied.`);
+        }
+        const productData = productSnap.data();
+        const previousStock = Number.isFinite(Number(productData.currentStock))
+          ? Number(productData.currentStock)
+          : 0;
+        const nextStock = addStockDecimal(previousStock, quantity);
+        const movementId = makeId('stk');
+        const movementPayload: Omit<StockMovement, 'id'> = {
+          tenantId,
+          productId,
+          productName: String(productData.name || productId),
+          type: 'sale_cancel',
+          quantityDelta: quantity,
+          unit: (productData.unit || 'pcs') as Product['unit'],
+          previousStock,
+          newStock: nextStock,
+          reference: currentInvoice.invoiceNumber,
+          note: `Cancelled invoice stock restore: ${safeReason}`,
+          createdAt: now,
+        };
+        transaction.update(productRef, { currentStock: nextStock, updatedAt: now });
+        transaction.set(doc(db, `tenants/${tenantId}/stockMovements`, movementId), movementPayload);
+      }
+      return true;
+    });
+
+    if (cancelled) {
+      await recordAuditLog(
+        tenantId,
+        actorUid,
+        actorName,
+        'INVOICE_CANCELLED',
+        invoice.invoiceNumber,
+        `Cancelled ₹${invoice.grandTotal.toFixed(2)} — Reason: ${safeReason}`
+      );
     }
-    await recordAuditLog(
-      tenantId,
-      actorUid,
-      actorName,
-      'INVOICE_CANCELLED',
-      invoice.invoiceNumber,
-      `Cancelled ₹${invoice.grandTotal.toFixed(2)} — Reason: ${reason}`
-    );
   } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, path);
+    if (err instanceof Error && /invoice|product|cancellation/i.test(err.message)) throw err;
+    handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/invoices/${invoice.id}`);
   }
 }
 
