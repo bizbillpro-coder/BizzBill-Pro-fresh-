@@ -5,6 +5,12 @@ declare module 'jsbarcode' {
     margin?: number;
     height?: number;
     width?: number;
+    fontSize?: number;
+    textMargin?: number;
+    font?: string;
+    fontOptions?: string;
+    textAlign?: string;
+    textPosition?: string;
     lineColor?: string;
     background?: string;
   }
