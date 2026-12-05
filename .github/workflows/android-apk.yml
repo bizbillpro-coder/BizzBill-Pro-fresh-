@@ -3,7 +3,7 @@ name: BizBill Pro Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix/full-app-repair-2026-12-04]
   pull_request:
     branches: [main]
     paths:
@@ -283,10 +283,10 @@ jobs:
           for index, line in enumerate(lines):
               value = line.strip()
               if value.startswith("versionCode "):
-                  lines[index] = "    versionCode 911"
+                  lines[index] = "    versionCode 912"
                   code_count += 1
               elif value.startswith("versionName "):
-                  lines[index] = '    versionName "1.0.14"'
+                  lines[index] = '    versionName "1.0.15"'
                   name_count += 1
 
           if code_count != 1 or name_count != 1:
