@@ -645,7 +645,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
         return calculateInvoiceLineItem({
           id: item.id,
           product: prod,
-          enteredQty: patch.qty !== undefined ? Math.max(0.001, patch.qty) : item.enteredQty,
+          enteredQty: patch.qty !== undefined ? Math.max(0, patch.qty) : item.enteredQty,
           enteredUnit: item.enteredUnit,
           unitPriceOverride: patch.unitPrice !== undefined ? Math.max(0, patch.unitPrice) : item.unitPrice,
           discountPercent:
