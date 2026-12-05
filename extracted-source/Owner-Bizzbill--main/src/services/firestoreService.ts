@@ -1273,6 +1273,64 @@ export async function superAdminDeleteTenant(tenantId: string): Promise<void> {
   }
 }
 
+export async function superAdminRecordPaymentAndRenew(input: {
+  tenantId: string;
+  businessName: string;
+  planType: PlanType;
+  amount: number;
+  paymentMethod: string;
+  reference: string;
+  date: string;
+  days: number;
+}): Promise<{ paymentId: string; subscriptionEndsAt: string }> {
+  if (!Number.isFinite(input.amount) || input.amount < 0 || !Number.isSafeInteger(input.days) || input.days < 1) {
+    throw new Error('Enter a valid payment amount and subscription duration.');
+  }
+  const paymentId = makeId('subpay');
+  const now = new Date().toISOString();
+  const tenantRef = doc(db, 'tenants', input.tenantId);
+  const paymentRef = doc(db, 'subscriptionPayments', paymentId);
+
+  const subscriptionEndsAt = await runTransaction(db, async (transaction) => {
+    const tenantSnap = await transaction.get(tenantRef);
+    if (!tenantSnap.exists()) throw new Error('Client account was not found.');
+    const data = tenantSnap.data();
+    const storedExpiry = data.subscriptionExpiryAt?.toDate
+      ? data.subscriptionExpiryAt.toDate()
+      : data.subscriptionExpiryAt instanceof Date
+        ? data.subscriptionExpiryAt
+        : data.subscriptionEndsAt
+          ? toSubscriptionExpiryDate(String(data.subscriptionEndsAt))
+          : new Date();
+    const baseMs = Math.max(Date.now(), storedExpiry.getTime());
+    const adjustedMs = baseMs + input.days * 86400000;
+    const nextDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(adjustedMs));
+    const nextExpiry = toSubscriptionExpiryDate(nextDate);
+
+    transaction.set(paymentRef, stripUndefined({
+      tenantId: input.tenantId,
+      businessName: input.businessName,
+      planType: input.planType,
+      amount: input.amount,
+      paymentMethod: input.paymentMethod,
+      reference: input.reference,
+      date: input.date,
+      createdAt: now,
+    }));
+    transaction.update(tenantRef, {
+      planType: input.planType,
+      monthlyFee: input.amount,
+      planStatus: 'active',
+      subscriptionEndsAt: nextDate,
+      subscriptionExpiryAt: nextExpiry,
+      updatedAt: now,
+    });
+    return nextDate;
+  });
+
+  return { paymentId, subscriptionEndsAt };
+}
+
 export async function superAdminRecordPayment(
   payment: Omit<SubscriptionPayment, 'id' | 'createdAt'>
 ): Promise<string> {
