@@ -112,7 +112,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
 
   // Stock Adjustment modal
   const [adjustTarget, setAdjustTarget] = useState<Product | null>(null);
-  const [adjustDelta, setAdjustDelta] = useState('0');
+  const [adjustDelta, setAdjustDelta] = useState('');
   const [adjustNote, setAdjustNote] = useState('');
 
   // Dedicated Barcode Label Printing Studio modal (single or multi-product batch)
@@ -477,7 +477,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
         `Delta ${delta > 0 ? '+' : ''}${delta} ${adjustTarget.unit} (${adjustNote || 'Manual'})`
       );
       setAdjustTarget(null);
-      setAdjustDelta('0');
+      setAdjustDelta('');
       setAdjustNote('');
     } finally {
       setSaving(false);
