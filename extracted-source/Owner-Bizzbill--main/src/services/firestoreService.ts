@@ -698,8 +698,7 @@ export async function collectInvoicePayment(
       const newBalance = roundMoney(Math.max(0, currentBalance - appliedAmount));
       const newStatus: Invoice['status'] = newBalance <= 0 ? 'paid' : 'partial';
 
-      let customerSnap = null;
-      if (customerRef) customerSnap = await transaction.get(customerRef);
+      const customerSnap = customerRef ? await transaction.get(customerRef) : null;
 
       // All reads finish before writes: invoice and customer ledger settle atomically.
       transaction.update(invoiceRef, {
