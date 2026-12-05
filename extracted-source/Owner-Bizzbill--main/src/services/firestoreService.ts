@@ -429,92 +429,151 @@ export async function createInvoiceWithStockUpdate(
   customer: Customer | undefined,
   actorUid: string
 ): Promise<Invoice> {
-  const id = makeId('inv');
+  // A stable invoice document ID makes a retried checkout idempotent.
+  const idempotencyKey = invoiceInput.idempotencyKey || makeId('idem');
+  const safeIdempotencyKey = idempotencyKey.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 120) || makeId('idem');
+  const id = `inv_${safeIdempotencyKey}`;
   const now = new Date().toISOString();
   const fullInvoice: Invoice = {
     ...invoiceInput,
     id,
+    idempotencyKey,
     createdAt: now,
     updatedAt: now,
   };
-
-  const { id: _ignoreId, ...rawFirestoreData } = fullInvoice;
-  const firestoreData = stripUndefined(rawFirestoreData);
   const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
 
+  // Aggregate repeated product lines so one product is only adjusted once per invoice.
+  const stockByProduct = new Map<string, { quantity: number; methods: Set<string> }>();
+  for (const item of fullInvoice.items) {
+    if (!item.productId || fullInvoice.status === 'held') continue;
+    const current = stockByProduct.get(item.productId) || { quantity: 0, methods: new Set<string>() };
+    current.quantity = addStockDecimal(current.quantity, item.baseQty);
+    current.methods.add(item.measurementMethod);
+    stockByProduct.set(item.productId, current);
+  }
+
   if (isOffline) {
+    // Temporary offline numbers are unique across multiple devices/cashiers. The
+    // server assigns the sequential invoice number when the outbox is synchronized.
+    const offlineInvoice = fullInvoice.status === 'held'
+      ? fullInvoice
+      : { ...fullInvoice, invoiceNumber: `${tenant.invoicePrefix}-OFF-${Date.now()}` };
+    const { id: _ignoredId, ...offlinePayload } = offlineInvoice;
     await enqueueOfflineSync({
-      id: fullInvoice.idempotencyKey,
+      id: idempotencyKey,
       tenantId: tenant.id,
       collection: 'invoices',
       docId: id,
       operation: 'set',
-      payload: stripUndefined({ ...firestoreData, offlineCreated: true }),
+      payload: stripUndefined({ ...offlinePayload, offlineCreated: true }),
       createdAt: now,
       retries: 0,
     });
-    // Queue stock updates offline as well
-    for (const item of fullInvoice.items) {
-      const prod = products.find((p) => p.id === item.productId);
-      if (prod && fullInvoice.status !== 'held') {
-        await adjustProductStock(
-          tenant.id,
-          prod,
-          -item.baseQty,
-          'sale',
-          fullInvoice.invoiceNumber,
-          `Offline POS sale (${item.measurementMethod})`
-        );
-      }
+
+    for (const [productId, aggregate] of stockByProduct) {
+      const product = products.find((candidate) => candidate.id === productId);
+      if (!product) continue;
+      await adjustProductStock(
+        tenant.id,
+        product,
+        -aggregate.quantity,
+        'sale',
+        offlineInvoice.invoiceNumber,
+        `Offline POS sale (${Array.from(aggregate.methods).join(', ')})`
+      );
     }
-    return { ...fullInvoice, offlineCreated: true };
+    return { ...offlineInvoice, offlineCreated: true };
   }
 
-  try {
-    await setDoc(doc(db, `tenants/${tenant.id}/invoices`, id), firestoreData);
+  const tenantRef = doc(db, 'tenants', tenant.id);
+  const invoiceRef = doc(db, `tenants/${tenant.id}/invoices`, id);
+  const result = await runTransaction(db, async (transaction) => {
+    // If this checkout already committed, return it without touching stock or ledgers again.
+    const existingInvoiceSnap = await transaction.get(invoiceRef);
+    if (existingInvoiceSnap.exists()) {
+      return { invoice: { id, ...(existingInvoiceSnap.data() as Omit<Invoice, 'id'>) } as Invoice, created: false };
+    }
 
-    // Increment invoice counter
-    await updateDoc(doc(db, 'tenants', tenant.id), {
-      invoiceCounter: (tenant.invoiceCounter || 1001) + 1,
-      updatedAt: now,
-    });
+    const tenantSnap = await transaction.get(tenantRef);
+    if (!tenantSnap.exists()) throw new Error('Shop settings could not be loaded. Refresh and try again.');
+    const tenantData = tenantSnap.data();
+    const currentCounter = Number.isSafeInteger(tenantData.invoiceCounter) && tenantData.invoiceCounter > 0
+      ? tenantData.invoiceCounter
+      : 1001;
+    const invoiceNumber = fullInvoice.status === 'held'
+      ? fullInvoice.invoiceNumber
+      : `${tenantData.invoicePrefix || tenant.invoicePrefix}-${currentCounter}`;
+    const committedInvoice: Invoice = { ...fullInvoice, invoiceNumber };
 
-    // Deduct stock in decimal precision for finalized bills (not held)
+    const productRefs = Array.from(stockByProduct.keys()).map((productId) =>
+      doc(db, `tenants/${tenant.id}/products`, productId)
+    );
+    const productSnaps = await Promise.all(productRefs.map((productRef) => transaction.get(productRef)));
+    const customerRef = customer && fullInvoice.status !== 'held'
+      ? doc(db, `tenants/${tenant.id}/customers`, customer.id)
+      : null;
+    const customerSnap = customerRef ? await transaction.get(customerRef) : null;
+
+    // All reads are complete. The invoice, counter, stock and customer ledger now
+    // commit together, preventing partial invoices and concurrent counter clashes.
+    const { id: _ignoredId, ...invoicePayload } = committedInvoice;
+    transaction.set(invoiceRef, stripUndefined(invoicePayload));
+
     if (fullInvoice.status !== 'held') {
-      for (const item of fullInvoice.items) {
-        const prod = products.find((p) => p.id === item.productId);
-        if (prod) {
-          await adjustProductStock(
-            tenant.id,
-            prod,
-            -item.baseQty,
-            'sale',
-            fullInvoice.invoiceNumber,
-            `POS sale (${item.measurementMethod})`
-          );
+      transaction.update(tenantRef, {
+        invoiceCounter: currentCounter + 1,
+        updatedAt: now,
+      });
+
+      let productIndex = 0;
+      for (const [productId, aggregate] of stockByProduct) {
+        const productSnap = productSnaps[productIndex++];
+        if (!productSnap.exists()) {
+          throw new Error(`Product ${productId} is no longer in this shop's inventory. Refresh the bill and try again.`);
         }
+        const productData = productSnap.data();
+        const previousStock = Number.isFinite(Number(productData.currentStock))
+          ? Number(productData.currentStock)
+          : 0;
+        const nextStock = deductStockDecimal(previousStock, aggregate.quantity);
+        const movementId = makeId('stk');
+        const movementPayload: Omit<StockMovement, 'id'> = {
+          tenantId: tenant.id,
+          productId,
+          productName: String(productData.name || productId),
+          type: 'sale',
+          quantityDelta: -aggregate.quantity,
+          unit: (productData.unit || 'pcs') as Product['unit'],
+          previousStock,
+          newStock: nextStock,
+          reference: committedInvoice.invoiceNumber,
+          note: `POS sale (${Array.from(aggregate.methods).join(', ')})`,
+          createdAt: now,
+        };
+        transaction.update(productRefs[productIndex - 1], { currentStock: nextStock, updatedAt: now });
+        transaction.set(doc(db, `tenants/${tenant.id}/stockMovements`, movementId), movementPayload);
       }
 
-      // Update customer ledger & outstanding balance
-      if (customer) {
-        const newOutstanding = roundMoney(customer.outstandingBalance + fullInvoice.balanceDue);
-        const newTotalPurchases = roundMoney(customer.totalPurchases + fullInvoice.grandTotal);
-        const ledger = [
-          {
-            id: makeId('led'),
-            date: fullInvoice.date,
-            type: 'invoice' as const,
-            reference: fullInvoice.invoiceNumber,
-            debit: fullInvoice.grandTotal,
-            credit: fullInvoice.amountPaid,
-            balanceAfter: newOutstanding,
-            method: fullInvoice.paymentMethod,
-            note: fullInvoice.balanceDue > 0 ? 'Credit / Partial Sale' : 'Paid Invoice',
-          },
-          ...(customer.ledger || []),
-        ].slice(0, 190);
-
-        await updateDoc(doc(db, `tenants/${tenant.id}/customers`, customer.id), {
+      if (customerRef && customerSnap) {
+        if (!customerSnap.exists()) {
+          throw new Error('The selected customer no longer exists. Refresh the customer list and try again.');
+        }
+        const customerData = customerSnap.data();
+        const newOutstanding = roundMoney(Number(customerData.outstandingBalance || 0) + committedInvoice.balanceDue);
+        const newTotalPurchases = roundMoney(Number(customerData.totalPurchases || 0) + committedInvoice.grandTotal);
+        const ledger = [{
+          id: makeId('led'),
+          date: committedInvoice.date,
+          type: 'invoice' as const,
+          reference: committedInvoice.invoiceNumber,
+          debit: committedInvoice.grandTotal,
+          credit: committedInvoice.amountPaid,
+          balanceAfter: newOutstanding,
+          method: committedInvoice.paymentMethod,
+          note: committedInvoice.balanceDue > 0 ? 'Credit / Partial Sale' : 'Paid Invoice',
+        }, ...((customerData.ledger || []) as Customer['ledger'])].slice(0, 190);
+        transaction.update(customerRef, {
           outstandingBalance: newOutstanding,
           totalPurchases: newTotalPurchases,
           ledger,
@@ -523,19 +582,20 @@ export async function createInvoiceWithStockUpdate(
       }
     }
 
+    return { invoice: committedInvoice, created: true };
+  });
+
+  if (result.created) {
     await recordAuditLog(
       tenant.id,
       actorUid,
       fullInvoice.cashierName,
       fullInvoice.status === 'held' ? 'INVOICE_HELD' : 'INVOICE_CREATED',
-      fullInvoice.invoiceNumber,
-      `Total ₹${fullInvoice.grandTotal.toFixed(2)} (${fullInvoice.paymentMethod.toUpperCase()}) · ${fullInvoice.items.length} items`
+      result.invoice.invoiceNumber,
+      `Total ₹${result.invoice.grandTotal.toFixed(2)} (${result.invoice.paymentMethod.toUpperCase()}) · ${result.invoice.items.length} items`
     );
-
-    return fullInvoice;
-  } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, `tenants/${tenant.id}/invoices/${id}`);
   }
+  return result.invoice;
 }
 
 export async function cancelInvoiceWithStockRestore(
