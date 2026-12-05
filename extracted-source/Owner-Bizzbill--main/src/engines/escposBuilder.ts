@@ -690,9 +690,9 @@ export async function buildInvoiceEscPosBytes(
     }
   } else {
     // 80mm wide format (48 or 64 cols)
-    const amtCol = 9;
-    const rateCol = 8;
-    const qtyCol = 7;
+    const amtCol = 10;
+    const rateCol = 9;
+    const qtyCol = 8;
     const serialCol = 2;
     const nameCol = Math.max(10, enc.cols - amtCol - rateCol - qtyCol - serialCol - (itemGridVertical ? 12 : 4));
     const padR = (s: string, len: number) => fitThermalText(s, len, 'left');
