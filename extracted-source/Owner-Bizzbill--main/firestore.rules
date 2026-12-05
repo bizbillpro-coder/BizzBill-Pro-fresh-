@@ -532,7 +532,16 @@ service cloud.firestore {
               'cancelReason', 'notes', 'items', 'subtotal', 'itemDiscountTotal',
               'billDiscount', 'taxableTotal', 'cgstTotal', 'sgstTotal', 'igstTotal',
               'taxTotal', 'grandTotal', 'estimatedCost', 'estimatedProfit', 'updatedAt'
-            ])
+            ]) &&
+            // Billing permission alone must not allow direct edits to saved invoice prices
+            // or discounts through a modified client / developer console.
+            (!incoming().diff(existing()).affectedKeys().hasAny([
+              'items', 'subtotal', 'taxableTotal', 'cgstTotal', 'sgstTotal', 'igstTotal',
+              'taxTotal', 'grandTotal', 'estimatedCost', 'estimatedProfit'
+            ]) || hasPermission(tenantId, 'modifyPrices')) &&
+            (!incoming().diff(existing()).affectedKeys().hasAny([
+              'items', 'itemDiscountTotal', 'billDiscount'
+            ]) || hasPermission(tenantId, 'applyDiscounts'))
           ));
         allow delete: if isSuperAdmin() && isValidId(tenantId) && isValidId(invoiceId);
       }
