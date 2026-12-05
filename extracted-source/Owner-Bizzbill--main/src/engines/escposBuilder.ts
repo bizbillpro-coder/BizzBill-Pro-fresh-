@@ -632,71 +632,62 @@ export async function buildInvoiceEscPosBytes(
   enc.rule('single');
 
   // 4. Itemized Table (Tailored cleanly for 58mm vs 80mm so zero clipping/overlapping ever happens)
+  const itemGridHorizontal = cfg.itemGridHorizontalLines === true;
+  const itemGridVertical = cfg.itemGridVerticalLines === true;
   if (is58) {
-    enc.bold(true).leftRight('ITEM / QTY x RATE', 'AMOUNT').bold(false);
-    enc.rule('single');
+    enc.bold(true).line(itemGridVertical ? 'ITEM / QTY x RATE | AMOUNT' : 'ITEM / QTY x RATE     AMOUNT').bold(false);
+    if (itemGridHorizontal) enc.rule('single');
     for (const item of invoice.items) {
       enc.bold(true).wrapped(item.productName).bold(false);
       const qtyRate = `${formatQty(item.enteredQty, item.enteredUnit)} x ${formatNum(item.unitPrice)}/${item.baseUnit.toUpperCase()}`;
-      enc.leftRight(` ${qtyRate}`, formatNum(item.lineTotal));
+      enc.line(itemGridVertical ? ` ${qtyRate} | ${formatNum(item.lineTotal)}` : ` ${qtyRate}   ${formatNum(item.lineTotal)}`);
       const metaBits: string[] = [];
       if (cfg.showHsn && item.hsn) metaBits.push(`HSN:${item.hsn}`);
       if (item.gstRate > 0) metaBits.push(`GST ${item.gstRate}%`);
       if (item.discountAmount > 0) metaBits.push(`Disc -${formatNum(item.discountAmount)}`);
-      if (cfg.showWeightMethodTag && item.measurementMethod !== 'standard') {
-        metaBits.push(MEASUREMENT_SHORT[item.measurementMethod] || item.measurementMethod);
-      }
-      if (metaBits.length > 0) {
-        enc.wrapped(` ${metaBits.join(' | ')}`);
-      }
+      if (cfg.showWeightMethodTag && item.measurementMethod !== 'standard') metaBits.push(MEASUREMENT_SHORT[item.measurementMethod] || item.measurementMethod);
+      if (metaBits.length > 0) enc.wrapped(` ${metaBits.join(' | ')}`);
+      if (itemGridHorizontal) enc.rule('single');
     }
   } else {
     // 80mm wide format (48 or 64 cols)
     const amtCol = 10;
     const rateCol = 10;
     const qtyCol = 9;
-    const nameCol = Math.max(15, enc.cols - amtCol - rateCol - qtyCol - 3);
-
+    const nameCol = Math.max(15, enc.cols - amtCol - rateCol - qtyCol - (itemGridVertical ? 6 : 3));
     const padR = (s: string, len: number) => fitThermalText(s, len, 'left');
     const padL = (s: string, len: number) => fitThermalText(s, len, 'right');
+    const columnSeparator = itemGridVertical ? ' | ' : ' ';
 
-    enc
-      .bold(true)
-      .line(
-        `${padR('ITEM', nameCol)} ${padL('QTY', qtyCol)} ${padL('RATE', rateCol)} ${padL('AMOUNT', amtCol)}`
-      )
-      .bold(false);
-    enc.rule('single');
+    enc.bold(true).line(
+      [padR('ITEM', nameCol), padL('QTY', qtyCol), padL('RATE', rateCol), padL('AMOUNT', amtCol)].join(columnSeparator)
+    ).bold(false);
+    if (itemGridHorizontal) enc.rule('single');
 
     for (const item of invoice.items) {
       const nameLines = wrapText(item.productName, nameCol);
       const qtyStr = formatQty(item.enteredQty, item.enteredUnit);
       const rateStr = formatNum(item.unitPrice);
       const amtStr = formatNum(item.lineTotal);
-
-      // First line carries item name line 1 + Qty + Rate + Amount
       enc.line(
-        `${padR(nameLines[0] || item.productName, nameCol)} ${padL(qtyStr, qtyCol)} ${padL(rateStr, rateCol)} ${padL(amtStr, amtCol)}`
+        [padR(nameLines[0] || item.productName, nameCol), padL(qtyStr, qtyCol), padL(rateStr, rateCol), padL(amtStr, amtCol)].join(columnSeparator)
       );
-      // Additional wrapped product name lines
       for (let i = 1; i < nameLines.length; i++) {
-        enc.line(nameLines[i]);
+        enc.line(itemGridVertical
+          ? [padR(nameLines[i], nameCol), padL('', qtyCol), padL('', rateCol), padL('', amtCol)].join(columnSeparator)
+          : nameLines[i]);
       }
-
       const metaBits: string[] = [];
       if (cfg.showHsn && item.hsn) metaBits.push(`HSN:${item.hsn}`);
       if (item.gstRate > 0) metaBits.push(`GST ${item.gstRate}%`);
       if (item.discountAmount > 0) metaBits.push(`Disc -${formatNum(item.discountAmount)}`);
-      if (cfg.showWeightMethodTag && item.measurementMethod !== 'standard') {
-        metaBits.push(MEASUREMENT_SHORT[item.measurementMethod] || item.measurementMethod);
-      }
-      if (metaBits.length > 0) {
-        enc.wrapped(`  ${metaBits.join(' | ')}`);
-      }
+      if (cfg.showWeightMethodTag && item.measurementMethod !== 'standard') metaBits.push(MEASUREMENT_SHORT[item.measurementMethod] || item.measurementMethod);
+      if (metaBits.length > 0) enc.wrapped(`  ${metaBits.join(' | ')}`);
+      if (itemGridHorizontal) enc.rule('single');
     }
   }
 
-  enc.rule('single');
+  if (!itemGridHorizontal) enc.rule('single');
 
   // 5. Totals, Discounts & GST Breakup
   enc.leftRight(`Subtotal (${invoice.items.length} items)`, formatRs(invoice.subtotal));
