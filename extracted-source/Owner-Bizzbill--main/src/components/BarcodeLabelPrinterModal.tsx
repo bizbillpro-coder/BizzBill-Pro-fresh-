@@ -125,20 +125,47 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
   const [numericDrafts, setNumericDrafts] = useState<Record<string, string>>({});
   const setNumericDraft = (key: string, raw: string) => {
     setNumericDrafts((prev) => ({ ...prev, [key]: raw }));
-    if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
-      if (key.startsWith('cfg:')) {
-        const field = key.slice(4) as 'labelWidthMm' | 'labelHeightMm' | 'columns' | 'horizontalGapMm' | 'darkness';
-        setCfg((prev) => ({ ...prev, preset: 'custom', [field]: Number(raw) }));
-      } else if (key.startsWith('copies:')) {
-        const value = Number(raw);
-        if (Number.isInteger(value) && value >= 0 && value <= 2000) {
-          const productId = key.slice(7);
-          setQueue((prev) => prev.map((item) => item.product.id === productId ? { ...item, copies: value } : item));
-        }
+    if (raw.trim() === '' || !Number.isFinite(Number(raw))) return;
+
+    const value = Number(raw);
+    if (key.startsWith('cfg:')) {
+      const field = key.slice(4) as 'labelWidthMm' | 'labelHeightMm' | 'columns' | 'horizontalGapMm' | 'darkness';
+      const limits: Record<typeof field, { min: number; max: number; integer?: boolean }> = {
+        labelWidthMm: { min: 20, max: 150 },
+        labelHeightMm: { min: 12, max: 120 },
+        columns: { min: 1, max: 5, integer: true },
+        horizontalGapMm: { min: 0, max: 15 },
+        darkness: { min: 1, max: 15, integer: true },
+      };
+      const limit = limits[field];
+      if (value >= limit.min && value <= limit.max && (!limit.integer || Number.isInteger(value))) {
+        setCfg((prev) => ({ ...prev, preset: 'custom', [field]: value }));
+      }
+    } else if (key.startsWith('copies:')) {
+      if (Number.isInteger(value) && value >= 0 && value <= 2000) {
+        const productId = key.slice(7);
+        setQueue((prev) => prev.map((item) => item.product.id === productId ? { ...item, copies: value } : item));
       }
     }
   };
-  const hasInvalidNumericDrafts = () => Object.values(numericDrafts).some((raw) => raw.trim() === '' || !Number.isFinite(Number(raw)));
+  const hasInvalidNumericDrafts = () => Object.entries(numericDrafts).some(([key, raw]) => {
+    if (raw.trim() === '' || !Number.isFinite(Number(raw))) return true;
+    const value = Number(raw);
+    if (key.startsWith('copies:')) return !Number.isInteger(value) || value < 0 || value > 2000;
+    if (key.startsWith('cfg:')) {
+      const field = key.slice(4);
+      const limits: Record<string, { min: number; max: number; integer?: boolean }> = {
+        labelWidthMm: { min: 20, max: 150 },
+        labelHeightMm: { min: 12, max: 120 },
+        columns: { min: 1, max: 5, integer: true },
+        horizontalGapMm: { min: 0, max: 15 },
+        darkness: { min: 1, max: 15, integer: true },
+      };
+      const limit = limits[field];
+      return !limit || value < limit.min || value > limit.max || Boolean(limit.integer && !Number.isInteger(value));
+    }
+    return true;
+  });
   const [queue, setQueue] = useState<LabelQueueItem[]>(() => {
     if (initialProduct) return [{ product: initialProduct, copies: 10 }];
     if (products.length > 0) return [{ product: products[0], copies: 10 }];
