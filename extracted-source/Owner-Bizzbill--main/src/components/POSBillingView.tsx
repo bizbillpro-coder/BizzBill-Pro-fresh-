@@ -1168,7 +1168,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                           }
                         }}
                         onBlur={() => {
-                          if ((cartNumericDrafts[`${item.id}:qty`] ?? '').trim() === '') {
+                          if (Object.prototype.hasOwnProperty.call(cartNumericDrafts, `${item.id}:qty`) && cartNumericDrafts[`${item.id}:qty`].trim() === '') {
                             updateCartItem(item.id, { qty: 0 });
                           }
                           clearCartNumericDraft(`${item.id}:qty`);
@@ -1192,7 +1192,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                           }
                         }}
                         onBlur={() => {
-                          if ((cartNumericDrafts[`${item.id}:price`] ?? '').trim() === '') {
+                          if (Object.prototype.hasOwnProperty.call(cartNumericDrafts, `${item.id}:price`) && cartNumericDrafts[`${item.id}:price`].trim() === '') {
                             updateCartItem(item.id, { unitPrice: 0 });
                           }
                           clearCartNumericDraft(`${item.id}:price`);
@@ -1217,7 +1217,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                           }
                         }}
                         onBlur={() => {
-                          if ((cartNumericDrafts[`${item.id}:discount`] ?? '').trim() === '') {
+                          if (Object.prototype.hasOwnProperty.call(cartNumericDrafts, `${item.id}:discount`) && cartNumericDrafts[`${item.id}:discount`].trim() === '') {
                             updateCartItem(item.id, { discountPercent: 0 });
                           }
                           clearCartNumericDraft(`${item.id}:discount`);
