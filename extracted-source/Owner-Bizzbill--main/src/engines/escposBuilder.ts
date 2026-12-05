@@ -641,9 +641,12 @@ export async function buildInvoiceEscPosBytes(
 
   // 3. Invoice Meta & Customer Details
   const formattedDate = formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat);
-  const formattedTime = new Date(invoice.createdAt).toLocaleTimeString('en-IN', {
-    timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
-  });
+  const invoiceCreatedAt = invoice.createdAt ? new Date(invoice.createdAt) : null;
+  const formattedTime = invoiceCreatedAt && Number.isFinite(invoiceCreatedAt.getTime())
+    ? invoiceCreatedAt.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
+      })
+    : '—';
   enc.bold(true).leftRight(`Bill: ${invoice.invoiceNumber}`, formattedDate).bold(false);
   enc.leftRight('Time:', formattedTime);
 
