@@ -72,6 +72,7 @@ import {
   checkIsSuperAdmin,
   normalizeTenant,
   syncOfflineOutbox,
+  toSubscriptionExpiryDate,
   updateTenantSettings,
 } from './services/firestoreService';
 import {
@@ -804,11 +805,21 @@ export default function App() {
     );
   }
 
+  // Enforce date expiry in the app shell as well as Firestore rules. Legacy tenants
+  // without the new timestamp are evaluated from their existing YYYY-MM-DD expiry.
+  const effectiveExpiryMs = tenant.subscriptionExpiryAt instanceof Date
+    ? tenant.subscriptionExpiryAt.getTime()
+    : tenant.subscriptionEndsAt
+      ? toSubscriptionExpiryDate(tenant.subscriptionEndsAt).getTime()
+      : Number.POSITIVE_INFINITY;
+  const subscriptionDateExpired = effectiveExpiryMs <= Date.now();
+
   // Suspended / Inactive / Expired tenant lockout notice (except for Super Admin)
   if (
     (tenant.planStatus === 'suspended' ||
       tenant.planStatus === 'expired' ||
-      tenant.planStatus === 'inactive') &&
+      tenant.planStatus === 'inactive' ||
+      subscriptionDateExpired) &&
     !isSuperAdmin
   ) {
     return (
@@ -823,7 +834,7 @@ export default function App() {
               : 'Subscription Expired'}
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            Your workspace <strong>{tenant.businessName}</strong> is currently {tenant.planStatus}.
+            Your workspace <strong>{tenant.businessName}</strong> is currently {subscriptionDateExpired ? 'expired' : tenant.planStatus}.
             Please contact your BizBill Pro administrator to renew or reactivate access.
           </p>
           <button
