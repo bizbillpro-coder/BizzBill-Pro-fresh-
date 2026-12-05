@@ -451,6 +451,15 @@ service cloud.firestore {
             'receiptConfig', 'printerConfig', 'scaleConfig', 'barcodeScaleRules', 'regionalConfig',
             'customRoles', 'updatedAt'
           ])
+        ) || (
+          // Staff billing accounts may advance the invoice counter by exactly one
+          // during the atomic POS transaction; no other tenant setting is writable.
+          isTenantOperational(tenantId) &&
+          hasPermission(tenantId, 'billing') &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['invoiceCounter', 'updatedAt']) &&
+          incoming().invoiceCounter == ((existing().invoiceCounter is int) ? existing().invoiceCounter + 1 : 1002)
         )
       );
       allow delete: if isSuperAdmin() && isValidId(tenantId);
