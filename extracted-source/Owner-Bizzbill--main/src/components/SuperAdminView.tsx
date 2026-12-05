@@ -95,6 +95,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   const [customPayPrice, setCustomPayPrice] = useState('');
   const [customPayDays, setCustomPayDays] = useState('');
   const [payError, setPayError] = useState('');
+  const [savingPayment, setSavingPayment] = useState(false);
   const [planPrices, setPlanPrices] = useState(DEFAULT_PLAN_PRICES);
   const [showPricing, setShowPricing] = useState(false);
   const [savingPricing, setSavingPricing] = useState(false);
@@ -384,21 +385,28 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
       return;
     }
     setPayError('');
-    await superAdminRecordPaymentAndRenew({
-      tenantId: payTarget.id,
-      businessName: payTarget.businessName,
-      planType: payPlan,
-      amount,
-      paymentMethod: 'UPI / Bank',
-      reference: payRef || `SUB-${Date.now().toString().slice(-5)}`,
-      date: getTodayIST(),
-      days,
-    });
-    setPayTarget(null);
-    setPayRef('');
-    setCustomPayPrice('');
-    setCustomPayDays('');
-    onRefresh();
+    setSavingPayment(true);
+    try {
+      await superAdminRecordPaymentAndRenew({
+        tenantId: payTarget.id,
+        businessName: payTarget.businessName,
+        planType: payPlan,
+        amount,
+        paymentMethod: 'UPI / Bank',
+        reference: payRef || `SUB-${Date.now().toString().slice(-5)}`,
+        date: getTodayIST(),
+        days,
+      });
+      setPayTarget(null);
+      setPayRef('');
+      setCustomPayPrice('');
+      setCustomPayDays('');
+      onRefresh();
+    } catch (error) {
+      setPayError(error instanceof Error ? error.message : 'Unable to record payment and renew the subscription.');
+    } finally {
+      setSavingPayment(false);
+    }
   };
 
   const handleConfirmDelete = async () => {
@@ -993,16 +1001,18 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
               <button
                 type="button"
                 onClick={() => setPayTarget(null)}
-                className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700"
+                disabled={savingPayment}
+                className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => void handleRecordPayment()}
-                className="px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold"
+                disabled={savingPayment}
+                className="px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold disabled:opacity-50"
               >
-                Save & Extend Plan
+                {savingPayment ? 'Saving…' : 'Save & Extend Plan'}
               </button>
             </div>
           </div>
