@@ -21,6 +21,7 @@ import {
   superAdminCreateTenant,
   superAdminDeleteTenant,
   superAdminRecordPayment,
+  superAdminRecordPaymentAndRenew,
   superAdminUpdateTenant,
   toSubscriptionExpiryDate,
 } from '../services/firestoreService';
@@ -384,7 +385,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
       return;
     }
     setPayError('');
-    await superAdminRecordPayment({
+    await superAdminRecordPaymentAndRenew({
       tenantId: payTarget.id,
       businessName: payTarget.businessName,
       planType: payPlan,
@@ -392,12 +393,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
       paymentMethod: 'UPI / Bank',
       reference: payRef || `SUB-${Date.now().toString().slice(-5)}`,
       date: getTodayIST(),
-    });
-    await handleAdjustSubscriptionDays(payTarget, days);
-    await superAdminUpdateTenant(payTarget.id, {
-      planType: payPlan,
-      monthlyFee: amount,
-      planStatus: 'active',
+      days,
     });
     setPayTarget(null);
     setPayRef('');
