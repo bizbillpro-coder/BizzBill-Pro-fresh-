@@ -20,7 +20,6 @@ import { db, FIREBASE_PROJECT_ID, normalizeClientUserId } from '../lib/firebase'
 import {
   superAdminCreateTenant,
   superAdminDeleteTenant,
-  superAdminRecordPayment,
   superAdminRecordPaymentAndRenew,
   superAdminUpdateTenant,
   toSubscriptionExpiryDate,
