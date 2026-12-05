@@ -143,6 +143,27 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
       return next;
     });
 
+  const readNumericDraft = (key: string, fallback: number) => {
+    const raw = cartNumericDrafts[key];
+    return raw === undefined ? fallback : raw.trim() === '' ? NaN : Number(raw);
+  };
+
+  const clearNumericDrafts = (...keys: string[]) =>
+    setCartNumericDrafts((prev) => {
+      const next = { ...prev };
+      keys.forEach((key) => delete next[key]);
+      return next;
+    });
+
+  const hasInvalidPaymentDraft = () => {
+    const numericKeys = ['billDiscount', 'amountPaid', ...splits.map((_, index) => `split:${index}`)];
+    return numericKeys.some((key) => {
+      if (!Object.prototype.hasOwnProperty.call(cartNumericDrafts, key)) return false;
+      const raw = cartNumericDrafts[key].trim();
+      return raw === '' || !Number.isFinite(Number(raw)) || Number(raw) < 0;
+    });
+  };
+
   // Completed Invoice Receipt Preview
   const [completedInvoice, setCompletedInvoice] = useState<Invoice | null>(null);
 
@@ -664,6 +685,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     if (cart.length === 0) return;
     // Reuse this key for retries inside the same checkout; a reopened checkout gets a new key.
     checkoutIdempotencyKeyRef.current = makeId('idem');
+    clearNumericDrafts('billDiscount', 'amountPaid', ...splits.map((_, index) => `split:${index}`));
     setPaymentMethod('cash');
     setAmountPaid(totals.grandTotal);
     setSplits([
@@ -762,14 +784,30 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
 
   const finalizeSale = async () => {
     if (cart.length === 0) return;
+    if (hasInvalidPaymentDraft()) {
+      showNotice('Complete or correct the empty/invalid discount and payment amount fields before saving.', 'err');
+      return;
+    }
     if (cart.some((item) => !Number.isFinite(item.enteredQty) || item.enteredQty <= 0)) {
       showNotice('One or more item quantities are empty or invalid. Enter a quantity before completing the bill.', 'err');
       return;
     }
 
+    const currentAmountPaid = readNumericDraft('amountPaid', amountPaid);
+    const currentBillDiscount = readNumericDraft('billDiscount', billDiscount);
+    const currentSplits = splits.map((split, index) => ({
+      ...split,
+      amount: readNumericDraft(`split:${index}`, split.amount),
+    }));
+    if (!Number.isFinite(currentBillDiscount) || currentBillDiscount < 0 ||
+        !Number.isFinite(currentAmountPaid) || currentAmountPaid < 0 ||
+        currentSplits.some((split) => !Number.isFinite(split.amount) || split.amount < 0)) {
+      showNotice('Enter valid non-negative values for discount and payment amounts.', 'err');
+      return;
+    }
     const usesUpi =
       paymentMethod === 'upi' ||
-      (paymentMethod === 'split' && splits.some((s) => s.method === 'upi' && s.amount > 0));
+      (paymentMethod === 'split' && currentSplits.some((s) => s.method === 'upi' && s.amount > 0));
     if (usesUpi && !upiConfirmedManually) {
       showNotice(
         'Please verify UPI payment receipt on your phone/soundbox and check the confirmation box before completing.',
@@ -778,17 +816,17 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
       return;
     }
 
-    let finalPaid = amountPaid;
+    let finalPaid = currentAmountPaid;
     let finalSplits: PaymentSplit[] = [];
 
     if (paymentMethod === 'credit') {
       finalPaid = 0;
       finalSplits = [{ method: 'credit', amount: totals.grandTotal }];
     } else if (paymentMethod === 'split') {
-      finalSplits = splits.filter((s) => s.amount > 0);
+      finalSplits = currentSplits.filter((s) => s.amount > 0);
       finalPaid = roundMoney(finalSplits.reduce((acc, s) => acc + s.amount, 0));
     } else {
-      finalPaid = roundMoney(Math.max(0, Math.min(totals.grandTotal, amountPaid)));
+      finalPaid = roundMoney(Math.max(0, Math.min(totals.grandTotal, currentAmountPaid)));
       finalSplits = [{ method: paymentMethod, amount: finalPaid }];
     }
 
@@ -997,15 +1035,15 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                 key={p.id}
                 type="button"
                 onClick={() => handleProductClick(p)}
-                className="min-w-0 text-left rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-1.5 py-1 hover:border-emerald-500 dark:hover:border-emerald-500 transition flex flex-col justify-center gap-0.5 min-h-[54px]"
+                className="min-w-0 text-left rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-1 py-0.5 hover:border-emerald-500 dark:hover:border-emerald-500 transition flex flex-col justify-center gap-0 min-h-[42px]"
               >
-                <span className="text-[10px] font-semibold text-slate-900 dark:text-white leading-tight truncate">
+                <span className="text-[9px] font-semibold text-slate-900 dark:text-white leading-tight truncate">
                   {p.name}
                 </span>
-                <span className="text-[9px] text-slate-500 dark:text-slate-400 truncate leading-tight">
+                <span className="text-[8px] text-slate-500 dark:text-slate-400 truncate leading-tight">
                   {p.brand || '—'}
                 </span>
-                <span className="text-[10px] font-bold font-mono-tabular text-slate-900 dark:text-white truncate leading-tight">
+                <span className="text-[9px] font-bold font-mono-tabular text-slate-900 dark:text-white truncate leading-tight">
                   {formatINR(p.sellingPrice)}/{p.unit}
                 </span>
               </button>
@@ -1256,8 +1294,12 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                 min="0"
                 step="1"
                 disabled={!permissions.applyDiscounts}
-                value={billDiscount || ''}
-                onChange={(e) => setBillDiscount(e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)))}
+                value={cartNumericDrafts.billDiscount ?? (billDiscount ? String(billDiscount) : '')}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setCartNumericDraft('billDiscount', raw);
+                  if (raw.trim() !== '' && Number.isFinite(Number(raw))) setBillDiscount(Math.max(0, Number(raw)));
+                }}
                 className="w-24 text-right rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-900 dark:text-white disabled:opacity-50"
               />
             </div>
@@ -1879,8 +1921,12 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                     step="0.01"
                     min="0"
                     max={totals.grandTotal}
-                    value={amountPaid || ''}
-                    onChange={(e) => setAmountPaid(e.target.value === '' ? 0 : Number(e.target.value))}
+                    value={cartNumericDrafts.amountPaid ?? (amountPaid ? String(amountPaid) : '')}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setCartNumericDraft('amountPaid', raw);
+                      if (raw.trim() !== '' && Number.isFinite(Number(raw))) setAmountPaid(Math.max(0, Number(raw)));
+                    }}
                     className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-base font-mono-tabular font-bold text-slate-900 dark:text-white"
                   />
                 </label>
@@ -1920,20 +1966,38 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                       type="number"
                       step="0.01"
                       min="0"
-                      value={sp.amount || ''}
-                      onChange={(e) =>
-                        setSplits((prev) =>
-                          prev.map((s, i) =>
-                            i === idx ? { ...s, amount: parseFloat(e.target.value) || 0 } : s
-                          )
-                        )
+                      value={cartNumericDrafts[`split:${idx}`] ?? (sp.amount ? String(sp.amount) : '')}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setCartNumericDraft(`split:${idx}`, raw);
+                        if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+                          setSplits((prev) => prev.map((split, i) =>
+                            i === idx ? { ...split, amount: Math.max(0, Number(raw)) } : split
+                          ));
+                        }
                       }
                       className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono-tabular"
                     />
                     {splits.length > 2 && (
                       <button
                         type="button"
-                        onClick={() => setSplits((prev) => prev.filter((_, i) => i !== idx))}
+                        onClick={() => {
+                          setSplits((prev) => prev.filter((_, i) => i !== idx));
+                          setCartNumericDrafts((prev) => {
+                            const next = { ...prev };
+                            delete next[`split:${idx}`];
+                            const shifted: Record<string, string> = {};
+                            Object.entries(next).forEach(([key, value]) => {
+                              const match = key.match(/^split:(\\d+)$/);
+                              if (match) {
+                                const oldIndex = Number(match[1]);
+                                shifted[`split:${oldIndex > idx ? oldIndex - 1 : oldIndex}`] = value;
+                                delete next[key];
+                              }
+                            });
+                            return { ...next, ...shifted };
+                          });
+                        }}
                         className="p-1.5 text-rose-500"
                       >
                         <Trash2 className="w-4 h-4" />
