@@ -964,21 +964,21 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
           </div>
 
           {/* Product Grid */}
-          <div className="grid grid-cols-4 gap-2 max-h-[calc(100dvh-250px)] overflow-y-auto pr-1">
+          <div className="grid grid-cols-4 gap-1.5 max-h-[calc(100dvh-220px)] overflow-y-auto pr-1">
             {filteredProducts.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => handleProductClick(p)}
-                className="min-w-0 text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 hover:border-emerald-500 dark:hover:border-emerald-500 transition flex flex-col justify-between min-h-[78px]"
+                className="min-w-0 text-left rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-1.5 py-1 hover:border-emerald-500 dark:hover:border-emerald-500 transition flex flex-col justify-center gap-0.5 min-h-[54px]"
               >
-                <span className="text-[11px] font-semibold text-slate-900 dark:text-white leading-tight line-clamp-2">
+                <span className="text-[10px] font-semibold text-slate-900 dark:text-white leading-tight truncate">
                   {p.name}
                 </span>
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                <span className="text-[9px] text-slate-500 dark:text-slate-400 truncate leading-tight">
                   {p.brand || '—'}
                 </span>
-                <span className="text-xs font-bold font-mono-tabular text-slate-900 dark:text-white truncate">
+                <span className="text-[10px] font-bold font-mono-tabular text-slate-900 dark:text-white truncate leading-tight">
                   {formatINR(p.sellingPrice)}/{p.unit}
                 </span>
               </button>
