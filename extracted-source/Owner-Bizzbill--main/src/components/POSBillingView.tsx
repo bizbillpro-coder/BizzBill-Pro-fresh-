@@ -1895,6 +1895,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                   key={m}
                   type="button"
                   onClick={() => {
+                    clearNumericDrafts('amountPaid', ...splits.map((_, index) => `split:${index}`));
                     setPaymentMethod(m);
                     setUpiConfirmedManually(false);
                     if (m === 'credit') setAmountPaid(0);
@@ -1975,7 +1976,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                             i === idx ? { ...split, amount: Math.max(0, Number(raw)) } : split
                           ));
                         }
-                      }
+                      }}
                       className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono-tabular"
                     />
                     {splits.length > 2 && (
