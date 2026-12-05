@@ -427,13 +427,29 @@ export async function adjustProductStock(
   }
 
   try {
-    await updateDoc(doc(db, `tenants/${tenantId}/products`, product.id), {
-      currentStock: nextStock,
-      updatedAt: now,
+    const productRef = doc(db, `tenants/${tenantId}/products`, product.id);
+    const movementRef = doc(db, `tenants/${tenantId}/stockMovements`, moveId);
+    return await runTransaction(db, async (transaction) => {
+      const productSnap = await transaction.get(productRef);
+      if (!productSnap.exists()) throw new Error('Product no longer exists. Refresh inventory and try again.');
+      const current = productSnap.data();
+      const previousStock = Number.isFinite(Number(current.currentStock)) ? Number(current.currentStock) : 0;
+      const committedNextStock = delta >= 0
+        ? addStockDecimal(previousStock, delta)
+        : deductStockDecimal(previousStock, Math.abs(delta));
+      const committedMovement: Omit<StockMovement, 'id'> = {
+        ...movementPayload,
+        productName: String(current.name || product.name),
+        unit: (current.unit || product.unit) as Product['unit'],
+        previousStock,
+        newStock: committedNextStock,
+      };
+      transaction.update(productRef, { currentStock: committedNextStock, updatedAt: now });
+      transaction.set(movementRef, committedMovement);
+      return committedNextStock;
     });
-    await setDoc(doc(db, `tenants/${tenantId}/stockMovements`, moveId), movementPayload);
-    return nextStock;
   } catch (err) {
+    if (err instanceof Error && /product no longer exists/i.test(err.message)) throw err;
     handleFirestoreError(err, OperationType.UPDATE, `tenants/${tenantId}/products/${product.id}`);
   }
 }
