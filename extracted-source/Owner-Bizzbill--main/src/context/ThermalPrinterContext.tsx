@@ -72,14 +72,15 @@ interface ThermalPrinterContextValue {
 
 const ThermalPrinterContext = createContext<ThermalPrinterContextValue | null>(null);
 
-const PRINTED_SESSION_KEY = 'bizbill_printed_invoices_v1';
+const PRINTED_RECORDS_KEY = 'bizbill_printed_invoices_v2';
 
 function loadPrintedRecords(): Record<string, PrintedInvoiceRecord> {
   try {
-    const raw = sessionStorage.getItem(PRINTED_SESSION_KEY);
+    // Persist duplicate-print protection across app restarts and APK relaunches.
+    const raw = localStorage.getItem(PRINTED_RECORDS_KEY) || sessionStorage.getItem('bizbill_printed_invoices_v1');
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
@@ -87,9 +88,13 @@ function loadPrintedRecords(): Record<string, PrintedInvoiceRecord> {
 
 function savePrintedRecords(records: Record<string, PrintedInvoiceRecord>): void {
   try {
-    sessionStorage.setItem(PRINTED_SESSION_KEY, JSON.stringify(records));
+    // Keep a bounded history so long-running shops do not fill browser storage.
+    const recent = Object.entries(records)
+      .sort((a, b) => a[1].printedAt.localeCompare(b[1].printedAt))
+      .slice(-500);
+    localStorage.setItem(PRINTED_RECORDS_KEY, JSON.stringify(Object.fromEntries(recent)));
   } catch {
-    // ignore storage quota error
+    // Printing must still succeed if local storage is unavailable or full.
   }
 }
 
