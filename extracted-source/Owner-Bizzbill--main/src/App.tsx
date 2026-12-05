@@ -10,7 +10,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { collection, getDocs, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import {
   BarChart3,
   Building2,
@@ -324,6 +324,58 @@ export default function App() {
     const roleDefs = tenant?.customRoles?.length ? tenant.customRoles : SYSTEM_DEFAULT_ROLES;
     return roleDefs.find((r) => r.id === userRole)?.permissions || SYSTEM_DEFAULT_ROLES[0].permissions;
   }, [tenant?.customRoles, userRole]);
+
+  // Keep tenant settings live so permission-matrix and subscription changes take effect
+  // without forcing staff to sign out and back in.
+  useEffect(() => {
+    if (!user || !tenant) return;
+    const tenantRef = doc(db, 'tenants', tenant.id);
+    return onSnapshot(
+      tenantRef,
+      (snapshot) => {
+        if (!snapshot.exists()) {
+          setAuthError('This shop account is no longer available. Please contact the administrator.');
+          void signOut(auth);
+          return;
+        }
+        setTenant(normalizeTenant(snapshot.id, snapshot.data()));
+      },
+      (error) => {
+        if (navigator.onLine && error.code === 'permission-denied') {
+          setAuthError('Your shop access is no longer active. Please sign in again or contact the owner.');
+          void signOut(auth);
+        }
+      }
+    );
+  }, [user?.uid, tenant?.id]);
+
+  // Re-check staff activation and role live. If the owner disables an account,
+  // Firestore revokes its document access and this listener closes the session.
+  useEffect(() => {
+    if (!user || !tenant || userRole === 'owner') return;
+    const staffRef = doc(db, `tenants/${tenant.id}/staff`, user.uid);
+    return onSnapshot(
+      staffRef,
+      (snapshot) => {
+        if (!snapshot.exists() || snapshot.data().active !== true || !snapshot.data().role || snapshot.data().role === 'owner') {
+          setAuthError('Your staff access has been disabled. Please contact the shop owner.');
+          void signOut(auth);
+          return;
+        }
+        const nextRole = String(snapshot.data().role);
+        if (nextRole !== userRole) {
+          setUserRole(nextRole);
+          setActiveRoleId(nextRole);
+        }
+      },
+      (error) => {
+        if (navigator.onLine && error.code === 'permission-denied') {
+          setAuthError('Your staff access has been revoked. Please contact the shop owner.');
+          void signOut(auth);
+        }
+      }
+    );
+  }, [user?.uid, tenant?.id, userRole]);
 
   // Attach only the tenant collections permitted by the active staff role.
   useEffect(() => {
