@@ -62,7 +62,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
     const q = search.trim().toLowerCase();
     return invoices.filter((inv) => {
       if (statusFilter !== 'all' && inv.status !== statusFilter) return false;
-      if (staffFilter !== 'all' && inv.cashierName !== staffFilter) return false;
+      if (staffFilter !== 'all' && (inv.createdByUid ? inv.createdByUid !== staffFilter : `legacy:${inv.cashierName}` !== staffFilter)) return false;
       if (!q) return true;
       return (
         inv.invoiceNumber.toLowerCase().includes(q) ||
@@ -133,8 +133,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
           className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-700 dark:text-slate-200"
         >
           <option value="all">All Staff</option>
-          {Array.from(new Set(invoices.map((inv) => inv.cashierName).filter(Boolean))).sort((a, b) => a.localeCompare(b)).map((name) => (
-            <option key={name} value={name}>{name}</option>
+          {Array.from(new Map(invoices.map((inv) => [inv.createdByUid || `legacy:${inv.cashierName}`, inv.createdByName || inv.cashierName]).filter((entry) => Boolean(entry[1]))).entries()).sort((a, b) => a[1].localeCompare(b[1])).map(([uid, name]) => (
+            <option key={uid} value={uid}>{name}</option>
           ))}
         </select>
         <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
@@ -163,7 +163,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 <th className="py-2.5 px-4 font-medium">Invoice #</th>
                 <th className="py-2.5 px-4 font-medium">Date</th>
                 <th className="py-2.5 px-4 font-medium">Customer</th>
-                <th className="py-2.5 px-4 font-medium">Cashier</th>
+                <th className="py-2.5 px-4 font-medium">Cashier / Creator</th>
                 <th className="py-2.5 px-4 font-medium">Method</th>
                 <th className="py-2.5 px-4 font-medium text-right">Total</th>
                 <th className="py-2.5 px-4 font-medium text-right">Due</th>
@@ -194,7 +194,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                       {inv.customerName || 'Walk-in'}
                     </td>
                     <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400">
-                      {inv.cashierName}
+                      {inv.createdByName || inv.cashierName}
                     </td>
                     <td className="py-2.5 px-4 uppercase text-slate-600 dark:text-slate-400">
                       {inv.paymentMethod.replace('_', ' ')}
