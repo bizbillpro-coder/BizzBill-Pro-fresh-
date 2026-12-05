@@ -153,16 +153,23 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
   );
 
   const handleSave = async () => {
-    if (config.bleChunkSize < 20 || config.bleChunkSize > 512) {
-      setSavedNotice('BLE chunk size must be between 20 and 512 bytes.');
+    if (Object.values(numericDrafts).some((raw) => raw.trim() === '' || !Number.isFinite(Number(raw)))) {
+      setSavedNotice('Complete every numeric printer field before saving. Blank values are not replaced with previous settings.');
       return;
     }
-    if (config.bleChunkDelayMs < 5 || config.bleChunkDelayMs > 150) {
-      setSavedNotice('BLE chunk delay must be between 5 and 150 ms.');
+    const bleChunkSize = Number(numericDrafts.bleChunkSize);
+    const bleChunkDelayMs = Number(numericDrafts.bleChunkDelayMs);
+    const printerPort = Number(numericDrafts.printerPort);
+    if (!Number.isInteger(bleChunkSize) || bleChunkSize < 20 || bleChunkSize > 512) {
+      setSavedNotice('BLE chunk size must be a whole number between 20 and 512 bytes.');
       return;
     }
-    if (!Number.isInteger(config.printerPort) || config.printerPort < 1 || config.printerPort > 65535) {
-      setSavedNotice('Enter a valid TCP port between 1 and 65535.');
+    if (!Number.isInteger(bleChunkDelayMs) || bleChunkDelayMs < 5 || bleChunkDelayMs > 150) {
+      setSavedNotice('BLE chunk delay must be a whole number between 5 and 150 ms.');
+      return;
+    }
+    if (!Number.isInteger(printerPort) || printerPort < 1 || printerPort > 65535) {
+      setSavedNotice('Enter a valid whole TCP port between 1 and 65535.');
       return;
     }
     await saveConfig();
