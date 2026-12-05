@@ -174,10 +174,11 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
         updatedAt: new Date().toISOString(),
       });
       setPlanPrices(nextPlans);
-      setPricingDrafts({
-        trial: { fee: '', days: '' }, monthly: { fee: '', days: '' }, quarterly: { fee: '', days: '' },
-        half_yearly: { fee: '', days: '' }, yearly: { fee: '', days: '' },
-      });
+      setPricingDrafts(Object.fromEntries(
+        (Object.keys(nextPlans) as PlanType[]).map((key) => [key, {
+          fee: String(nextPlans[key].fee), days: String(nextPlans[key].days),
+        }])
+      ) as typeof pricingDrafts);
       setPricingMessage('Subscription pricing saved. New accounts and payments will use these rates.');
     } catch (error) {
       setPricingMessage(error instanceof Error ? error.message : 'Unable to save pricing.');
@@ -501,7 +502,15 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
         </div>
 
         <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => { setPricingMessage(''); setShowPricing(true); }} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800">
+        <button type="button" onClick={() => {
+          setPricingMessage('');
+          setPricingDrafts(Object.fromEntries(
+            (Object.keys(planPrices) as PlanType[]).map((key) => [key, {
+              fee: String(planPrices[key].fee), days: String(planPrices[key].days),
+            }])
+          ) as typeof pricingDrafts);
+          setShowPricing(true);
+        }} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800">
           Subscription Pricing
         </button>
         <button
@@ -736,8 +745,8 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
               {(Object.keys(planPrices) as PlanType[]).map((key) => (
                 <div key={key} className="grid grid-cols-[1fr_100px_100px] gap-2 items-center">
                   <div className="text-sm font-semibold capitalize">{key.replace('_', ' ')}</div>
-                  <label className="text-[10px] text-slate-500">Price (₹)<input type="number" min="0" step="1" value={pricingDrafts[key].fee || String(planPrices[key].fee)} onChange={(e) => setPricingDrafts((prev) => ({ ...prev, [key]: { ...prev[key], fee: e.target.value } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
-                  <label className="text-[10px] text-slate-500">Days<input type="number" min="1" step="1" value={pricingDrafts[key].days || String(planPrices[key].days)} onChange={(e) => setPricingDrafts((prev) => ({ ...prev, [key]: { ...prev[key], days: e.target.value } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
+                  <label className="text-[10px] text-slate-500">Price (₹)<input type="number" min="0" step="1" value={pricingDrafts[key].fee} onChange={(e) => setPricingDrafts((prev) => ({ ...prev, [key]: { ...prev[key], fee: e.target.value } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
+                  <label className="text-[10px] text-slate-500">Days<input type="number" min="1" step="1" value={pricingDrafts[key].days} onChange={(e) => setPricingDrafts((prev) => ({ ...prev, [key]: { ...prev[key], days: e.target.value } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
                 </div>
               ))}
             </div>
