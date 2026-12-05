@@ -332,6 +332,9 @@ export interface Invoice {
   customerPhone: string;
   customerGstin: string;
   cashierName: string;
+  /** Authenticated account that created the invoice; optional for legacy invoices. */
+  createdByUid?: string;
+  createdByName?: string;
   isInterState: boolean;
   items: InvoiceLineItem[];
   subtotal: number;
