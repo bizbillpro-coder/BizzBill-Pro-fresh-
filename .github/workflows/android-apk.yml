@@ -44,6 +44,11 @@ jobs:
           bun install
           bun add @capacitor/core@^8 @capacitor/cli@^8 @capacitor/android@^8 @capacitor-firebase/authentication@^8
 
+      - name: Validate Firebase Cloud Functions and deployment config
+        run: |
+          node --check functions/index.js
+          python3 -m json.tool firebase.json > /dev/null
+
       - name: TypeScript Type Check
         run: bun run lint
 
