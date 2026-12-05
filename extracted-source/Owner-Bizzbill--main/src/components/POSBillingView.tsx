@@ -1989,9 +1989,8 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                             delete next[`split:${idx}`];
                             const shifted: Record<string, string> = {};
                             Object.entries(next).forEach(([key, value]) => {
-                              const match = key.match(/^split:(\\d+)$/);
-                              if (match) {
-                                const oldIndex = Number(match[1]);
+                              const oldIndex = key.startsWith('split:') ? Number(key.slice(6)) : NaN;
+                              if (Number.isInteger(oldIndex) && oldIndex >= 0) {
                                 shifted[`split:${oldIndex > idx ? oldIndex - 1 : oldIndex}`] = value;
                                 delete next[key];
                               }
