@@ -205,7 +205,7 @@ service cloud.firestore {
       return data.keys().hasAll(['tenantId', 'invoiceNumber', 'grandTotal', 'status', 'items', 'createdAt']) &&
         data.keys().hasOnly([
           'tenantId', 'invoiceNumber', 'idempotencyKey', 'customerId', 'customerName',
-          'customerPhone', 'customerGstin', 'cashierName', 'isInterState', 'items',
+          'customerPhone', 'customerGstin', 'cashierName', 'createdByUid', 'createdByName', 'isInterState', 'items',
           'subtotal', 'itemDiscountTotal', 'billDiscount', 'taxableTotal', 'cgstTotal',
           'sgstTotal', 'igstTotal', 'taxTotal', 'grandTotal', 'estimatedCost',
           'estimatedProfit', 'paymentMethod', 'paymentSplits', 'amountPaid',
@@ -220,6 +220,8 @@ service cloud.firestore {
         isOptStr(data, 'customerPhone', 25) &&
         isOptStr(data, 'customerGstin', 20) &&
         isOptStr(data, 'cashierName', 120) &&
+        isOptStr(data, 'createdByUid', 128) &&
+        isOptStr(data, 'createdByName', 120) &&
         isOptBool(data, 'isInterState') &&
         data.items is list &&
         data.items.size() <= 150 &&
