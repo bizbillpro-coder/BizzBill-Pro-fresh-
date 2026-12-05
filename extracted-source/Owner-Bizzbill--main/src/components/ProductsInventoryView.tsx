@@ -97,14 +97,9 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
     purchasePrice: '', sellingPrice: '', mrp: '', currentStock: '', minStock: '',
   });
   const updateNumericDraft = (field: NumericProductField, raw: string) => {
+    // Keep the user's exact in-progress text (including an empty field) separate
+    // from the persisted numeric model. Parsing happens once, on Save.
     setNumericDrafts((prev) => ({ ...prev, [field]: raw }));
-    const parsed = raw.trim() === '' ? 0 : Number(raw);
-    const safeValue = Number.isFinite(parsed) ? parsed : 0;
-    setForm((prev) => ({
-      ...prev,
-      [field]: safeValue,
-      ...(field === 'currentStock' && !editingProduct ? { openingStock: safeValue } : {}),
-    }));
   };
   const [saving, setSaving] = useState(false);
   const [importingCsv, setImportingCsv] = useState(false);
@@ -421,16 +416,36 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) return;
+    const numericValues = Object.fromEntries(
+      (Object.keys(numericDrafts) as NumericProductField[]).map((field) => {
+        const raw = numericDrafts[field].trim();
+        const parsed = raw === '' ? 0 : Number(raw);
+        return [field, Number.isFinite(parsed) ? parsed : 0];
+      })
+    ) as Record<NumericProductField, number>;
+    if (numericDrafts.sellingPrice.trim() === '') {
+      setScanStatus({
+        tone: 'warn',
+        title: 'Selling price is required',
+        detail: 'Enter a selling price before saving this product.',
+      });
+      return;
+    }
+    const productToSave = {
+      ...form,
+      ...numericValues,
+      ...(!editingProduct ? { openingStock: numericValues.currentStock } : {}),
+    };
     setSaving(true);
     try {
-      await saveProduct(tenant.id, form, editingProduct?.id);
+      await saveProduct(tenant.id, productToSave, editingProduct?.id);
       await recordAuditLog(
         tenant.id,
         actorUid,
         actorName,
         editingProduct ? 'PRODUCT_UPDATED' : 'PRODUCT_CREATED',
-        form.name,
-        `Rate ₹${form.sellingPrice}/${form.unit} · GST ${form.gstRate}% · Stock ${form.currentStock}`
+        productToSave.name,
+        `Rate ₹${productToSave.sellingPrice}/${productToSave.unit} · GST ${productToSave.gstRate}% · Stock ${productToSave.currentStock}`
       );
       setShowForm(false);
       setSelectedProduct(null);
