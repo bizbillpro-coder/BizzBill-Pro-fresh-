@@ -1,11 +1,11 @@
-# Deploy BizBill Pro Firestore security rules
+# Firebase deployment for BizBill Pro
 
-The app uses the named Firestore database
-`ai-studio-6d68a5d9-c785-46e6-9082-bb69635fe20c` in Firebase project
-`gen-lang-client-0651437619`. The included `firebase.json` targets that database.
-Do not publish these rules to the default database by mistake.
+The app uses Firebase project `gen-lang-client-0651437619` and the named Firestore
+database `ai-studio-6d68a5d9-c785-46e6-9082-bb69635fe20c`. The included
+`firebase.json` targets that database. Do not publish rules to the default database
+by mistake.
 
-## Deploy with Firebase CLI
+## Deploy Firestore rules and the staff password-reset function
 
 Run these commands from this directory:
 
@@ -13,12 +13,12 @@ Run these commands from this directory:
 npm install -g firebase-tools
 firebase login
 firebase use gen-lang-client-0651437619
-firebase deploy --only firestore:rules
+firebase deploy --only firestore:rules,functions
 ```
 
-Review the Firebase CLI confirmation and ensure the named database above is the
-target. The deployment requires an account with permission to publish Firestore
-rules in this Firebase project.
+The deploying account must have permission to publish rules and Cloud Functions.
+Cloud Functions deployment requires the Firebase project to use the Blaze billing
+plan; review any Google Cloud costs before enabling it.
 
 ## What the rules enforce
 
@@ -33,6 +33,13 @@ rules in this Firebase project.
 - Invoice, product, customer, stock movement, and audit operations are constrained
   by the relevant permission.
 
-The APK build does not deploy Firestore rules. Rules must be published to Firebase
-separately before the new staff permission and subscription enforcement behaviour
-is active in the live database.
+## Staff password reset
+
+The callable `resetStaffPassword` function verifies the signed-in shop owner (or
+Super Admin), confirms the staff account belongs to that shop, and updates the
+Firebase Authentication password using the Admin SDK. Passwords are never written
+to Firestore. Deploy the function before using the Reset Password action in the app.
+
+The APK build does not deploy Firestore rules or Cloud Functions. These must be
+published to Firebase separately before the new backend security and password-reset
+features are active in the live project.
