@@ -635,6 +635,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
 
+              {/* Item table grid controls — scoped only to line items */}
+              <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                <div className="font-semibold text-slate-800 dark:text-slate-200">Item Table Grid Lines</div>
+                <div className="flex flex-wrap gap-x-5 gap-y-2">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={Boolean(receiptCfg.itemGridHorizontalLines)}
+                      onChange={(e) => setReceiptCfg({ ...receiptCfg, itemGridHorizontalLines: e.target.checked })}
+                      className="rounded text-emerald-600" />
+                    Horizontal lines (between item rows)
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={Boolean(receiptCfg.itemGridVerticalLines)}
+                      onChange={(e) => setReceiptCfg({ ...receiptCfg, itemGridVerticalLines: e.target.checked })}
+                      className="rounded text-emerald-600" />
+                    Vertical lines (between item columns)
+                  </label>
+                </div>
+                <p className="text-[10px] text-slate-500">These options apply only to the Item / Qty × Rate / Total table.</p>
+              </div>
+
               {/* Field Toggles */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 {(
