@@ -110,6 +110,9 @@ export interface ReceiptConfig {
   extraArtworkWidthPx: number;
   showSignatureBox: boolean;
   signatureLabel: string;
+  // Item table grid lines (limited to line-item table)
+  itemGridHorizontalLines: boolean;
+  itemGridVerticalLines: boolean;
   // Content visibility toggles
   showGstin: boolean;
   showHsn: boolean;
@@ -613,6 +616,8 @@ export const DEFAULT_RECEIPT_CONFIG: ReceiptConfig = {
   extraArtworkWidthPx: 56,
   showSignatureBox: false,
   signatureLabel: 'Authorized Signatory',
+  itemGridHorizontalLines: false,
+  itemGridVerticalLines: false,
   showGstin: true,
   showHsn: true,
   showGstBreakup: true,
