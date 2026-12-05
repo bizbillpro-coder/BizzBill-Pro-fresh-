@@ -122,6 +122,23 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
   onClose,
 }) => {
   const [cfg, setCfg] = useState<LabelPrintConfig>(DEFAULT_LABEL_PRINT_CONFIG);
+  const [numericDrafts, setNumericDrafts] = useState<Record<string, string>>({});
+  const setNumericDraft = (key: string, raw: string) => {
+    setNumericDrafts((prev) => ({ ...prev, [key]: raw }));
+    if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
+      if (key.startsWith('cfg:')) {
+        const field = key.slice(4) as 'labelWidthMm' | 'labelHeightMm' | 'columns' | 'horizontalGapMm' | 'darkness';
+        setCfg((prev) => ({ ...prev, preset: 'custom', [field]: Number(raw) }));
+      } else if (key.startsWith('copies:')) {
+        const value = Number(raw);
+        if (Number.isInteger(value) && value >= 0 && value <= 2000) {
+          const productId = key.slice(7);
+          setQueue((prev) => prev.map((item) => item.product.id === productId ? { ...item, copies: value } : item));
+        }
+      }
+    }
+  };
+  const hasInvalidNumericDrafts = () => Object.values(numericDrafts).some((raw) => raw.trim() === '' || !Number.isFinite(Number(raw)));
   const [queue, setQueue] = useState<LabelQueueItem[]>(() => {
     if (initialProduct) return [{ product: initialProduct, copies: 10 }];
     if (products.length > 0) return [{ product: products[0], copies: 10 }];
@@ -180,13 +197,24 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
 
   const removeFromQueue = (productId: string) => {
     setQueue((prev) => prev.filter((q) => q.product.id !== productId));
+    setNumericDrafts((prev) => { const next = { ...prev }; delete next[`copies:${productId}`]; return next; });
   };
 
   const setAllCopies = (n: number) => {
     setQueue((prev) => prev.map((q) => ({ ...q, copies: n })));
+    setNumericDrafts((prev) => { const next = { ...prev }; Object.keys(next).filter((key) => key.startsWith('copies:')).forEach((key) => delete next[key]); return next; });
+  };
+
+  const validateNumericDrafts = () => {
+    if (hasInvalidNumericDrafts()) {
+      setStatusMsg({ type: 'err', text: 'Complete every numeric field before printing or exporting.' });
+      return false;
+    }
+    return true;
   };
 
   const handlePrintDriver = async () => {
+    if (!validateNumericDrafts()) return;
     if (totalLabels <= 0) {
       setStatusMsg({ type: 'err', text: 'Add at least 1 label copy to print.' });
       return;
@@ -218,6 +246,7 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
   };
 
   const handleDownloadPdf = () => {
+    if (!validateNumericDrafts()) return;
     if (totalLabels <= 0) {
       setStatusMsg({ type: 'err', text: 'Add at least 1 label copy to export PDF.' });
       return;
@@ -230,6 +259,7 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
   };
 
   const handleDirectUsbThermalSend = async () => {
+    if (!validateNumericDrafts()) return;
     if (totalLabels <= 0) {
       setStatusMsg({ type: 'err', text: 'Add at least 1 label copy to print.' });
       return;
@@ -246,7 +276,7 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
   };
 
   const handleDownloadRaw = () => {
-    if (totalLabels <= 0) return;
+    if (!validateNumericDrafts() || totalLabels <= 0) return;
     const cmds = generateThermalLabelCommands(queue, tenant, cfg);
     downloadRawLabelFile(cmds, cfg.printerLanguage, tenant.businessName);
     setStatusMsg({
@@ -395,10 +425,8 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                           type="number"
                           min={0}
                           max={2000}
-                          value={item.copies || ''}
-                          onChange={(e) =>
-                            updateCopies(item.product.id, parseInt(e.target.value, 10) || 0)
-                          }
+                          value={numericDrafts[`copies:${item.product.id}`] ?? String(item.copies)}
+                          onChange={(e) => setNumericDraft(`copies:${item.product.id}`, e.target.value)}
                           className="w-16 text-center rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-1 font-mono font-bold"
                         />
                         <button
@@ -478,10 +506,8 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     step="0.5"
                     min="20"
                     max="150"
-                    value={cfg.labelWidthMm || ''}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, preset: 'custom', labelWidthMm: e.target.value === '' ? 0 : parseFloat(e.target.value) })
-                    }
+                    value={numericDrafts['cfg:labelWidthMm'] ?? String(cfg.labelWidthMm)}
+                    onChange={(e) => setNumericDraft('cfg:labelWidthMm', e.target.value)}
                     className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
                   />
                 </label>
@@ -492,10 +518,8 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     step="0.5"
                     min="12"
                     max="120"
-                    value={cfg.labelHeightMm || ''}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, preset: 'custom', labelHeightMm: e.target.value === '' ? 0 : parseFloat(e.target.value) })
-                    }
+                    value={numericDrafts['cfg:labelHeightMm'] ?? String(cfg.labelHeightMm)}
+                    onChange={(e) => setNumericDraft('cfg:labelHeightMm', e.target.value)}
                     className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
                   />
                 </label>
@@ -505,10 +529,8 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     type="number"
                     min="1"
                     max="5"
-                    value={cfg.columns || ''}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, preset: 'custom', columns: e.target.value === '' ? 0 : parseInt(e.target.value, 10) })
-                    }
+                    value={numericDrafts['cfg:columns'] ?? String(cfg.columns)}
+                    onChange={(e) => setNumericDraft('cfg:columns', e.target.value)}
                     className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
                   />
                 </label>
@@ -519,10 +541,8 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     step="0.5"
                     min="0"
                     max="15"
-                    value={cfg.horizontalGapMm || ''}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, preset: 'custom', horizontalGapMm: e.target.value === '' ? 0 : parseFloat(e.target.value) })
-                    }
+                    value={numericDrafts['cfg:horizontalGapMm'] ?? String(cfg.horizontalGapMm)}
+                    onChange={(e) => setNumericDraft('cfg:horizontalGapMm', e.target.value)}
                     className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
                   />
                 </label>
@@ -585,10 +605,8 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     type="number"
                     min={1}
                     max={15}
-                    value={cfg.darkness || ''}
-                    onChange={(e) =>
-                      setCfg({ ...cfg, darkness: e.target.value === '' ? 0 : parseInt(e.target.value, 10) })
-                    }
+                    value={numericDrafts['cfg:darkness'] ?? String(cfg.darkness)}
+                    onChange={(e) => setNumericDraft('cfg:darkness', e.target.value)}
                     className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono"
                   />
                 </label>
