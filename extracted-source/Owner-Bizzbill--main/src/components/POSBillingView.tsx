@@ -813,7 +813,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
         {
           tenantId: tenant.id,
           invoiceNumber,
-          idempotencyKey: makeId('idem'),
+          idempotencyKey: checkoutIdempotencyKeyRef.current || makeId('idem'),
           customerId: selectedCustomer?.id || '',
           customerName: resolvedCustomerName,
           customerPhone: resolvedCustomerPhone,
