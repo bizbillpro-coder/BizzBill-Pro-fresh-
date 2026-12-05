@@ -1168,7 +1168,11 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                           }
                         }}
                         onBlur={() => {
-                          if (Object.prototype.hasOwnProperty.call(cartNumericDrafts, `${item.id}:qty`) && cartNumericDrafts[`${item.id}:qty`].trim() === '') {
+                          if (Object.prototype.hasOwnProperty.call(cartNumericDrafts, `${item.id}:qty`) && (
+                            cartNumericDrafts[`${item.id}:qty`].trim() === '' ||
+                            !Number.isFinite(Number(cartNumericDrafts[`${item.id}:qty`])) ||
+                            Number(cartNumericDrafts[`${item.id}:qty`]) <= 0
+                          )) {
                             updateCartItem(item.id, { qty: 0 });
                           }
                           clearCartNumericDraft(`${item.id}:qty`);
