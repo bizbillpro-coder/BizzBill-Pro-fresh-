@@ -102,6 +102,15 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   // Keep the field as text while editing so clearing it never snaps back to zero.
   const [dayInputs, setDayInputs] = useState<Record<string, string>>({});
 
+  const latestPaymentDateByTenant = useMemo(() => {
+    const latest = new Map<string, string>();
+    for (const payment of payments) {
+      const current = latest.get(payment.tenantId);
+      if (!current || payment.date > current) latest.set(payment.tenantId, payment.date);
+    }
+    return latest;
+  }, [payments]);
+
   // Backfill existing tenants so Firestore can enforce expiry server-side.
   const expiryBackfillRef = useRef(new Set<string>());
   useEffect(() => {
@@ -503,6 +512,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
               <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3 text-xs space-y-1">
                 <div><span className="text-slate-500">Client User ID: </span><strong className="font-mono">{t.clientUserId || '—'}</strong></div>
                 <div className="break-all"><span className="text-slate-500">Account ID: </span><span className="font-mono">{t.id}</span></div>
+                <div><span className="text-slate-500">Start / Last payment: </span>{latestPaymentDateByTenant.get(t.id) || (t.createdAt ? t.createdAt.slice(0, 10) : '—')}</div>
                 <div><span className="text-slate-500">Expiry: </span>{t.subscriptionEndsAt || '—'}</div>
               </div>
               <label className="block text-xs font-medium space-y-1">
@@ -584,6 +594,9 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
                   </td>
                   <td className="py-3 px-4">
                     <div className="uppercase font-semibold">{t.planType.replace('_', ' ')}</div>
+                    <div className="text-[11px] font-mono text-slate-500">
+                      Start / Last paid: {latestPaymentDateByTenant.get(t.id) || (t.createdAt ? t.createdAt.slice(0, 10) : '—')}
+                    </div>
                     <div className="text-[11px] font-mono text-slate-500">
                       Exp: {t.subscriptionEndsAt || '—'}
                     </div>
