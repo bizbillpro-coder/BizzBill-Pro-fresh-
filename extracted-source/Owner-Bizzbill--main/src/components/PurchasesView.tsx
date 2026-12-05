@@ -28,6 +28,8 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
   const [items, setItems] = useState<PurchaseItem[]>([]);
   const [discount, setDiscount] = useState(0);
   const [amountPaid, setAmountPaid] = useState(0);
+  const [discountDraft, setDiscountDraft] = useState<string | null>(null);
+  const [amountPaidDraft, setAmountPaidDraft] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [selectedProdId, setSelectedProdId] = useState('');
   const [qtyInput, setQtyInput] = useState('10');
@@ -76,6 +78,8 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
     setItems([]);
     setDiscount(0);
     setAmountPaid(0);
+    setDiscountDraft(null);
+    setAmountPaidDraft(null);
     setNotes('');
     setShowModal(true);
   };
@@ -83,6 +87,10 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (items.length === 0) return;
+    const rawDiscount = discountDraft;
+    const rawPaid = amountPaidDraft;
+    if ([rawDiscount, rawPaid].some((raw) => raw !== null && (raw.trim() === '' || !Number.isFinite(Number(raw)) || Number(raw) < 0))) return;
+    if (discount < 0 || amountPaid < 0 || discount > summary.subtotal + summary.taxTotal || amountPaid > summary.grandTotal + 0.009) return;
     setSaving(true);
     try {
       const sup = suppliers.find((s) => s.id === supplierId);
@@ -328,8 +336,8 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={discount || ''}
-                  onChange={(e) => setDiscount(e.target.value === '' ? 0 : Number(e.target.value))}
+                  value={discountDraft ?? (discount ? String(discount) : '')}
+                  onChange={(e) => { const raw = e.target.value; setDiscountDraft(raw); if (raw.trim() !== '' && Number.isFinite(Number(raw))) setDiscount(Number(raw)); }}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
@@ -338,8 +346,8 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={amountPaid || ''}
-                  onChange={(e) => setAmountPaid(e.target.value === '' ? 0 : Number(e.target.value))}
+                  value={amountPaidDraft ?? (amountPaid ? String(amountPaid) : '')}
+                  onChange={(e) => { const raw = e.target.value; setAmountPaidDraft(raw); if (raw.trim() !== '' && Number.isFinite(Number(raw))) setAmountPaid(Number(raw)); }}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
