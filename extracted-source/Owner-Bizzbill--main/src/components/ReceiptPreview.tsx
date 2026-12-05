@@ -904,11 +904,9 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             {renderBorderArtwork()}
 
             {/* Invoice Code 128 barcode — no caption, immediately before the footer */}
-            {invoiceBarcodeReady && (
-              <div className="mt-2 mb-1 flex justify-center overflow-hidden">
-                <svg ref={invoiceBarcodeRef} className="max-w-full h-auto" aria-label={`Invoice barcode ${invoice.invoiceNumber}`} />
-              </div>
-            )}
+            <div className={`mt-2 mb-1 flex justify-center overflow-hidden ${invoiceBarcodeReady ? '' : 'hidden'}`}>
+              <svg ref={invoiceBarcodeRef} className="max-w-full h-auto" aria-label={`Invoice barcode ${invoice.invoiceNumber}`} />
+            </div>
 
             {/* Footer */}
             <div className="text-center space-y-1">
