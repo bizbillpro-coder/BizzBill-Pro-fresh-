@@ -13,7 +13,7 @@ exports.resetStaffPassword = onCall({ region: 'us-central1' }, async (request) =
   }
 
   const { tenantId, staffUid, newPassword } = request.data || {};
-  if (typeof tenantId !== 'string' || !tenantId || typeof staffUid !== 'string' || !staffUid) {
+  if (typeof tenantId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(tenantId) || typeof staffUid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(staffUid)) {
     throw new HttpsError('invalid-argument', 'A shop and staff account are required.');
   }
   if (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 128) {
@@ -35,7 +35,7 @@ exports.resetStaffPassword = onCall({ region: 'us-central1' }, async (request) =
     throw new HttpsError('not-found', 'The shop account was not found.');
   }
   const callerEmail = String(request.auth.token.email || '').toLowerCase();
-  const isSuperAdmin = callerEmail === 'bchiranth90@gmail.com' || adminSnap.exists;
+  const isSuperAdmin = (callerEmail === 'bchiranth90@gmail.com' && request.auth.token.email_verified === true) || adminSnap.exists;
   if (!isSuperAdmin && tenantSnap.data().ownerId !== request.auth.uid) {
     throw new HttpsError('permission-denied', 'Only this shop owner can reset its staff passwords.');
   }
