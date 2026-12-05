@@ -726,6 +726,8 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
         actorUid
       );
       onInvoiceSaved(held);
+      // A completed hold is a separate document; the next hold needs a fresh key.
+      checkoutIdempotencyKeyRef.current = null;
       setCart([]);
       setCartNumericDrafts({});
       setBillDiscount(0);
@@ -813,7 +815,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
         {
           tenantId: tenant.id,
           invoiceNumber,
-          idempotencyKey: checkoutIdempotencyKeyRef.current || makeId('idem'),
+          idempotencyKey: checkoutIdempotencyKeyRef.current || (checkoutIdempotencyKeyRef.current = makeId('idem')),
           customerId: selectedCustomer?.id || '',
           customerName: resolvedCustomerName,
           customerPhone: resolvedCustomerPhone,
