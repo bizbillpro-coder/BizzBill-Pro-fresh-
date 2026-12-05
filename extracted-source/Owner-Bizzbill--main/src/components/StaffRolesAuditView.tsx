@@ -169,14 +169,6 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
     setResetError('');
     try {
       await resetStaffPasswordForTenant(tenant.id, resetTarget.id, resetPassword);
-      await recordAuditLog(
-        tenant.id,
-        actorUid,
-        actorName,
-        'STAFF_PASSWORD_RESET',
-        resetTarget.name,
-        `Password reset for staff account ${resetTarget.staffCode || resetTarget.email}`
-      ).catch(() => undefined);
       setResetTarget(null);
       setResetPassword('');
       setResetPasswordConfirm('');
