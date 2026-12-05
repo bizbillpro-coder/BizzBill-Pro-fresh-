@@ -381,7 +381,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
                       </span>
                     </td>
                     <td className="py-2.5 px-4 text-right space-x-2">
-                      {m.role !== 'owner' && (
+                      {isActualOwner && m.role !== 'owner' && (
                         <button
                           type="button"
                           onClick={() => {
