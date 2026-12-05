@@ -70,7 +70,9 @@ service cloud.firestore {
 
     function isTenantOperational(tenantId) {
       return exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
-        get(/databases/$(database)/documents/tenants/$(tenantId)).data.planStatus in ['active', 'trial'];
+        get(/databases/$(database)/documents/tenants/$(tenantId)).data.planStatus in ['active', 'trial'] &&
+        (!('subscriptionExpiryAt' in get(/databases/$(database)/documents/tenants/$(tenantId)).data) ||
+          get(/databases/$(database)/documents/tenants/$(tenantId)).data.subscriptionExpiryAt > request.time);
     }
 
     function canWriteTenant(tenantId) {
@@ -109,6 +111,10 @@ service cloud.firestore {
       return !(key in data) || (data[key] is bool);
     }
 
+    function isOptTimestamp(data, key) {
+      return !(key in data) || (data[key] is timestamp);
+    }
+
     // --- Entity Validation Blueprints ---
     function isValidAdmin(data) {
       return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
@@ -138,7 +144,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'ownerId', 'ownerEmail', 'clientUserId', 'businessName', 'shopCode', 'businessType', 'gstin', 'phone',
           'email', 'address', 'state', 'upiId', 'upiMerchantName', 'planType',
-          'planStatus', 'monthlyFee', 'subscriptionEndsAt', 'invoicePrefix',
+          'planStatus', 'monthlyFee', 'subscriptionEndsAt', 'subscriptionExpiryAt', 'invoicePrefix',
           'invoiceCounter', 'features', 'receiptConfig', 'printerConfig', 'scaleConfig',
           'barcodeScaleRules', 'regionalConfig', 'customRoles', 'createdAt', 'updatedAt'
         ]) &&
@@ -160,6 +166,7 @@ service cloud.firestore {
         isOptStr(data, 'upiMerchantName', 120) &&
         isOptNum(data, 'monthlyFee') &&
         isOptStr(data, 'subscriptionEndsAt', 40) &&
+        isOptTimestamp(data, 'subscriptionExpiryAt') &&
         isOptStr(data, 'invoicePrefix', 20) &&
         isOptNum(data, 'invoiceCounter') &&
         (!('barcodeScaleRules' in data) || (data.barcodeScaleRules is list && data.barcodeScaleRules.size() <= 20)) &&
