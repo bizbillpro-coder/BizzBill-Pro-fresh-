@@ -90,9 +90,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   const invoiceBarcodeRef = useRef<SVGSVGElement | null>(null);
   const [invoiceBarcodeReady, setInvoiceBarcodeReady] = useState(false);
   const previousPrintRecord = hasInvoiceBeenPrinted(invoice.id);
-  const invoiceTime = new Date(invoice.createdAt).toLocaleTimeString('en-IN', {
-    timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
-  });
+  const invoiceCreatedAt = invoice.createdAt ? new Date(invoice.createdAt) : null;
+  const invoiceTime = invoiceCreatedAt && Number.isFinite(invoiceCreatedAt.getTime())
+    ? invoiceCreatedAt.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
+      })
+    : '—';
 
   const handleDownloadPdf = async () => {
     setPdfActionStatus('');
