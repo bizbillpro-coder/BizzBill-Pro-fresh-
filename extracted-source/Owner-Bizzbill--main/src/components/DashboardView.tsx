@@ -25,6 +25,7 @@ import type {
   Invoice,
   Product,
   Purchase,
+  RolePermissions,
   Supplier,
   Tenant,
 } from '../types';
@@ -39,6 +40,7 @@ interface DashboardViewProps {
   expenses: Expense[];
   lang: Language;
   staffName: string;
+  permissions: RolePermissions;
   onNavigate: (tab: string) => void;
   onViewInvoice: (invoice: Invoice) => void;
 }
@@ -53,6 +55,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   expenses,
   lang,
   staffName,
+  permissions,
   onNavigate,
   onViewInvoice,
 }) => {
@@ -155,9 +158,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <h1 className="mt-1 text-xl font-bold tracking-tight text-slate-900 dark:text-white">{tenant.businessName}</h1>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Your shop overview and daily business activity</p>
       </section>
-      {/* Primary KPI Grid */}
+      {/* Primary KPI Grid — show financial data only to report-authorized roles. */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+        {permissions.reports && <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
             {t(lang, 'todaySales')}
           </div>
@@ -167,9 +170,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
             Monthly: <span className="font-medium text-slate-700 dark:text-slate-300 tabular-nums">{formatINR(metrics.monthlySales)}</span>
           </div>
-        </div>
+        </div>}
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+        {permissions.reports && <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
             {t(lang, 'estimatedProfit')}
           </div>
@@ -179,9 +182,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
             Today Purchases: <span className="font-medium text-slate-700 dark:text-slate-300 tabular-nums">{formatINR(metrics.todayPurchases)}</span>
           </div>
-        </div>
+        </div>}
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+        {(permissions.customers || permissions.reports) && <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
             {t(lang, 'totalOutstanding')}
           </div>
@@ -191,9 +194,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
             {customers.length} {t(lang, 'totalCustomers')} · {suppliers.length} {t(lang, 'totalSuppliers')}
           </div>
-        </div>
+        </div>}
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+        {permissions.inventory && <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Inventory Health
           </div>
@@ -209,11 +212,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {metrics.outOfStock.length} {t(lang, 'outOfStock')}
             </span>
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* Payment Channels & Inventory Valuation Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      {permissions.reports && <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         {[
           { label: `${t(lang, 'cashSales')} (Month)`, value: formatINR(metrics.cashSales) },
           { label: `${t(lang, 'upiSales')} (Month)`, value: formatINR(metrics.upiSales) },
@@ -231,10 +234,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           </div>
         ))}
-      </div>
+      </div>}
 
       {/* Charts Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      {permissions.reports && <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
           <div className="flex items-center justify-between mb-4">
             <div>
@@ -322,36 +325,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </ResponsiveContainer>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Bottom Grid: Recent Invoices & Low Stock Alerts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        {(permissions.billing || permissions.reports) && <div className="lg:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
               {t(lang, 'recentInvoices')}
             </h3>
-            <button
+            {permissions.billing && <button
               type="button"
               onClick={() => onNavigate('pos')}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700 transition whitespace-nowrap"
             >
               <ShoppingCart className="w-3.5 h-3.5" />
               New POS Bill
-            </button>
+            </button>}
           </div>
           {metrics.recentInvoices.length === 0 ? (
             <div className="p-8 text-center">
               <p className="text-sm text-slate-500 dark:text-slate-400">
                 No invoices created yet. Launch the POS Billing Counter to issue your first GST or weight-based bill.
               </p>
-              <button
+              {permissions.billing && <button
                 type="button"
                 onClick={() => onNavigate('pos')}
                 className="mt-3 px-4 py-2 rounded-lg bg-slate-900 dark:bg-emerald-600 text-white text-xs font-medium"
               >
                 Open POS Counter
-              </button>
+              </button>}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -407,10 +410,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </table>
             </div>
           )}
-        </div>
+        </div>}
 
         {/* Low / Out of Stock Watchlist */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        {permissions.inventory && <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
               <Package className="w-4 h-4 text-amber-600" />
@@ -458,7 +461,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               ))
             )}
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );
