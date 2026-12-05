@@ -122,7 +122,11 @@ export async function exportInvoicePdf(
     y = margin + 5;
     doc.setFont(pdfFont, 'bold');
     doc.setFontSize(baseFs);
-    doc.text(`${tenant.businessName || 'BizBill Pro Store'} — Continued`, widthMm / 2, y, { align: 'center' });
+    // Respect the shop-name visibility setting on every PDF page, not only page one.
+    const continuationTitle = cfg.showBusinessName !== false
+      ? `${tenant.businessName || 'BizBill Pro Store'} — Continued`
+      : 'Invoice — Continued';
+    doc.text(continuationTitle, widthMm / 2, y, { align: 'center' });
     y += 5;
     doc.setFont(pdfFont, 'normal');
     doc.setFontSize(baseFs * 0.85);
