@@ -1253,6 +1253,53 @@ export async function syncOfflineOutbox(tenantId: string): Promise<{ synced: num
 
   for (const item of items) {
     try {
+      if (
+        item.collection === 'products' &&
+        typeof item.stockDelta === 'number' &&
+        Number.isFinite(item.stockDelta) &&
+        item.stockType &&
+        item.movementId
+      ) {
+        const productRef = doc(db, `tenants/${tenantId}/products`, item.docId);
+        const movementRef = doc(db, `tenants/${tenantId}/stockMovements`, item.movementId);
+        const syncedAt = new Date().toISOString();
+        await runTransaction(db, async (transaction) => {
+          const [productSnap, movementSnap] = await Promise.all([
+            transaction.get(productRef),
+            transaction.get(movementRef),
+          ]);
+          if (movementSnap.exists()) return; // Already applied; safe to retry.
+          if (!productSnap.exists()) throw new Error(`Product ${item.docId} is missing; stock adjustment remains queued.`);
+
+          const productData = productSnap.data();
+          const previousStock = Number.isFinite(Number(productData.currentStock))
+            ? Number(productData.currentStock)
+            : 0;
+          const delta = item.stockDelta as number;
+          const nextStock = delta >= 0
+            ? addStockDecimal(previousStock, delta)
+            : deductStockDecimal(previousStock, Math.abs(delta));
+          const movementPayload: Omit<StockMovement, 'id'> = {
+            tenantId,
+            productId: item.docId,
+            productName: String(productData.name || item.docId),
+            type: item.stockType as StockMovement['type'],
+            quantityDelta: delta,
+            unit: (productData.unit || 'pcs') as Product['unit'],
+            previousStock,
+            newStock: nextStock,
+            reference: item.stockReference || '',
+            note: (item.stockNote || 'Offline stock adjustment').slice(0, 300),
+            createdAt: item.createdAt || syncedAt,
+          };
+          transaction.update(productRef, { currentStock: nextStock, updatedAt: syncedAt });
+          transaction.set(movementRef, movementPayload);
+        });
+        await removeOfflineSyncItem(item.id);
+        synced += 1;
+        continue;
+      }
+
       const targetDoc = doc(db, `tenants/${tenantId}/${item.collection}`, item.docId);
       const cleanPayload = stripUndefined(item.payload);
       if (item.operation === 'set') {
