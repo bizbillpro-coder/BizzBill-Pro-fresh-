@@ -220,6 +220,11 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
   const updateCopies = (productId: string, copies: number) => {
     const safe = Math.max(0, Math.min(2000, Math.floor(copies || 0)));
     setQueue((prev) => prev.map((q) => (q.product.id === productId ? { ...q, copies: safe } : q)));
+    setNumericDrafts((prev) => {
+      const next = { ...prev };
+      delete next[`copies:${productId}`];
+      return next;
+    });
   };
 
   const removeFromQueue = (productId: string) => {
