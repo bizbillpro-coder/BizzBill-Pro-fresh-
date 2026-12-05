@@ -51,6 +51,19 @@ import {
   type Tenant,
 } from '../types';
 
+export function toSubscriptionExpiryDate(dateOnly: string): Date {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOnly.trim());
+  if (!match) throw new Error('Subscription expiry must use YYYY-MM-DD format.');
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const expiry = new Date(Date.UTC(year, month - 1, day, 18, 29, 59, 999)); // 23:59:59.999 IST
+  if (expiry.getUTCFullYear() !== year || expiry.getUTCMonth() !== month - 1 || expiry.getUTCDate() !== day) {
+    throw new Error('Subscription expiry date is invalid.');
+  }
+  return expiry;
+}
+
 export function makeShopCode(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = 'BBP';
@@ -184,6 +197,7 @@ export async function bootstrapOrLoadUserTenant(
     planStatus: 'trial' as PlanStatus,
     monthlyFee: 999,
     subscriptionEndsAt: trialEnd,
+    subscriptionExpiryAt: toSubscriptionExpiryDate(trialEnd),
     invoicePrefix: 'BBP',
     invoiceCounter: 1001,
     features: DEFAULT_TENANT_FEATURES,
@@ -253,6 +267,9 @@ export function normalizeTenant(id: string, raw: Record<string, any>): Tenant {
     planStatus: raw.planStatus || 'trial',
     monthlyFee: typeof raw.monthlyFee === 'number' ? raw.monthlyFee : 999,
     subscriptionEndsAt: raw.subscriptionEndsAt || '',
+    subscriptionExpiryAt: raw.subscriptionExpiryAt?.toDate
+      ? raw.subscriptionExpiryAt.toDate()
+      : raw.subscriptionExpiryAt instanceof Date ? raw.subscriptionExpiryAt : undefined,
     invoicePrefix: raw.invoicePrefix || 'BBP',
     invoiceCounter: typeof raw.invoiceCounter === 'number' ? raw.invoiceCounter : 1001,
     features: { ...DEFAULT_TENANT_FEATURES, ...(raw.features || {}) },
@@ -1180,6 +1197,7 @@ export async function superAdminCreateTenant(input: {
     planStatus: input.planStatus,
     monthlyFee: input.monthlyFee,
     subscriptionEndsAt: input.subscriptionEndsAt,
+    subscriptionExpiryAt: toSubscriptionExpiryDate(input.subscriptionEndsAt),
     invoicePrefix: 'BBP',
     invoiceCounter: 1001,
     features: DEFAULT_TENANT_FEATURES,
@@ -1234,7 +1252,11 @@ export async function superAdminUpdateTenant(
   tenantId: string,
   patch: Partial<Tenant>
 ): Promise<void> {
-  const clean: Record<string, unknown> = stripUndefined({ ...patch, updatedAt: new Date().toISOString() });
+  const safePatch: Partial<Tenant> = { ...patch };
+  if (typeof safePatch.subscriptionEndsAt === 'string' && !safePatch.subscriptionExpiryAt) {
+    safePatch.subscriptionExpiryAt = toSubscriptionExpiryDate(safePatch.subscriptionEndsAt);
+  }
+  const clean: Record<string, unknown> = stripUndefined({ ...safePatch, updatedAt: new Date().toISOString() });
   delete clean.id;
   try {
     await updateDoc(doc(db, 'tenants', tenantId), clean);
