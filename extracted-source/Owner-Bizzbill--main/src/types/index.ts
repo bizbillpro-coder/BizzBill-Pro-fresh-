@@ -231,6 +231,8 @@ export interface Tenant {
   planStatus: PlanStatus;
   monthlyFee: number;
   subscriptionEndsAt: string;
+  /** Firestore timestamp for server-enforced expiry at the end of the IST expiry date. */
+  subscriptionExpiryAt?: Date;
   invoicePrefix: string;
   invoiceCounter: number;
   features: TenantFeatures;
