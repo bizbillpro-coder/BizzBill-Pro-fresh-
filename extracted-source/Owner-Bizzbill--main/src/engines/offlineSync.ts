@@ -1,4 +1,4 @@
-import type { Invoice, Product, Customer, LedgerEntry } from '../types';
+import type { Invoice, Product, Customer, LedgerEntry, StockMovement } from '../types';
 import { roundMoney } from './financial';
 
 const DB_NAME = 'bizbill_pro_offline_v1';
@@ -14,6 +14,12 @@ export interface OfflineSyncItem {
   createdAt: string;
   retries: number;
   lastError?: string;
+  // Delta-based stock work avoids overwriting earlier offline adjustments with stale absolute stock.
+  stockDelta?: number;
+  stockType?: StockMovement['type'];
+  stockReference?: string;
+  stockNote?: string;
+  movementId?: string;
 }
 
 export function buildOfflineInvoiceCustomerUpdate(
