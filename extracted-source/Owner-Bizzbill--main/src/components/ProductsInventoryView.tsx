@@ -316,6 +316,11 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
         sellingPrice: result.sellingPrice ?? prev.sellingPrice,
         description: result.description || prev.description,
       }));
+      setNumericDrafts((prev) => ({
+        ...prev,
+        ...(result.mrp != null ? { mrp: String(result.mrp) } : {}),
+        ...(result.sellingPrice != null ? { sellingPrice: String(result.sellingPrice) } : {}),
+      }));
 
       if (result.found) {
         const sourceLabel =
