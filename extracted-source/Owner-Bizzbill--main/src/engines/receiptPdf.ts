@@ -219,6 +219,10 @@ export async function exportInvoicePdf(
       y += 3.8;
     }
   }
+  if (cfg.showCashierName && invoice.cashierName && !cfg.showCustomerDetails) {
+    doc.text(`Cashier: ${invoice.cashierName}`, widthMm - margin, y, { align: 'right' });
+    y += 4;
+  }
 
   doc.line(margin, y, widthMm - margin, y);
   y += 4;
@@ -335,13 +339,6 @@ export async function exportInvoicePdf(
       doc.text(`Scan UPI QR: ${tenant.upiId}`, widthMm / 2, y, { align: 'center' });
       y += 4;
     }
-  }
-
-  if (cfg.showCashierName && invoice.cashierName && !cfg.showCustomerDetails) {
-    ensureSpace(4);
-    doc.setFont(pdfFont, 'normal');
-    doc.text(`Cashier: ${invoice.cashierName}`, widthMm - margin, y, { align: 'right' });
-    y += 4;
   }
 
   // Invoice Code 128 barcode is placed immediately before the footer, without a caption.
