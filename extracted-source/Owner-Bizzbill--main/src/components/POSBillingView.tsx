@@ -727,6 +727,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
       );
       onInvoiceSaved(held);
       setCart([]);
+      setCartNumericDrafts({});
       setBillDiscount(0);
       setNotes('');
       setSelectedCustomerId('');
@@ -742,6 +743,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   };
 
   const resumeHeldBill = (held: Invoice) => {
+    setCartNumericDrafts({});
     setCart(held.items);
     setSelectedCustomerId(held.customerId || '');
     setBillCustomerName(
@@ -847,6 +849,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
       setShowCheckout(false);
       setCompletedInvoice(saved);
       setCart([]);
+      setCartNumericDrafts({});
       setBillDiscount(0);
       setNotes('');
       setSelectedCustomerId('');
@@ -1126,7 +1129,16 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                       </span>
                       <button
                         type="button"
-                        onClick={() => setCart((prev) => prev.filter((c) => c.id !== item.id))}
+                        onClick={() => {
+                          setCart((prev) => prev.filter((c) => c.id !== item.id));
+                          setCartNumericDrafts((prev) => {
+                            const next = { ...prev };
+                            delete next[`${item.id}:qty`];
+                            delete next[`${item.id}:price`];
+                            delete next[`${item.id}:discount`];
+                            return next;
+                          });
+                        }}
                         className="p-1 text-slate-400 hover:text-rose-600"
                         aria-label="Remove line item"
                       >
@@ -1263,7 +1275,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
             <button type="button" disabled={!cart.length || savingBill} onClick={() => void handleHoldBill()} className="py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium disabled:opacity-40">
               Hold (F8)
             </button>
-            <button type="button" disabled={!cart.length || savingBill} onClick={() => { setCart([]); setBillDiscount(0); }} className="py-2.5 rounded-lg border border-rose-300 dark:border-rose-800 text-xs font-medium text-rose-600 disabled:opacity-40">
+            <button type="button" disabled={!cart.length || savingBill} onClick={() => { setCart([]); setCartNumericDrafts({}); setBillDiscount(0); }} className="py-2.5 rounded-lg border border-rose-300 dark:border-rose-800 text-xs font-medium text-rose-600 disabled:opacity-40">
               Clear
             </button>
             <button type="button" disabled={!cart.length || savingBill} onClick={() => setShowCartModal(true)} className="py-2.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold disabled:opacity-40">
