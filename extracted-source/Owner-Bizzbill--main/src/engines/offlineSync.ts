@@ -131,9 +131,19 @@ export async function getOfflineOutbox(tenantId: string): Promise<OfflineSyncIte
       req.onsuccess = () => resolve((req.result as OfflineSyncItem[]) || []);
       req.onerror = () => reject(req.error);
     });
+    const collectionOrder: Record<OfflineSyncItem['collection'], number> = {
+      invoices: 0,
+      products: 1,
+      customers: 2,
+      stockMovements: 3,
+    };
     return all
       .filter((i) => i.tenantId === tenantId)
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+      .sort((a, b) =>
+        a.createdAt.localeCompare(b.createdAt) ||
+        collectionOrder[a.collection] - collectionOrder[b.collection] ||
+        a.id.localeCompare(b.id)
+      );
   } catch {
     return [];
   }
