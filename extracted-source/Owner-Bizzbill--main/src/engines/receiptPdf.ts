@@ -233,10 +233,16 @@ export async function exportInvoicePdf(
   // Item table grid controls affect only the line-item table.
   const itemGridHorizontal = cfg.itemGridHorizontalLines === true;
   const itemGridVertical = cfg.itemGridVerticalLines === true;
+  const serialColumnWidth = contentWidth * (isThermal ? 0.11 : 0.08);
+  const itemNameWidth = contentWidth * (isThermal ? 0.44 : 0.47);
+  const itemNameX = margin + serialColumnWidth + (itemGridVertical ? 1 : 0);
+  const qtyRateX = widthMm - margin - (isThermal ? 16 : 32);
+  const amountX = widthMm - margin - (itemGridVertical ? 1 : 0);
   const itemColumnLines = [
     margin,
-    margin + contentWidth * 0.55,
-    widthMm - margin - (isThermal ? 16 : 32),
+    margin + serialColumnWidth,
+    margin + serialColumnWidth + itemNameWidth,
+    qtyRateX,
     widthMm - margin,
   ];
   const drawItemVerticals = (top: number, bottom: number) => {
@@ -248,9 +254,10 @@ export async function exportInvoicePdf(
   // Items Header
   const itemHeaderTop = y - 1.5;
   doc.setFont(pdfFont, 'bold');
-  doc.text('Item', margin + (itemGridVertical ? 1 : 0), y);
-  doc.text('Qty x Rate', widthMm - margin - (isThermal ? 16 : 32), y, { align: 'right' });
-  doc.text('Amt', widthMm - margin - (itemGridVertical ? 1 : 0), y, { align: 'right' });
+  doc.text('No.', margin + 1, y);
+  doc.text('Item', itemNameX, y);
+  doc.text('Qty x Rate', qtyRateX, y, { align: 'right' });
+  doc.text('Amt', amountX, y, { align: 'right' });
   y += 3.5;
   if (itemGridHorizontal) {
     doc.setDrawColor(190, 190, 190);
@@ -259,23 +266,26 @@ export async function exportInvoicePdf(
   drawItemVerticals(itemHeaderTop, y + 1.5);
   y += 3.5;
 
-  // Keep each item row together when possible, including wrapped product names.
+  // Fixed serial numbers follow the invoice item order and do not change during printing.
   doc.setFont(pdfFont, 'normal');
-  for (const item of invoice.items) {
+  for (const [index, item] of invoice.items.entries()) {
     const title = cfg.showHsn && item.hsn ? `${item.productName} [${item.hsn}]` : item.productName;
-    const wrapped = doc.splitTextToSize(title, contentWidth * 0.55);
+    const wrapped = doc.splitTextToSize(title, itemNameWidth - 2);
     ensureSpace(wrapped.length * 3.8 + 4);
     const itemRowTop = y - 2;
     for (let lineIndex = 0; lineIndex < wrapped.length; lineIndex += 1) {
-      doc.text(wrapped[lineIndex], margin + (itemGridVertical ? 1 : 0), y);
+      if (lineIndex === 0) {
+        doc.text(String(index + 1), margin + 1, y);
+      }
+      doc.text(wrapped[lineIndex], itemNameX, y);
       if (lineIndex === 0) {
         doc.text(
           `${formatQty(item.enteredQty, item.enteredUnit)} x ${item.unitPrice.toFixed(2)}`,
-          widthMm - margin - (isThermal ? 16 : 32),
+          qtyRateX,
           y,
           { align: 'right' }
         );
-        doc.text(item.lineTotal.toFixed(2), widthMm - margin - (itemGridVertical ? 1 : 0), y, { align: 'right' });
+        doc.text(item.lineTotal.toFixed(2), amountX, y, { align: 'right' });
       }
       y += 3.8;
     }
