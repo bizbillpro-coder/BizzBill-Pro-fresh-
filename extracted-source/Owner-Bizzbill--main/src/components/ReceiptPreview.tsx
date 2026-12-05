@@ -397,87 +397,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
   return (
     <div className="flex flex-col gap-3">
-      {showActions && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
-            {(['58mm', '80mm', 'A5', 'A4'] as ReceiptPaperSize[]).map((sz) => (
-              <button
-                key={sz}
-                type="button"
-                onClick={() => handleSizeSelect(sz)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition whitespace-nowrap ${
-                  paperSize === sz
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                {sz}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={printing}
-              onClick={() => void handlePrintInvoice(false)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50 transition whitespace-nowrap ${
-                isDocumentPaper || printerInfo.status === 'connected'
-                  ? 'bg-emerald-600'
-                  : 'bg-slate-800 dark:bg-slate-700'
-              }`}
-              title={
-                isDocumentPaper
-                  ? isAndroidDevice()
-                    ? `Open Android system print dialog for ${paperSize}`
-                    : `Open browser print dialog for ${paperSize}`
-                  : printerInfo.status === 'connected'
-                  ? `Send ESC/POS receipt to ${printerInfo.printerName}`
-                  : 'Thermal printer disconnected — click to view connection error'
-              }
-            >
-              <Printer className="w-3.5 h-3.5" />
-              {printing
-                ? 'Sending to Printer...'
-                : isDocumentPaper
-                ? `Print ${paperSize}`
-                : previousPrintRecord
-                ? 'Reprint Invoice'
-                : 'Print Invoice'}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleDocumentPrint()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 text-blue-800 dark:text-blue-200 text-xs font-medium hover:bg-blue-100 dark:hover:bg-blue-900/40 transition whitespace-nowrap"
-              title="Open the Android document print dialog for A4/A5 printers, including supported Wi-Fi Direct print services"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              Print A4/A5
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleDownloadPdf()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Download PDF
-            </button>
-            <a
-              href={buildWhatsAppInvoiceUrl(invoice, { ...tenant, receiptConfig: cfg })}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-medium hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition whitespace-nowrap"
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-              WhatsApp
-            </a>
-          </div>
-          {pdfActionStatus && (
-            <p className="text-[11px] text-slate-600 dark:text-slate-300" role="status">{pdfActionStatus}</p>
-          )}
-        </div>
-      )}
-
       {/* Real Connected Printer Bar */}
       {showActions && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
@@ -936,6 +855,88 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
           </div>
         </div>
       </div>
+
+      {showActions && (
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+            {(['58mm', '80mm', 'A5', 'A4'] as ReceiptPaperSize[]).map((sz) => (
+              <button
+                key={sz}
+                type="button"
+                onClick={() => handleSizeSelect(sz)}
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition whitespace-nowrap ${
+                  paperSize === sz
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {sz}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={printing}
+              onClick={() => void handlePrintInvoice(false)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50 transition whitespace-nowrap ${
+                isDocumentPaper || printerInfo.status === 'connected'
+                  ? 'bg-emerald-600'
+                  : 'bg-slate-800 dark:bg-slate-700'
+              }`}
+              title={
+                isDocumentPaper
+                  ? isAndroidDevice()
+                    ? `Open Android system print dialog for ${paperSize}`
+                    : `Open browser print dialog for ${paperSize}`
+                  : printerInfo.status === 'connected'
+                  ? `Send ESC/POS receipt to ${printerInfo.printerName}`
+                  : 'Thermal printer disconnected — click to view connection error'
+              }
+            >
+              <Printer className="w-3.5 h-3.5" />
+              {printing
+                ? 'Sending to Printer...'
+                : isDocumentPaper
+                ? `Print ${paperSize}`
+                : previousPrintRecord
+                ? 'Reprint Invoice'
+                : 'Print Invoice'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDocumentPrint()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 text-blue-800 dark:text-blue-200 text-xs font-medium hover:bg-blue-100 dark:hover:bg-blue-900/40 transition whitespace-nowrap"
+              title="Open the Android document print dialog for A4/A5 printers, including supported Wi-Fi Direct print services"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Print A4/A5
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDownloadPdf()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download PDF
+            </button>
+            <a
+              href={buildWhatsAppInvoiceUrl(invoice, { ...tenant, receiptConfig: cfg })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-medium hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition whitespace-nowrap"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              WhatsApp
+            </a>
+          </div>
+          {pdfActionStatus && (
+            <p className="text-[11px] text-slate-600 dark:text-slate-300" role="status">{pdfActionStatus}</p>
+          )}
+        </div>
+      )}
+
     </div>
   );
 };
