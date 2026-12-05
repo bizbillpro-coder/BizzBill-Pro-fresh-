@@ -135,16 +135,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   ) => {
     const key = `${ruleId}.${field}`;
     setBarcodeNumericDrafts((prev) => ({ ...prev, [key]: rawValue }));
-    if (rawValue.trim() !== '' && Number.isFinite(Number(rawValue))) {
+    const parsed = Number(rawValue);
+    if (rawValue.trim() !== '' && Number.isSafeInteger(parsed) && parsed >= 0) {
       setRules((prev) => prev.map((rule) =>
-        rule.id === ruleId ? { ...rule, [field]: Number.parseInt(rawValue, 10) } : rule
+        rule.id === ruleId ? { ...rule, [field]: parsed } : rule
       ));
     }
   };
 
   const handleSaveBarcodeRules = async () => {
-    if (Object.values(barcodeNumericDrafts).some((value) => value.trim() === '')) {
-      showSaved('Please fill every barcode position/length field before saving. Empty values are not converted to zero.');
+    if (Object.values(barcodeNumericDrafts).some((value) =>
+      value.trim() === '' || !Number.isSafeInteger(Number(value)) || Number(value) < 0
+    )) {
+      showSaved('Barcode positions, lengths and decimal places must be non-negative whole numbers. Complete every field before saving.');
       return;
     }
     if (rules.some((rule) =>
