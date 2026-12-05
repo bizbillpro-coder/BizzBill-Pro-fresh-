@@ -13,6 +13,7 @@
  */
 
 import QRCode from 'qrcode';
+import JsBarcode from 'jsbarcode';
 import { formatDateDisplay, formatQty } from './financial';
 import { buildUpiUri } from './receiptPdf';
 import {
@@ -117,6 +118,32 @@ function fitThermalText(text: string, columns: number, align: 'left' | 'right' =
 function formatRs(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   return `Rs.${safe.toFixed(2)}`;
+}
+
+function renderInvoiceBarcodeImageData(invoiceNumber: string, maxDots: number): ImageData | null {
+  if (typeof document === 'undefined' || !invoiceNumber) return null;
+  try {
+    const source = document.createElement('canvas');
+    JsBarcode(source, invoiceNumber, {
+      format: 'CODE128', displayValue: false, margin: 0, height: 48, width: 2,
+      lineColor: '#000000', background: '#ffffff',
+    });
+    const sourceContext = source.getContext('2d');
+    if (!sourceContext || source.width < 1 || source.height < 1) return null;
+    const targetWidth = Math.min(Math.max(96, maxDots - 32), source.width);
+    const target = document.createElement('canvas');
+    target.width = targetWidth;
+    target.height = source.height;
+    const context = target.getContext('2d');
+    if (!context) return null;
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, target.width, target.height);
+    const drawWidth = Math.min(targetWidth, source.width);
+    context.drawImage(source, 0, 0, drawWidth, target.height);
+    return context.getImageData(0, 0, target.width, target.height);
+  } catch {
+    return null;
+  }
 }
 
 function formatNum(amount: number): string {
@@ -614,7 +641,11 @@ export async function buildInvoiceEscPosBytes(
 
   // 3. Invoice Meta & Customer Details
   const formattedDate = formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat);
+  const formattedTime = new Date(invoice.createdAt).toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
+  });
   enc.bold(true).leftRight(`Bill: ${invoice.invoiceNumber}`, formattedDate).bold(false);
+  enc.leftRight('Time:', formattedTime);
 
   if (cfg.showCustomerDetails) {
     enc.wrapped(`Cust: ${invoice.customerName || 'Walk-in Customer'}`);
@@ -626,7 +657,7 @@ export async function buildInvoiceEscPosBytes(
     }
   }
   if (cfg.showCashierName && invoice.cashierName) {
-    enc.line(`Cashier: ${invoice.cashierName}`);
+    enc.leftRight('Cashier:', invoice.cashierName);
   }
 
   enc.rule('single');
@@ -789,6 +820,12 @@ export async function buildInvoiceEscPosBytes(
 
   if (invoice.notes?.trim()) {
     enc.rule('single').align('left').wrapped(`Note: ${invoice.notes}`);
+  }
+
+  // Invoice Code 128 barcode — no lookup caption; print directly before footer content.
+  const invoiceBarcode = renderInvoiceBarcodeImageData(invoice.invoiceNumber, enc.maxDots);
+  if (invoiceBarcode) {
+    enc.align('center').rasterImageData(invoiceBarcode, printerCfg.printDensity).align('left');
   }
 
   // 9. Footer (Thank you, Exchange/Terms, Footer Note)
