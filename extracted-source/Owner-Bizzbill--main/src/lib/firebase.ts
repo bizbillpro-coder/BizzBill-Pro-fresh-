@@ -13,6 +13,7 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().find((a) => a.name === '[DEFAULT]') || initializeApp(firebaseConfig);
@@ -22,6 +23,21 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = Capacitor.isNativePlatform()
   ? initializeAuth(app, { persistence: indexedDBLocalPersistence })
   : getAuth(app);
+
+const functions = getFunctions(app, 'us-central1');
+
+export async function resetStaffPasswordForTenant(
+  tenantId: string,
+  staffUid: string,
+  newPassword: string
+): Promise<void> {
+  const resetPassword = httpsCallable<
+    { tenantId: string; staffUid: string; newPassword: string },
+    { success: boolean }
+  >(functions, 'resetStaffPassword');
+  const result = await resetPassword({ tenantId, staffUid, newPassword });
+  if (!result.data.success) throw new Error('The staff password could not be reset.');
+}
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
