@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import JsBarcode from 'jsbarcode';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -86,7 +87,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     message: string;
   } | null>(null);
   const receiptRef = useRef<HTMLDivElement | null>(null);
+  const invoiceBarcodeRef = useRef<SVGSVGElement | null>(null);
+  const [invoiceBarcodeReady, setInvoiceBarcodeReady] = useState(false);
   const previousPrintRecord = hasInvoiceBeenPrinted(invoice.id);
+  const invoiceTime = new Date(invoice.createdAt).toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
+  });
 
   const handleDownloadPdf = async () => {
     setPdfActionStatus('');
@@ -116,6 +122,26 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   useEffect(() => {
     if (paperSizeOverride) setPaperSize(paperSizeOverride);
   }, [paperSizeOverride]);
+
+  useEffect(() => {
+    const svg = invoiceBarcodeRef.current;
+    if (!svg) return;
+    try {
+      JsBarcode(svg, invoice.invoiceNumber, {
+        format: 'CODE128',
+        displayValue: false,
+        margin: 0,
+        height: 42,
+        width: 1.35,
+        lineColor: '#111827',
+        background: '#ffffff',
+      });
+      setInvoiceBarcodeReady(true);
+    } catch {
+      svg.replaceChildren();
+      setInvoiceBarcodeReady(false);
+    }
+  }, [invoice.invoiceNumber]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -681,6 +707,10 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 <span className="text-slate-500">Date: </span>
                 <span>{formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat)}</span>
               </div>
+              <div className="col-span-2 text-right text-[0.82em]">
+                <span className="text-slate-500">Time: </span>
+                <span>{invoiceTime}</span>
+              </div>
               {cfg.showCustomerDetails && (
                 <div className="truncate">
                   <span className="text-slate-500">Cust: </span>
@@ -872,6 +902,13 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             )}
 
             {renderBorderArtwork()}
+
+            {/* Invoice Code 128 barcode — no caption, immediately before the footer */}
+            {invoiceBarcodeReady && (
+              <div className="mt-2 mb-1 flex justify-center overflow-hidden">
+                <svg ref={invoiceBarcodeRef} className="max-w-full h-auto" aria-label={`Invoice barcode ${invoice.invoiceNumber}`} />
+              </div>
+            )}
 
             {/* Footer */}
             <div className="text-center space-y-1">
