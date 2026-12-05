@@ -132,6 +132,16 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const [upiConfirmedManually, setUpiConfirmedManually] = useState(false);
   const [savingBill, setSavingBill] = useState(false);
   const checkoutIdempotencyKeyRef = useRef<string | null>(null);
+  // Keep number fields as editable strings while the cashier clears/retypes them.
+  const [cartNumericDrafts, setCartNumericDrafts] = useState<Record<string, string>>({});
+  const setCartNumericDraft = (key: string, raw: string) =>
+    setCartNumericDrafts((prev) => ({ ...prev, [key]: raw }));
+  const clearCartNumericDraft = (key: string) =>
+    setCartNumericDrafts((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
 
   // Completed Invoice Receipt Preview
   const [completedInvoice, setCompletedInvoice] = useState<Invoice | null>(null);
@@ -1133,10 +1143,15 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                         type="number"
                         step={item.baseUnit === 'kg' || item.baseUnit === 'l' ? '0.05' : '1'}
                         min="0.001"
-                        value={item.enteredQty || ''}
-                        onChange={(e) =>
-                          updateCartItem(item.id, { qty: e.target.value === '' ? 0 : Number(e.target.value) })
-                        }
+                        value={cartNumericDrafts[`${item.id}:qty`] ?? (item.enteredQty ? String(item.enteredQty) : '')}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setCartNumericDraft(`${item.id}:qty`, raw);
+                          if (raw !== '' && Number.isFinite(Number(raw)) && Number(raw) > 0) {
+                            updateCartItem(item.id, { qty: Number(raw) });
+                          }
+                        }}
+                        onBlur={() => clearCartNumericDraft(`${item.id}:qty`)}
                         className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono-tabular text-slate-900 dark:text-white"
                       />
                     </label>
@@ -1147,10 +1162,15 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                         step="0.5"
                         min="0"
                         disabled={!permissions.modifyPrices}
-                        value={item.unitPrice || ''}
-                        onChange={(e) =>
-                          updateCartItem(item.id, { unitPrice: e.target.value === '' ? 0 : Number(e.target.value) })
-                        }
+                        value={cartNumericDrafts[`${item.id}:price`] ?? (item.unitPrice ? String(item.unitPrice) : '')}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setCartNumericDraft(`${item.id}:price`, raw);
+                          if (raw !== '' && Number.isFinite(Number(raw)) && Number(raw) >= 0) {
+                            updateCartItem(item.id, { unitPrice: Number(raw) });
+                          }
+                        }}
+                        onBlur={() => clearCartNumericDraft(`${item.id}:price`)}
                         className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono-tabular text-slate-900 dark:text-white disabled:opacity-50"
                       />
                     </label>
@@ -1162,12 +1182,15 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                         min="0"
                         max="100"
                         disabled={!permissions.applyDiscounts}
-                        value={item.discountPercent || ''}
-                        onChange={(e) =>
-                          updateCartItem(item.id, {
-                            discountPercent: e.target.value === '' ? 0 : Number(e.target.value),
-                          })
-                        }
+                        value={cartNumericDrafts[`${item.id}:discount`] ?? (item.discountPercent ? String(item.discountPercent) : '')}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setCartNumericDraft(`${item.id}:discount`, raw);
+                          if (raw !== '' && Number.isFinite(Number(raw)) && Number(raw) >= 0 && Number(raw) <= 100) {
+                            updateCartItem(item.id, { discountPercent: Number(raw) });
+                          }
+                        }}
+                        onBlur={() => clearCartNumericDraft(`${item.id}:discount`)}
                         className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-mono-tabular text-slate-900 dark:text-white disabled:opacity-50"
                       />
                     </label>
