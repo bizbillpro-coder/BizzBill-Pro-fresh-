@@ -130,7 +130,7 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
   const [pickerProductId, setPickerProductId] = useState<string>(
     products.find((p) => p.id !== initialProduct?.id)?.id || products[0]?.id || ''
   );
-  const [pickerCopies, setPickerCopies] = useState<number>(10);
+  const [pickerCopies, setPickerCopies] = useState<string>('10');
   const [showRawPreview, setShowRawPreview] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [sendingSerial, setSendingSerial] = useState(false);
@@ -317,14 +317,15 @@ export const BarcodeLabelPrinterModal: React.FC<BarcodeLabelPrinterModalProps> =
                     type="number"
                     min={1}
                     max={2000}
-                    value={pickerCopies || ''}
-                    onChange={(e) => setPickerCopies(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                    value={pickerCopies}
+                    onChange={(e) => setPickerCopies(e.target.value)}
                     className="w-20 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs font-mono font-semibold text-center"
                   />
                 </div>
                 <button
                   type="button"
-                  onClick={() => addProductToQueue(pickerProductId, pickerCopies)}
+                  disabled={!pickerCopies.trim() || !Number.isFinite(Number(pickerCopies)) || Number(pickerCopies) < 1 || Number(pickerCopies) > 2000}
+                  onClick={() => addProductToQueue(pickerProductId, Number(pickerCopies))}
                   className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-slate-900 dark:bg-emerald-600 text-white text-xs font-semibold hover:opacity-90"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add to Queue
