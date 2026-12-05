@@ -174,7 +174,7 @@ export const ThermalPrinterProvider: React.FC<ThermalPrinterProviderProps> = ({
         if (result.status === 'connected' && result.printerName) {
           const nextConfig: ThermalPrinterConfig = {
             ...config,
-            connectionType: 'android_bridge',
+            connectionType: config.connectionType === 'wifi_lan' ? 'wifi_lan' : 'android_bridge',
             lastPrinterName: result.printerName,
             lastPrinterAddress: result.printerAddress || config.lastPrinterAddress,
           };
