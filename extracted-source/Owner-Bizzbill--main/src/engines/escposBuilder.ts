@@ -671,8 +671,8 @@ export async function buildInvoiceEscPosBytes(
   if (is58) {
     enc.bold(true).line(itemGridVertical ? 'ITEM / QTY x RATE | AMOUNT' : 'ITEM / QTY x RATE     AMOUNT').bold(false);
     if (itemGridHorizontal) enc.rule('single');
-    for (const item of invoice.items) {
-      enc.bold(true).wrapped(item.productName).bold(false);
+    for (const [itemIndex, item] of invoice.items.entries()) {
+      enc.bold(true).wrapped(`${itemIndex + 1}. ${item.productName}`).bold(false);
       const qtyRate = `${formatQty(item.enteredQty, item.enteredUnit)} x ${formatNum(item.unitPrice)}/${item.baseUnit.toUpperCase()}`;
       if (itemGridVertical) {
         // Keep the 58mm amount column aligned without clipping long quantity/rate text.
@@ -690,30 +690,31 @@ export async function buildInvoiceEscPosBytes(
     }
   } else {
     // 80mm wide format (48 or 64 cols)
-    const amtCol = 10;
-    const rateCol = 10;
-    const qtyCol = 9;
-    const nameCol = Math.max(15, enc.cols - amtCol - rateCol - qtyCol - (itemGridVertical ? 6 : 3));
+    const amtCol = 9;
+    const rateCol = 8;
+    const qtyCol = 7;
+    const serialCol = 2;
+    const nameCol = Math.max(10, enc.cols - amtCol - rateCol - qtyCol - serialCol - (itemGridVertical ? 12 : 4));
     const padR = (s: string, len: number) => fitThermalText(s, len, 'left');
     const padL = (s: string, len: number) => fitThermalText(s, len, 'right');
     const columnSeparator = itemGridVertical ? ' | ' : ' ';
 
     enc.bold(true).line(
-      [padR('ITEM', nameCol), padL('QTY', qtyCol), padL('RATE', rateCol), padL('AMOUNT', amtCol)].join(columnSeparator)
+      [padL('No', serialCol), padR('ITEM', nameCol), padL('QTY', qtyCol), padL('RATE', rateCol), padL('AMOUNT', amtCol)].join(columnSeparator)
     ).bold(false);
     if (itemGridHorizontal) enc.rule('single');
 
-    for (const item of invoice.items) {
+    for (const [itemIndex, item] of invoice.items.entries()) {
       const nameLines = wrapText(item.productName, nameCol);
       const qtyStr = formatQty(item.enteredQty, item.enteredUnit);
       const rateStr = formatNum(item.unitPrice);
       const amtStr = formatNum(item.lineTotal);
       enc.line(
-        [padR(nameLines[0] || item.productName, nameCol), padL(qtyStr, qtyCol), padL(rateStr, rateCol), padL(amtStr, amtCol)].join(columnSeparator)
+        [padL(String(itemIndex + 1), serialCol), padR(nameLines[0] || item.productName, nameCol), padL(qtyStr, qtyCol), padL(rateStr, rateCol), padL(amtStr, amtCol)].join(columnSeparator)
       );
       for (let i = 1; i < nameLines.length; i++) {
         enc.line(itemGridVertical
-          ? [padR(nameLines[i], nameCol), padL('', qtyCol), padL('', rateCol), padL('', amtCol)].join(columnSeparator)
+          ? [padL('', serialCol), padR(nameLines[i], nameCol), padL('', qtyCol), padL('', rateCol), padL('', amtCol)].join(columnSeparator)
           : nameLines[i]);
       }
       const metaBits: string[] = [];
