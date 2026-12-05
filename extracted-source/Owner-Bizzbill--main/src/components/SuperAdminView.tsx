@@ -102,6 +102,10 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   const [pricingMessage, setPricingMessage] = useState('');
   // Keep the field as text while editing so clearing it never snaps back to zero.
   const [dayInputs, setDayInputs] = useState<Record<string, string>>({});
+  const [pricingDrafts, setPricingDrafts] = useState<Record<PlanType, { fee: string; days: string }>>({
+    trial: { fee: '', days: '' }, monthly: { fee: '', days: '' }, quarterly: { fee: '', days: '' },
+    half_yearly: { fee: '', days: '' }, yearly: { fee: '', days: '' },
+  });
 
   const latestPaymentDateByTenant = useMemo(() => {
     const latest = new Map<string, string>();
@@ -147,7 +151,18 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   }, []);
 
   const savePricing = async () => {
-    if (Object.values(planPrices).some((plan) => !Number.isFinite(plan.fee) || plan.fee < 0 || !Number.isInteger(plan.days) || plan.days < 1)) {
+    const nextPlans = Object.fromEntries(
+      (Object.keys(planPrices) as PlanType[]).map((key) => {
+        const feeRaw = pricingDrafts[key].fee.trim();
+        const daysRaw = pricingDrafts[key].days.trim();
+        return [key, {
+          ...planPrices[key],
+          fee: feeRaw === '' ? Number.NaN : Number(feeRaw),
+          days: daysRaw === '' ? Number.NaN : Number(daysRaw),
+        }];
+      })
+    ) as typeof planPrices;
+    if (Object.values(nextPlans).some((plan) => !Number.isFinite(plan.fee) || plan.fee < 0 || !Number.isInteger(plan.days) || plan.days < 1)) {
       setPricingMessage('Enter a valid non-negative price and at least 1 subscription day for every plan.');
       return;
     }
@@ -155,8 +170,13 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
     setPricingMessage('');
     try {
       await setDoc(doc(db, 'systemSettings', 'subscriptionPlans'), {
-        plans: planPrices,
+        plans: nextPlans,
         updatedAt: new Date().toISOString(),
+      });
+      setPlanPrices(nextPlans);
+      setPricingDrafts({
+        trial: { fee: '', days: '' }, monthly: { fee: '', days: '' }, quarterly: { fee: '', days: '' },
+        half_yearly: { fee: '', days: '' }, yearly: { fee: '', days: '' },
       });
       setPricingMessage('Subscription pricing saved. New accounts and payments will use these rates.');
     } catch (error) {
@@ -716,8 +736,8 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
               {(Object.keys(planPrices) as PlanType[]).map((key) => (
                 <div key={key} className="grid grid-cols-[1fr_100px_100px] gap-2 items-center">
                   <div className="text-sm font-semibold capitalize">{key.replace('_', ' ')}</div>
-                  <label className="text-[10px] text-slate-500">Price (₹)<input type="number" min="0" step="1" value={planPrices[key].fee || ''} onChange={(e) => setPlanPrices((prev) => ({ ...prev, [key]: { ...prev[key], fee: Number(e.target.value) } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
-                  <label className="text-[10px] text-slate-500">Days<input type="number" min="1" step="1" value={planPrices[key].days || ''} onChange={(e) => setPlanPrices((prev) => ({ ...prev, [key]: { ...prev[key], days: Number(e.target.value) } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
+                  <label className="text-[10px] text-slate-500">Price (₹)<input type="number" min="0" step="1" value={pricingDrafts[key].fee || String(planPrices[key].fee)} onChange={(e) => setPricingDrafts((prev) => ({ ...prev, [key]: { ...prev[key], fee: e.target.value } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
+                  <label className="text-[10px] text-slate-500">Days<input type="number" min="1" step="1" value={pricingDrafts[key].days || String(planPrices[key].days)} onChange={(e) => setPricingDrafts((prev) => ({ ...prev, [key]: { ...prev[key], days: e.target.value } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
                 </div>
               ))}
             </div>
