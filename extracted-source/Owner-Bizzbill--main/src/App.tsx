@@ -973,6 +973,7 @@ export default function App() {
                 expenses={expenses}
                 lang={lang}
                 staffName={actorName}
+                permissions={permissions}
                 onNavigate={(tab) => navigateTo(tab as NavTab)}
                 onViewInvoice={(inv) => setQuickViewInvoice(inv)}
               />
