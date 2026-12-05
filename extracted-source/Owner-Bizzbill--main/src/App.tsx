@@ -404,6 +404,10 @@ export default function App() {
     }
 
     const recordActivity = () => {
+      if (Date.now() - lastActivityAt >= idleLimitMs) {
+        expireSession();
+        return;
+      }
       lastActivityAt = Date.now();
       try { localStorage.setItem(storageKey, String(lastActivityAt)); } catch { /* ignore */ }
     };
