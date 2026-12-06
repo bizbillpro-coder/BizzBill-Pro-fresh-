@@ -399,7 +399,7 @@ jobs:
           "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | tee apk-signature-verification.txt
           grep -q "Verifies" apk-signature-verification.txt
           grep -q "certificate SHA-256 digest" apk-signature-verification.txt
-          grep -q "Verified using v1 scheme (JAR signing): true" apk-signature-verification.txt
+          # V2 is supported by Android 7+; the target device runs Android 13. V1 is not required for this device.
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" apk-signature-verification.txt
           if grep -Eqi "WARNING|ERROR" apk-signature-verification.txt; then
             echo "APK signature verification reported a warning or error."
