@@ -100,7 +100,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   // Weight-based billing modal (Methods A, B, C)
   const [weightProduct, setWeightProduct] = useState<Product | null>(null);
   const [weightTab, setWeightTab] = useState<'manual' | 'scale' | 'barcode'>('manual');
-  const [manualWeightVal, setManualWeightVal] = useState('1.000');
+  const [manualWeightVal, setManualWeightVal] = useState('');
   const [manualWeightUnit, setManualWeightUnit] = useState<UnitType>('kg');
   const [barcodeTestInput, setBarcodeTestInput] = useState('');
 
@@ -109,7 +109,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const [scaleStatus, setScaleStatus] = useState<ScaleConnectionStatus>('disconnected');
   const [scaleStatusMsg, setScaleStatusMsg] = useState('Scale disconnected');
   const [scaleReading, setScaleReading] = useState<ScaleReading | null>(null);
-  const [simWeightInput, setSimWeightInput] = useState('1.250');
+  const [simWeightInput, setSimWeightInput] = useState('');
 
   // Camera Scanner modal
   const [showCameraScanner, setShowCameraScanner] = useState(false);
@@ -501,7 +501,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const openWeightModal = (product: Product) => {
     setWeightProduct(product);
     setManualWeightUnit(product.unit);
-    setManualWeightVal(product.unit === 'g' || product.unit === 'ml' ? '500' : '1.000');
+    setManualWeightVal('');
     if (product.defaultWeightMethod === 'direct_scale') setWeightTab('scale');
     else if (product.defaultWeightMethod === 'barcode_label') setWeightTab('barcode');
     else setWeightTab('manual');
@@ -1696,9 +1696,16 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                           min="0"
                           value={simWeightInput}
                           onChange={(e) => {
-                            setSimWeightInput(e.target.value);
-                            const v = Number(e.target.value);
-                            if (Number.isFinite(v) && v >= 0) applySimulatedWeight(v);
+                            const raw = e.target.value;
+                            setSimWeightInput(raw);
+                            if (raw.trim() === '') return;
+                            const v = Number(raw);
+                            if (Number.isFinite(v) && v >= 0 &&
+                                scaleAdapterRef.current instanceof SimulatedScaleAdapter) {
+                              // Update the simulator without formatting the controlled input
+                              // on every keystroke; otherwise typing decimals gets interrupted.
+                              scaleAdapterRef.current.setSimulatedWeightKg(v, true);
+                            }
                           }}
                           className="w-24 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-mono-tabular"
                         />
