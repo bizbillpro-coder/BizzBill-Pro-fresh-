@@ -110,8 +110,8 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
   const updateNumericDraft = (field: NumericPrinterField, raw: string) => {
     setNumericDrafts((prev) => ({ ...prev, [field]: raw }));
     if (raw.trim() === '') return;
-    const parsed = Number(raw);
-    if (Number.isFinite(parsed)) updateConfig({ [field]: parsed });
+    // Do not update the live config while the user is typing. Doing so causes
+    // the config-sync effect to overwrite the draft after each keystroke.
   };
 
   const [selectedAndroidDevice, setSelectedAndroidDevice] =
@@ -172,7 +172,14 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
       setSavedNotice('Enter a valid whole TCP port between 1 and 65535.');
       return;
     }
-    await saveConfig();
+    const nextConfig: ThermalPrinterConfig = {
+      ...config,
+      bleChunkSize,
+      bleChunkDelayMs,
+      printerPort,
+    };
+    await saveConfig(nextConfig);
+    updateConfig(nextConfig);
     setSavedNotice('Thermal printer settings saved.');
     setTimeout(() => setSavedNotice(''), 3000);
   };
