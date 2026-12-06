@@ -361,7 +361,7 @@ jobs:
           }
           """
           if "Use the same cached keystore for Gradle's APK signing" not in text:
-              gradle.write_text(text.rstrip() + "\\n" + signing)
+              gradle.write_text(text.rstrip() + chr(10) + signing)
           print("Gradle debug build explicitly configured for v1 and v2 APK signing.")
           PY
 
