@@ -282,10 +282,9 @@ jobs:
 
           gradle_text = chr(10).join(lines) + chr(10)
 
-          # Enable both legacy JAR (v1) and APK (v2) signatures for OEM installer compatibility.
-          if "enableV1Signing true" not in gradle_text:
-              if "buildTypes {" not in gradle_text:
-                  raise SystemExit("Could not find Android buildTypes block for signing compatibility.")
+          # Enable both legacy JAR (v1) and APK (v2) signatures and
+          # explicitly attach this signing config to the debug build variant.
+          if "signingConfigs {" not in gradle_text:
               gradle_text = gradle_text.replace(
                   "buildTypes {",
                   """signingConfigs {
@@ -298,6 +297,20 @@ jobs:
                   buildTypes {""",
                   1
               )
+
+          import re
+          debug_match = re.search(r"buildTypes\\s*\\{", gradle_text)
+          if not debug_match:
+              raise SystemExit("Could not find Android buildTypes block.")
+          debug_block_start = debug_match.end()
+          debug_block = gradle_text[debug_block_start:]
+          if not re.search(r"debug\\s*\\{", debug_block):
+              raise SystemExit("Could not find debug build type.")
+          debug_match2 = re.search(r"debug\\s*\\{", debug_block)
+          insert_at = debug_block_start + debug_match2.end()
+          after = gradle_text[insert_at:]
+          if not re.search(r"signingConfig\\s+signingConfigs\\.debug", after[:1200]):
+              gradle_text = gradle_text[:insert_at] + "\\n            signingConfig signingConfigs.debug" + gradle_text[insert_at:]
           gradle.write_text(gradle_text)
           print("Configured versionName 1.0.13, versionCode 910, and v1+v2 debug APK signing.")
           PY
