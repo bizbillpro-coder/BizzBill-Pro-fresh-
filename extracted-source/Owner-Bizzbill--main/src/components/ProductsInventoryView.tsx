@@ -471,7 +471,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
 
   const handleAdjustStock = async () => {
     if (!adjustTarget) return;
-    const delta = parseFloat(adjustDelta);
+    const delta = Number(adjustDelta);
     if (!Number.isFinite(delta) || delta === 0) return;
     setSaving(true);
     try {
