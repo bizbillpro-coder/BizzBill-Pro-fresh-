@@ -1035,7 +1035,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                 key={p.id}
                 type="button"
                 onClick={() => handleProductClick(p)}
-                className="min-w-0 text-left rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-1 py-0.5 hover:border-emerald-500 dark:hover:border-emerald-500 transition flex flex-col justify-center gap-0 min-h-[42px]"
+                className="min-w-0 text-left rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-1 py-0.5 hover:border-emerald-500 dark:hover:border-emerald-500 transition flex flex-col justify-center gap-0 min-h-[34px]"
               >
                 <span className="text-[9px] font-semibold text-slate-900 dark:text-white leading-tight truncate">
                   {p.name}
