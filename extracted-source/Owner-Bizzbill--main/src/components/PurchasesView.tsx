@@ -32,7 +32,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
   const [amountPaidDraft, setAmountPaidDraft] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [selectedProdId, setSelectedProdId] = useState('');
-  const [qtyInput, setQtyInput] = useState('10');
+  const [qtyInput, setQtyInput] = useState('');
   const [priceInput, setPriceInput] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -67,7 +67,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
       },
     ]);
     setSelectedProdId('');
-    setQtyInput('10');
+    setQtyInput('');
     setPriceInput('');
   };
 
