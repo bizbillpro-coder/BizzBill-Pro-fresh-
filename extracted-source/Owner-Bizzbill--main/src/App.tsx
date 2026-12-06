@@ -687,7 +687,7 @@ export default function App() {
             <span className="whitespace-nowrap">Custom Receipt & Label Printing</span>
           </nav>
           <div className="flex items-center gap-2 shrink-0">
-            <PWAInstallButton compact />
+            {!Capacitor.isNativePlatform() && <PWAInstallButton compact />}
           </div>
         </header>
 
@@ -1038,7 +1038,7 @@ export default function App() {
               {(permissions.settings || permissions.scaleConfig) && (
                 <TopBarPrinterButton onClick={openPrinterSettings} />
               )}
-              <PWAInstallButton compact />
+              {!Capacitor.isNativePlatform() && <PWAInstallButton compact />}
               <button
                 type="button"
                 onClick={() => void toggleLanguage()}
