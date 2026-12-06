@@ -170,6 +170,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const scannerBufferRef = useRef('');
   const scannerLastKeyAtRef = useRef(0);
+  const scannerTargetRef = useRef<HTMLElement | null>(null);
   const scannerHandlerRef = useRef<(code: string) => boolean>(() => false);
 
   const showNotice = (text: string, type: 'ok' | 'err' = 'ok') => {
@@ -329,42 +330,58 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  // Global HID scanner capture: barcode scanners type rapidly and finish with Enter.
-  // Editable fields keep normal keyboard behaviour; the cashier does not need to focus search
-  // when the POS itself has focus.
+  // Global HID scanner capture: accept scans wherever the cashier happens to be
+  // typing in POS. A scanner behaves like a fast keyboard and normally ends with Enter.
+  // We let characters reach the focused field, then remove the just-entered scan from
+  // that field before routing it to product lookup so customer/quantity fields stay clean.
   useEffect(() => {
     const onGlobalScannerKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      const isEditable = !!target && (
-        target.tagName === 'INPUT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.tagName === 'SELECT' ||
-        target.isContentEditable
-      );
-      if (isEditable || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
 
       const now = Date.now();
-      if (now - scannerLastKeyAtRef.current > 90) scannerBufferRef.current = '';
+      if (
+        now - scannerLastKeyAtRef.current > 90 ||
+        (scannerTargetRef.current && scannerTargetRef.current !== target)
+      ) {
+        scannerBufferRef.current = '';
+      }
       scannerLastKeyAtRef.current = now;
+      scannerTargetRef.current = target;
 
       if (e.key === 'Enter') {
         const scanned = scannerBufferRef.current.trim();
         scannerBufferRef.current = '';
+        scannerTargetRef.current = null;
         if (scanned.length >= 4) {
           e.preventDefault();
+          e.stopPropagation();
+
+          if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+            const currentValue = target.value;
+            if (currentValue.endsWith(scanned)) {
+              const prototype = target instanceof HTMLTextAreaElement
+                ? HTMLTextAreaElement.prototype
+                : HTMLInputElement.prototype;
+              const valueSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
+              valueSetter?.call(target, currentValue.slice(0, -scanned.length));
+              target.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          }
+
           scannerHandlerRef.current(scanned);
         }
         return;
       }
 
-      if (e.key.length === 1 && !e.repeat) {
+      if (e.key.length === 1 && !e.repeat && !e.isComposing) {
         scannerBufferRef.current += e.key;
         if (scannerBufferRef.current.length > 80) scannerBufferRef.current = '';
       }
     };
 
-    window.addEventListener('keydown', onGlobalScannerKeyDown);
-    return () => window.removeEventListener('keydown', onGlobalScannerKeyDown);
+    window.addEventListener('keydown', onGlobalScannerKeyDown, true);
+    return () => window.removeEventListener('keydown', onGlobalScannerKeyDown, true);
   }, []);
 
   // Android Back closes the top-most POS dialog before leaving the billing screen.
