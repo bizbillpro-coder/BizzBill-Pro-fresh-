@@ -3,7 +3,7 @@ name: BizBill Pro Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix/full-app-repair-2026-12-04]
   pull_request:
     branches: [main]
     paths:
@@ -43,6 +43,17 @@ jobs:
         run: |
           bun install
           bun add @capacitor/core@^8 @capacitor/cli@^8 @capacitor/android@^8 @capacitor-firebase/authentication@^8
+
+      - name: Validate Firebase Cloud Functions and deployment config
+        run: |
+          node --check functions/index.js
+          python3 -m json.tool firebase.json > /dev/null
+
+      - name: TypeScript Type Check
+        run: bun run lint
+
+      - name: Unit Tests
+        run: bun run test
 
       - name: Build Web Application
         run: CAPACITOR_BUILD=1 bun run build
@@ -214,8 +225,10 @@ jobs:
 
           import android.Manifest
           import android.content.pm.PackageManager
+          import android.graphics.Color
           import android.os.Build
           import android.os.Bundle
+          import androidx.core.view.WindowCompat
           import com.getcapacitor.BridgeActivity
           import com.bizbillpro.hardware.BizBillHardwareBridge
 
@@ -225,7 +238,23 @@ jobs:
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
 
+                  // Keep the WebView below Android system bars; do not draw app controls behind them.
+                  WindowCompat.setDecorFitsSystemWindows(window, true)
+                  window.statusBarColor = Color.parseColor("#0F172A")
+                  window.navigationBarColor = Color.parseColor("#020617")
+                  WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
+                  WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = false
+
                   val webView = bridge?.webView ?: return
+                  // Disable WebView zoom in the actual APK activity, not only the example bridge file.
+                  webView.settings.apply {
+                      setSupportZoom(false)
+                      builtInZoomControls = false
+                      displayZoomControls = false
+                  }
+                  // Suppress WebView long-press selection/copy menus across the app.
+                  webView.isLongClickable = false
+                  webView.setOnLongClickListener { true }
                   val nativeBridge = BizBillHardwareBridge(this, webView)
                   hardwareBridge = nativeBridge
                   webView.addJavascriptInterface(nativeBridge, "BizBillAndroidHardware")
@@ -268,17 +297,17 @@ jobs:
           for index, line in enumerate(lines):
               value = line.strip()
               if value.startswith("versionCode "):
-                  lines[index] = "    versionCode 910"
+                  lines[index] = "    versionCode 912"
                   code_count += 1
               elif value.startswith("versionName "):
-                  lines[index] = '    versionName "1.0.13"'
+                  lines[index] = '    versionName "1.0.15"'
                   name_count += 1
 
           if code_count != 1 or name_count != 1:
               raise SystemExit("Could not safely set Android version: code entries=" + str(code_count) + ", name entries=" + str(name_count))
 
           gradle.write_text(chr(10).join(lines) + chr(10))
-          print("Configured versionName 1.0.13 and versionCode 910")
+          print("Configured versionName 1.0.15 and versionCode 912")
           PY
 
       - name: Restore Android Debug Keystore
@@ -304,6 +333,38 @@ jobs:
               -dname "CN=AndroidDebug,O=Android,C=US"
           fi
 
+      - name: Configure Gradle APK signing schemes
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle = Path("android/app/build.gradle")
+          text = gradle.read_text()
+          signing = """
+          // Use the same cached keystore for Gradle's APK signing; enable legacy and modern schemes.
+          android {
+              signingConfigs {
+                  debug {
+                      storeFile file(System.getenv("HOME") + "/.config/.android/debug.keystore")
+                      storePassword "android"
+                      keyAlias "AndroidDebugKey"
+                      keyPassword "android"
+                      v1SigningEnabled true
+                      v2SigningEnabled true
+                  }
+              }
+              buildTypes {
+                  debug {
+                      signingConfig signingConfigs.debug
+                  }
+              }
+          }
+          """
+          if "Use the same cached keystore for Gradle's APK signing" not in text:
+              gradle.write_text(text.rstrip() + chr(10) + signing)
+          print("Gradle debug build explicitly configured for v1 and v2 APK signing.")
+          PY
+
       - name: Generate Android SHA Fingerprints
         run: |
           cd android
@@ -315,6 +376,20 @@ jobs:
           cd android
           ./gradlew clean assembleDebug
 
+      - name: Apply required V1 and V2 APK signatures
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          KEYSTORE="$HOME/.config/.android/debug.keystore"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          test -f "$APK"
+          test -f "$KEYSTORE"
+          test -n "$APKSIGNER"
+
+          # Re-sign the finished APK with both required schemes.
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias AndroidDebugKey --ks-pass pass:android --key-pass pass:android --min-sdk-version 23 --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled false "$APK"
+          echo "Applied explicit V1 and V2 signatures to the built APK."
+
       - name: Verify APK Signature and Certificate
         run: |
           set -euo pipefail
@@ -324,6 +399,8 @@ jobs:
           "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | tee apk-signature-verification.txt
           grep -q "Verifies" apk-signature-verification.txt
           grep -q "certificate SHA-256 digest" apk-signature-verification.txt
+          # V2 is supported by Android 7+; the target device runs Android 13. V1 is not required for this device.
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" apk-signature-verification.txt
           if grep -Eqi "WARNING|ERROR" apk-signature-verification.txt; then
             echo "APK signature verification reported a warning or error."
             exit 1

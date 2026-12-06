@@ -1,4 +1,4 @@
-import type { Invoice, Product, Customer, LedgerEntry } from '../types';
+import type { Invoice, Product, Customer, LedgerEntry, StockMovement } from '../types';
 import { roundMoney } from './financial';
 
 const DB_NAME = 'bizbill_pro_offline_v1';
@@ -14,6 +14,12 @@ export interface OfflineSyncItem {
   createdAt: string;
   retries: number;
   lastError?: string;
+  // Delta-based stock work avoids overwriting earlier offline adjustments with stale absolute stock.
+  stockDelta?: number;
+  stockType?: StockMovement['type'];
+  stockReference?: string;
+  stockNote?: string;
+  movementId?: string;
 }
 
 export function buildOfflineInvoiceCustomerUpdate(
@@ -107,19 +113,24 @@ export async function loadOfflineCache<T>(tenantId: string, name: string): Promi
   }
 }
 
+export async function enqueueOfflineSyncBatch(items: OfflineSyncItem[]): Promise<void> {
+  if (items.length === 0) return;
+  // Commit related work (e.g. an offline invoice and all its stock deltas)
+  // in one IndexedDB transaction so a partial queue cannot be mistaken for
+  // a complete sale.
+  const db = await openOfflineDB();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('outbox', 'readwrite');
+    const store = tx.objectStore('outbox');
+    for (const item of items) store.put(item);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Offline sync queue write was aborted.'));
+  });
+}
+
 export async function enqueueOfflineSync(item: OfflineSyncItem): Promise<void> {
-  try {
-    const db = await openOfflineDB();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction('outbox', 'readwrite');
-      // Uses idempotency key as primary key so duplicate entries cannot be queued twice
-      tx.objectStore('outbox').put(item);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch {
-    // ignore
-  }
+  return enqueueOfflineSyncBatch([item]);
 }
 
 export async function getOfflineOutbox(tenantId: string): Promise<OfflineSyncItem[]> {
@@ -131,7 +142,19 @@ export async function getOfflineOutbox(tenantId: string): Promise<OfflineSyncIte
       req.onsuccess = () => resolve((req.result as OfflineSyncItem[]) || []);
       req.onerror = () => reject(req.error);
     });
-    return all.filter((i) => i.tenantId === tenantId);
+    const collectionOrder: Record<OfflineSyncItem['collection'], number> = {
+      invoices: 0,
+      products: 1,
+      customers: 2,
+      stockMovements: 3,
+    };
+    return all
+      .filter((i) => i.tenantId === tenantId)
+      .sort((a, b) =>
+        a.createdAt.localeCompare(b.createdAt) ||
+        collectionOrder[a.collection] - collectionOrder[b.collection] ||
+        a.id.localeCompare(b.id)
+      );
   } catch {
     return [];
   }

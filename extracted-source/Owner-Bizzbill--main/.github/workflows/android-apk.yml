@@ -3,9 +3,9 @@ name: BizBill Pro Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix/full-app-repair-2026-12-04]
   pull_request:
-    branches: [main]
+    branches: [main, fix/full-app-repair-2026-12-04]
     paths:
       - 'android-bridge/**'
       - '.github/workflows/android-apk.yml'
@@ -222,6 +222,13 @@ jobs:
                   super.onCreate(savedInstanceState)
 
                   val webView = bridge?.webView ?: return
+                  webView.settings.apply {
+                      setSupportZoom(false)
+                      builtInZoomControls = false
+                      displayZoomControls = false
+                  }
+                  webView.isLongClickable = false
+                  webView.setOnLongClickListener { true }
                   val nativeBridge = BizBillHardwareBridge(this, webView)
                   hardwareBridge = nativeBridge
                   webView.addJavascriptInterface(nativeBridge, "BizBillAndroidHardware")
@@ -264,17 +271,49 @@ jobs:
           for index, line in enumerate(lines):
               value = line.strip()
               if value.startswith("versionCode "):
-                  lines[index] = "    versionCode 910"
+                  lines[index] = "    versionCode 911"
                   code_count += 1
               elif value.startswith("versionName "):
-                  lines[index] = '    versionName "1.0.13"'
+                  lines[index] = '    versionName "1.0.14"'
                   name_count += 1
 
           if code_count != 1 or name_count != 1:
               raise SystemExit("Could not safely set Android version: code entries=" + str(code_count) + ", name entries=" + str(name_count))
 
-          gradle.write_text(chr(10).join(lines) + chr(10))
-          print("Configured versionName 1.0.13 and versionCode 910")
+          gradle_text = chr(10).join(lines) + chr(10)
+
+          # Configure a persistent debug keystore and enable both APK signature schemes.
+          import re
+          if not re.search(r"signingConfigs\s*\{", gradle_text):
+              gradle_text = gradle_text.replace(
+                  "buildTypes {",
+                  """signingConfigs {
+                      debug {
+                          storeFile file(System.getProperty('user.home') + '/.config/.android/debug.keystore')
+                          storePassword 'android'
+                          keyAlias 'AndroidDebugKey'
+                          keyPassword 'android'
+                          enableV1Signing true
+                          enableV2Signing true
+                      }
+                  }
+
+                  buildTypes {""",
+                  1
+              )
+          else:
+              raise SystemExit("Unexpected pre-existing signingConfigs block; refusing to risk replacing its signing identity.")
+
+          build_types = re.search(r"buildTypes\s*\{", gradle_text)
+          if not build_types:
+              raise SystemExit("Could not find Android buildTypes block.")
+          debug_match = re.search(r"debug\s*\{", gradle_text[build_types.end():])
+          if not debug_match:
+              raise SystemExit("Could not find debug build type.")
+          insert_at = build_types.end() + debug_match.end()
+          gradle_text = gradle_text[:insert_at] + "\n            signingConfig signingConfigs.debug" + gradle_text[insert_at:]
+          gradle.write_text(gradle_text)
+          print("Configured versionName 1.0.14, versionCode 911, and persistent v1+v2 debug APK signing.")
           PY
 
       - name: Restore Android Debug Keystore
@@ -319,6 +358,8 @@ jobs:
           test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | tee apk-signature-verification.txt
           grep -q "Verifies" apk-signature-verification.txt
+          grep -q "Verified using v1 scheme (JAR signing): true" apk-signature-verification.txt
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" apk-signature-verification.txt
           grep -q "certificate SHA-256 digest" apk-signature-verification.txt
           if grep -Eqi "WARNING|ERROR" apk-signature-verification.txt; then
             echo "APK signature verification reported a warning or error."

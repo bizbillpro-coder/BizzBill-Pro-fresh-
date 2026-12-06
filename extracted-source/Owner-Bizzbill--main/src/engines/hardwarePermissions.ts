@@ -68,6 +68,7 @@ export interface BizBillAndroidHardwareBridge {
   getConnectedPrinterName?: () => string;
   printRawBase64?: (base64EscPos: string) => string; // JSON { ok, bytesWritten?, error? }
   printPdfBase64?: (base64Pdf: string, jobName: string, paperSize: 'A4' | 'A5') => string; // JSON { ok, queued?, pageCount?, error? }
+  savePdfBase64?: (base64Pdf: string, fileName: string) => string; // JSON { ok, fileName?, uri?, location?, error? }
   connectScale?: (transport: string, addressOrDeviceId: string, baudRate: number, protocol: string) => string;
   disconnectScale?: () => string;
   isScaleConnected?: () => boolean;

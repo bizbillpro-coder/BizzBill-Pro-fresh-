@@ -28,9 +28,11 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
   const [items, setItems] = useState<PurchaseItem[]>([]);
   const [discount, setDiscount] = useState(0);
   const [amountPaid, setAmountPaid] = useState(0);
+  const [discountDraft, setDiscountDraft] = useState<string | null>(null);
+  const [amountPaidDraft, setAmountPaidDraft] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [selectedProdId, setSelectedProdId] = useState('');
-  const [qtyInput, setQtyInput] = useState('10');
+  const [qtyInput, setQtyInput] = useState('');
   const [priceInput, setPriceInput] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -45,9 +47,9 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
   const addItem = () => {
     const prod = products.find((p) => p.id === selectedProdId);
     if (!prod) return;
-    const qty = parseFloat(qtyInput);
-    const rate = parseFloat(priceInput) || prod.purchasePrice || prod.sellingPrice;
-    if (!Number.isFinite(qty) || qty <= 0) return;
+    const qty = qtyInput.trim() === '' ? NaN : Number(qtyInput);
+    const rate = priceInput.trim() === '' ? NaN : Number(priceInput);
+    if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(rate) || rate < 0) return;
     const base = roundMoney(qty * rate);
     const tax = roundMoney((base * (prod.gstRate || 0)) / 100);
     setItems((prev) => [
@@ -65,7 +67,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
       },
     ]);
     setSelectedProdId('');
-    setQtyInput('10');
+    setQtyInput('');
     setPriceInput('');
   };
 
@@ -76,6 +78,8 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
     setItems([]);
     setDiscount(0);
     setAmountPaid(0);
+    setDiscountDraft(null);
+    setAmountPaidDraft(null);
     setNotes('');
     setShowModal(true);
   };
@@ -83,6 +87,10 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (items.length === 0) return;
+    const rawDiscount = discountDraft;
+    const rawPaid = amountPaidDraft;
+    if ([rawDiscount, rawPaid].some((raw) => raw !== null && (raw.trim() === '' || !Number.isFinite(Number(raw)) || Number(raw) < 0))) return;
+    if (discount < 0 || amountPaid < 0 || discount > summary.subtotal + summary.taxTotal || amountPaid > summary.grandTotal + 0.009) return;
     setSaving(true);
     try {
       const sup = suppliers.find((s) => s.id === supplierId);
@@ -328,8 +336,8 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={discount}
-                  onChange={(e) => setDiscount(parseFloat(e.target.value) || 0)}
+                  value={discountDraft ?? (discount ? String(discount) : '')}
+                  onChange={(e) => { const raw = e.target.value; setDiscountDraft(raw); if (raw.trim() !== '' && Number.isFinite(Number(raw))) setDiscount(Number(raw)); }}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>
@@ -338,8 +346,8 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={amountPaid}
-                  onChange={(e) => setAmountPaid(parseFloat(e.target.value) || 0)}
+                  value={amountPaidDraft ?? (amountPaid ? String(amountPaid) : '')}
+                  onChange={(e) => { const raw = e.target.value; setAmountPaidDraft(raw); if (raw.trim() !== '' && Number.isFinite(Number(raw))) setAmountPaid(Number(raw)); }}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 />
               </label>

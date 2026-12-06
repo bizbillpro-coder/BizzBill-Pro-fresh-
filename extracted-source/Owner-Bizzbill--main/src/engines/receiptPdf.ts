@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import JsBarcode from 'jsbarcode';
 import QRCode from 'qrcode';
 import { formatDateDisplay, formatINR, formatQty } from './financial';
 import { getAndroidNativeBridge, isAndroidDevice } from './hardwarePermissions';
@@ -10,6 +11,20 @@ export function buildUpiUri(upiId: string, merchantName: string, amount: number,
   const am = amount.toFixed(2);
   const tn = encodeURIComponent(note);
   return `upi://pay?pa=${pa}&pn=${pn}&am=${am}&cu=INR&tn=${tn}`;
+}
+
+function generateInvoiceBarcodeDataUrl(invoiceNumber: string): string {
+  if (typeof document === 'undefined' || !invoiceNumber) return '';
+  try {
+    const canvas = document.createElement('canvas');
+    JsBarcode(canvas, invoiceNumber, {
+      format: 'CODE128', displayValue: false, margin: 0, height: 48, width: 2,
+      lineColor: '#111827', background: '#ffffff',
+    });
+    return canvas.toDataURL('image/png');
+  } catch {
+    return '';
+  }
 }
 
 export async function generateUpiQrDataUrl(
@@ -107,7 +122,11 @@ export async function exportInvoicePdf(
     y = margin + 5;
     doc.setFont(pdfFont, 'bold');
     doc.setFontSize(baseFs);
-    doc.text(`${tenant.businessName || 'BizBill Pro Store'} — Continued`, widthMm / 2, y, { align: 'center' });
+    // Respect the shop-name visibility setting on every PDF page, not only page one.
+    const continuationTitle = cfg.showBusinessName !== false
+      ? `${tenant.businessName || 'BizBill Pro Store'} — Continued`
+      : 'Invoice — Continued';
+    doc.text(continuationTitle, widthMm / 2, y, { align: 'center' });
     y += 5;
     doc.setFont(pdfFont, 'normal');
     doc.setFontSize(baseFs * 0.85);
@@ -148,10 +167,12 @@ export async function exportInvoicePdf(
     y += 4;
   }
 
-  // Business Name
-  doc.setFontSize(baseFs * 1.45);
-  doc.text(tenant.businessName || 'BizBill Pro Store', widthMm / 2, y, { align: 'center' });
-  y += isThermal ? 4.5 : 6;
+  // Optional shop name
+  if (cfg.showBusinessName !== false) {
+    doc.setFontSize(baseFs * 1.45);
+    doc.text(tenant.businessName || 'BizBill Pro Store', widthMm / 2, y, { align: 'center' });
+    y += isThermal ? 4.5 : 6;
+  }
 
   doc.setFont(pdfFont, 'normal');
   doc.setFontSize(baseFs * 0.9);
@@ -178,10 +199,16 @@ export async function exportInvoicePdf(
 
   // Invoice Meta
   doc.setFontSize(baseFs * 0.9);
+  const invoiceCreatedAt = invoice.createdAt ? new Date(invoice.createdAt) : null;
+  const formattedTime = invoiceCreatedAt && Number.isFinite(invoiceCreatedAt.getTime())
+    ? invoiceCreatedAt.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
+      })
+    : '—';
   doc.text(`Bill: ${invoice.invoiceNumber}`, margin, y);
-  doc.text(formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat), widthMm - margin, y, {
-    align: 'right',
-  });
+  doc.text(formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat), widthMm - margin, y, { align: 'right' });
+  y += 4;
+  doc.text(`Time: ${formattedTime}`, margin, y);
   y += 4;
 
   if (cfg.showCustomerDetails) {
@@ -199,38 +226,78 @@ export async function exportInvoicePdf(
       y += 3.8;
     }
   }
+  if (cfg.showCashierName && invoice.cashierName && !cfg.showCustomerDetails) {
+    doc.text(`Cashier: ${invoice.cashierName}`, widthMm - margin, y, { align: 'right' });
+    y += 4;
+  }
 
   doc.line(margin, y, widthMm - margin, y);
   y += 4;
 
+  // Item table grid controls affect only the line-item table.
+  const itemGridHorizontal = cfg.itemGridHorizontalLines === true;
+  const itemGridVertical = cfg.itemGridVerticalLines === true;
+  const serialColumnWidth = contentWidth * (isThermal ? 0.11 : 0.08);
+  const itemNameWidth = contentWidth * (isThermal ? 0.44 : 0.47);
+  const itemNameX = margin + serialColumnWidth + (itemGridVertical ? 1 : 0);
+  const qtyRateX = widthMm - margin - (isThermal ? 16 : 32);
+  const amountX = widthMm - margin - (itemGridVertical ? 1 : 0);
+  const itemColumnLines = [
+    margin,
+    margin + serialColumnWidth,
+    margin + serialColumnWidth + itemNameWidth,
+    qtyRateX,
+    widthMm - margin,
+  ];
+  const drawItemVerticals = (top: number, bottom: number) => {
+    if (!itemGridVertical) return;
+    doc.setDrawColor(190, 190, 190);
+    for (const x of itemColumnLines) doc.line(x, top, x, bottom);
+  };
+
   // Items Header
+  const itemHeaderTop = y - 1.5;
   doc.setFont(pdfFont, 'bold');
-  doc.text('Item', margin, y);
-  doc.text('Qty x Rate', widthMm - margin - (isThermal ? 16 : 32), y, { align: 'right' });
-  doc.text('Amt', widthMm - margin, y, { align: 'right' });
+  doc.text('No.', margin + 1, y);
+  doc.text('Item', itemNameX, y);
+  doc.text('Qty x Rate', qtyRateX, y, { align: 'right' });
+  doc.text('Amt', amountX, y, { align: 'right' });
   y += 3.5;
-  doc.line(margin, y, widthMm - margin, y);
+  if (itemGridHorizontal) {
+    doc.setDrawColor(190, 190, 190);
+    doc.line(margin, y, widthMm - margin, y);
+  }
+  drawItemVerticals(itemHeaderTop, y + 1.5);
   y += 3.5;
 
-  // Line items: wrap long names and continue cleanly onto additional pages.
+  // Fixed serial numbers follow the invoice item order and do not change during printing.
   doc.setFont(pdfFont, 'normal');
-  for (const item of invoice.items) {
+  for (const [index, item] of invoice.items.entries()) {
     const title = cfg.showHsn && item.hsn ? `${item.productName} [${item.hsn}]` : item.productName;
-    const wrapped = doc.splitTextToSize(title, contentWidth * 0.55);
+    const wrapped = doc.splitTextToSize(title, itemNameWidth - 2);
+    ensureSpace(wrapped.length * 3.8 + 4);
+    const itemRowTop = y - 2;
     for (let lineIndex = 0; lineIndex < wrapped.length; lineIndex += 1) {
-      ensureSpace(4);
-      doc.text(wrapped[lineIndex], margin, y);
+      if (lineIndex === 0) {
+        doc.text(String(index + 1), margin + 1, y);
+      }
+      doc.text(wrapped[lineIndex], itemNameX, y);
       if (lineIndex === 0) {
         doc.text(
           `${formatQty(item.enteredQty, item.enteredUnit)} x ${item.unitPrice.toFixed(2)}`,
-          widthMm - margin - (isThermal ? 16 : 32),
+          qtyRateX,
           y,
           { align: 'right' }
         );
-        doc.text(item.lineTotal.toFixed(2), widthMm - margin, y, { align: 'right' });
+        doc.text(item.lineTotal.toFixed(2), amountX, y, { align: 'right' });
       }
       y += 3.8;
     }
+    if (itemGridHorizontal) {
+      doc.setDrawColor(205, 205, 205);
+      doc.line(margin, y - 1.2, widthMm - margin, y - 1.2);
+    }
+    drawItemVerticals(itemRowTop, y - 1.2);
   }
 
   ensureSpace(6);
@@ -289,6 +356,16 @@ export async function exportInvoicePdf(
       doc.text(`Scan UPI QR: ${tenant.upiId}`, widthMm / 2, y, { align: 'center' });
       y += 4;
     }
+  }
+
+  // Invoice Code 128 barcode is placed immediately before the footer, without a caption.
+  const invoiceBarcode = generateInvoiceBarcodeDataUrl(invoice.invoiceNumber);
+  if (invoiceBarcode) {
+    const barcodeWidth = Math.min(contentWidth * 0.68, isThermal ? 44 : 86);
+    const barcodeHeight = isThermal ? 13 : 18;
+    ensureSpace(barcodeHeight + 4);
+    doc.addImage(invoiceBarcode, 'PNG', (widthMm - barcodeWidth) / 2, y, barcodeWidth, barcodeHeight);
+    y += barcodeHeight + 3;
   }
 
   if (cfg.thankYouMessage) {
@@ -373,6 +450,27 @@ export async function exportInvoicePdf(
       frame.remove();
       URL.revokeObjectURL(url);
     }, 60_000);
+    return;
+  }
+
+  if (delivery === 'download' && isAndroidDevice()) {
+    const bridge = getAndroidNativeBridge();
+    if (!bridge?.savePdfBase64) {
+      throw new Error('Native PDF download is unavailable in this APK. Install the latest BizBill Pro version.');
+    }
+    const bytes = new Uint8Array(doc.output('arraybuffer') as ArrayBuffer);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+    }
+    let response: { ok?: boolean; fileName?: string; location?: string; error?: string };
+    try {
+      response = JSON.parse(bridge.savePdfBase64(btoa(binary), `${invoice.invoiceNumber}_${paper}.pdf`));
+    } catch {
+      throw new Error('Android returned an invalid response while saving the PDF.');
+    }
+    if (!response.ok) throw new Error(response.error || 'Android could not save the PDF.');
     return;
   }
 

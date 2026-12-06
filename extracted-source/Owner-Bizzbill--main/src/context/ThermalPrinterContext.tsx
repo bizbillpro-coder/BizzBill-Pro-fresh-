@@ -72,14 +72,15 @@ interface ThermalPrinterContextValue {
 
 const ThermalPrinterContext = createContext<ThermalPrinterContextValue | null>(null);
 
-const PRINTED_SESSION_KEY = 'bizbill_printed_invoices_v1';
+const PRINTED_RECORDS_KEY = 'bizbill_printed_invoices_v2';
 
 function loadPrintedRecords(): Record<string, PrintedInvoiceRecord> {
   try {
-    const raw = sessionStorage.getItem(PRINTED_SESSION_KEY);
+    // Persist duplicate-print protection across app restarts and APK relaunches.
+    const raw = localStorage.getItem(PRINTED_RECORDS_KEY) || sessionStorage.getItem('bizbill_printed_invoices_v1');
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
@@ -87,9 +88,13 @@ function loadPrintedRecords(): Record<string, PrintedInvoiceRecord> {
 
 function savePrintedRecords(records: Record<string, PrintedInvoiceRecord>): void {
   try {
-    sessionStorage.setItem(PRINTED_SESSION_KEY, JSON.stringify(records));
+    // Keep a bounded history so long-running shops do not fill browser storage.
+    const recent = Object.entries(records)
+      .sort((a, b) => a[1].printedAt.localeCompare(b[1].printedAt))
+      .slice(-500);
+    localStorage.setItem(PRINTED_RECORDS_KEY, JSON.stringify(Object.fromEntries(recent)));
   } catch {
-    // ignore storage quota error
+    // Printing must still succeed if local storage is unavailable or full.
   }
 }
 
@@ -146,7 +151,9 @@ export const ThermalPrinterProvider: React.FC<ThermalPrinterProviderProps> = ({
   // automatically; a single direct USB Printer-Class device may be adopted on
   // first connection. Android's USB permission prompt is still controlled by OS.
   useEffect(() => {
-    if (!hasAndroidNativeHardwareBridge() || config.connectionType !== 'android_bridge') return;
+    if (!hasAndroidNativeHardwareBridge()) return;
+    if (config.connectionType !== 'android_bridge' && config.connectionType !== 'wifi_lan') return;
+    if (config.connectionType === 'wifi_lan' && !config.printerIp.trim()) return;
     const scan = async () => {
       if (autoConnectBusyRef.current) return;
       if (thermalPrinterManager.getInfo().status !== 'disconnected' &&
@@ -156,13 +163,18 @@ export const ThermalPrinterProvider: React.FC<ThermalPrinterProviderProps> = ({
       autoConnectLastAttemptRef.current = now;
       autoConnectBusyRef.current = true;
       try {
-        const devices = thermalPrinterManager.listAndroidNativeDevices();
-        setAndroidDevices(devices);
-        const result = await thermalPrinterManager.autoConnectAndroidPrinter(config);
+        let result: PrinterConnectionInfo;
+        if (config.connectionType === 'wifi_lan') {
+          result = await thermalPrinterManager.connect(config);
+        } else {
+          const devices = thermalPrinterManager.listAndroidNativeDevices();
+          setAndroidDevices(devices);
+          result = await thermalPrinterManager.autoConnectAndroidPrinter(config);
+        }
         if (result.status === 'connected' && result.printerName) {
           const nextConfig: ThermalPrinterConfig = {
             ...config,
-            connectionType: 'android_bridge',
+            connectionType: config.connectionType === 'wifi_lan' ? 'wifi_lan' : 'android_bridge',
             lastPrinterName: result.printerName,
             lastPrinterAddress: result.printerAddress || config.lastPrinterAddress,
           };
@@ -175,12 +187,14 @@ export const ThermalPrinterProvider: React.FC<ThermalPrinterProviderProps> = ({
     };
     const handleUsbAttach = () => void scan();
     window.addEventListener('__bizbillUsbDeviceChanged', handleUsbAttach);
+    window.addEventListener('online', handleUsbAttach);
     document.addEventListener('visibilitychange', handleUsbAttach);
     void scan();
-    const timer = window.setInterval(() => void scan(), 8000);
+    const timer = window.setInterval(() => void scan(), 12000);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('__bizbillUsbDeviceChanged', handleUsbAttach);
+      window.removeEventListener('online', handleUsbAttach);
       document.removeEventListener('visibilitychange', handleUsbAttach);
     };
   }, [config, onPersistPrinterConfig, tenant.id]);

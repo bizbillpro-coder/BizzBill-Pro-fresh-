@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Bluetooth,
@@ -20,7 +20,7 @@ import {
   buildEscPosLayoutPreviewText,
   getPaperColumnWidth,
 } from '../engines/escposBuilder';
-import { type NativeAndroidDeviceInfo } from '../engines/hardwarePermissions';
+import { isAndroidDevice, type NativeAndroidDeviceInfo } from '../engines/hardwarePermissions';
 import type {
   Invoice,
   Tenant,
@@ -28,6 +28,7 @@ import type {
   ThermalConnectionType,
   ThermalPaperWidth,
   ThermalPrintDensity,
+  ThermalPrinterConfig,
   ThermalQrMode,
 } from '../types';
 
@@ -94,6 +95,26 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
     printTestReceipt,
   } = useThermalPrinter();
 
+  type NumericPrinterField = 'bleChunkSize' | 'bleChunkDelayMs' | 'printerPort';
+  const [numericDrafts, setNumericDrafts] = useState<Record<NumericPrinterField, string>>({
+    bleChunkSize: String(config.bleChunkSize ?? ''),
+    bleChunkDelayMs: String(config.bleChunkDelayMs ?? ''),
+    printerPort: String(config.printerPort ?? ''),
+  });
+  useEffect(() => {
+    setNumericDrafts({
+      bleChunkSize: String(config.bleChunkSize ?? ''),
+      bleChunkDelayMs: String(config.bleChunkDelayMs ?? ''),
+      printerPort: String(config.printerPort ?? ''),
+    });
+  }, [config.bleChunkSize, config.bleChunkDelayMs, config.printerPort]);
+  const updateNumericDraft = (field: NumericPrinterField, raw: string) => {
+    setNumericDrafts((prev) => ({ ...prev, [field]: raw }));
+    if (raw.trim() === '') return;
+    // Do not update the live config while the user is typing. Doing so causes
+    // the config-sync effect to overwrite the draft after each keystroke.
+  };
+
   const [selectedAndroidDevice, setSelectedAndroidDevice] =
     useState<NativeAndroidDeviceInfo | null>(null);
   const [testPrintFeedback, setTestPrintFeedback] = useState<{
@@ -102,6 +123,13 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
   } | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
+
+  const availableTransportOptions = useMemo(
+    () => isAndroidDevice()
+      ? TRANSPORT_OPTIONS.filter((option) => option.id === 'android_bridge' || option.id === 'wifi_lan')
+      : TRANSPORT_OPTIONS,
+    []
+  );
 
   const isConnected = info.status === 'connected';
   const isBusy = info.status === 'connecting' || info.status === 'printing';
@@ -126,7 +154,33 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
   );
 
   const handleSave = async () => {
-    await saveConfig();
+    if (Object.values(numericDrafts).some((raw) => raw.trim() === '' || !Number.isFinite(Number(raw)))) {
+      setSavedNotice('Complete every numeric printer field before saving. Blank values are not replaced with previous settings.');
+      return;
+    }
+    const bleChunkSize = Number(numericDrafts.bleChunkSize);
+    const bleChunkDelayMs = Number(numericDrafts.bleChunkDelayMs);
+    const printerPort = Number(numericDrafts.printerPort);
+    if (!Number.isInteger(bleChunkSize) || bleChunkSize < 20 || bleChunkSize > 512) {
+      setSavedNotice('BLE chunk size must be a whole number between 20 and 512 bytes.');
+      return;
+    }
+    if (!Number.isInteger(bleChunkDelayMs) || bleChunkDelayMs < 5 || bleChunkDelayMs > 150) {
+      setSavedNotice('BLE chunk delay must be a whole number between 5 and 150 ms.');
+      return;
+    }
+    if (!Number.isInteger(printerPort) || printerPort < 1 || printerPort > 65535) {
+      setSavedNotice('Enter a valid whole TCP port between 1 and 65535.');
+      return;
+    }
+    const nextConfig: ThermalPrinterConfig = {
+      ...config,
+      bleChunkSize,
+      bleChunkDelayMs,
+      printerPort,
+    };
+    await saveConfig(nextConfig);
+    updateConfig(nextConfig);
     setSavedNotice('Thermal printer settings saved.');
     setTimeout(() => setSavedNotice(''), 3000);
   };
@@ -161,7 +215,7 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
       )}
 
       {/* Embedded Preview Permissions-Policy Banner */}
-      {(capabilities.inEmbeddedIframe || anyPolicyBlocked) && (
+      {(!isAndroidDevice() && (capabilities.inEmbeddedIframe || anyPolicyBlocked)) && (
         <div className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 p-4 space-y-2.5">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
@@ -476,12 +530,8 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                       type="number"
                       min={20}
                       max={512}
-                      value={config.bleChunkSize}
-                      onChange={(e) =>
-                        updateConfig({
-                          bleChunkSize: Math.max(20, Math.min(512, parseInt(e.target.value, 10) || 100)),
-                        })
-                      }
+                      value={numericDrafts.bleChunkSize}
+                      onChange={(e) => updateNumericDraft('bleChunkSize', e.target.value)}
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                     />
                   </label>
@@ -491,15 +541,8 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                       type="number"
                       min={5}
                       max={150}
-                      value={config.bleChunkDelayMs}
-                      onChange={(e) =>
-                        updateConfig({
-                          bleChunkDelayMs: Math.max(
-                            5,
-                            Math.min(150, parseInt(e.target.value, 10) || 25)
-                          ),
-                        })
-                      }
+                      value={numericDrafts.bleChunkDelayMs}
+                      onChange={(e) => updateNumericDraft('bleChunkDelayMs', e.target.value)}
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                     />
                   </label>
@@ -556,10 +599,8 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                     ESC/POS TCP Port
                     <input
                       type="number"
-                      value={config.printerPort}
-                      onChange={(e) =>
-                        updateConfig({ printerPort: parseInt(e.target.value, 10) || 9100 })
-                      }
+                      value={numericDrafts.printerPort}
+                      onChange={(e) => updateNumericDraft('printerPort', e.target.value)}
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                     />
                   </label>
@@ -807,7 +848,7 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5">
             <h4 className="text-sm font-bold text-slate-900 dark:text-white">BizBill Pro Direct Thermal Printing</h4>
             <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-              In the BizBill Pro Android APK, pair Bluetooth printers once in Android Bluetooth settings, or connect a supported USB/OTG printer. For Wi-Fi, enter the printer's local IP address and raw ESC/POS TCP port (commonly 9100). BizBill Pro opens the hardware connection itself; no third-party print-service or companion app is used.
+              In the BizBill Pro Android APK, pair Bluetooth printers once in Android Bluetooth settings, or connect a supported USB/OTG printer. For Wi-Fi/LAN thermal printers, enter the printer's local IP address and raw ESC/POS TCP port (commonly 9100). A4/A5 document printing opens Android's system Print Framework; Wi-Fi Direct printers can appear there when their manufacturer/Mopria print service is installed and the phone is connected to the printer's Wi-Fi Direct network.
             </p>
           </div>
         </div>

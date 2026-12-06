@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import JsBarcode from 'jsbarcode';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -80,16 +81,70 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   const [upiQrUrl, setUpiQrUrl] = useState<string>('');
   const [printing, setPrinting] = useState(false);
   const [confirmingReprint, setConfirmingReprint] = useState(false);
+  const [pdfActionStatus, setPdfActionStatus] = useState('');
   const [printStatus, setPrintStatus] = useState<{
     kind: 'transmitted' | 'error';
     message: string;
   } | null>(null);
   const receiptRef = useRef<HTMLDivElement | null>(null);
+  const invoiceBarcodeRef = useRef<SVGSVGElement | null>(null);
+  const [invoiceBarcodeReady, setInvoiceBarcodeReady] = useState(false);
   const previousPrintRecord = hasInvoiceBeenPrinted(invoice.id);
+  const invoiceCreatedAt = invoice.createdAt ? new Date(invoice.createdAt) : null;
+  const invoiceTime = invoiceCreatedAt && Number.isFinite(invoiceCreatedAt.getTime())
+    ? invoiceCreatedAt.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
+      })
+    : '—';
+
+  const handleDownloadPdf = async () => {
+    setPdfActionStatus('');
+    try {
+      await exportInvoicePdf(invoice, { ...tenant, receiptConfig: cfg }, paperSize);
+      setPdfActionStatus(isAndroidDevice() ? 'PDF saved to Downloads/BizBill Pro.' : 'PDF download started.');
+    } catch (error) {
+      setPdfActionStatus(error instanceof Error ? error.message : 'Unable to download PDF.');
+    }
+  };
+
+  const handleDocumentPrint = async () => {
+    setPdfActionStatus('');
+    try {
+      await exportInvoicePdf(
+        invoice,
+        { ...tenant, receiptConfig: cfg },
+        paperSize === 'A5' ? 'A5' : 'A4',
+        'print'
+      );
+      setPdfActionStatus('Android document print dialog opened. Choose your A4/A5 printer.');
+    } catch (error) {
+      setPdfActionStatus(error instanceof Error ? error.message : 'Unable to open document printing.');
+    }
+  };
 
   useEffect(() => {
     if (paperSizeOverride) setPaperSize(paperSizeOverride);
   }, [paperSizeOverride]);
+
+  useEffect(() => {
+    const svg = invoiceBarcodeRef.current;
+    if (!svg) return;
+    try {
+      JsBarcode(svg, invoice.invoiceNumber, {
+        format: 'CODE128',
+        displayValue: false,
+        margin: 0,
+        height: 42,
+        width: 1.35,
+        lineColor: '#111827',
+        background: '#ffffff',
+      });
+      setInvoiceBarcodeReady(true);
+    } catch {
+      svg.replaceChildren();
+      setInvoiceBarcodeReady(false);
+    }
+  }, [invoice.invoiceNumber]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -342,75 +397,6 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
   return (
     <div className="flex flex-col gap-3">
-      {showActions && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
-            {(['58mm', '80mm', 'A5', 'A4'] as ReceiptPaperSize[]).map((sz) => (
-              <button
-                key={sz}
-                type="button"
-                onClick={() => handleSizeSelect(sz)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition whitespace-nowrap ${
-                  paperSize === sz
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                {sz}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={printing}
-              onClick={() => void handlePrintInvoice(false)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50 transition whitespace-nowrap ${
-                isDocumentPaper || printerInfo.status === 'connected'
-                  ? 'bg-emerald-600'
-                  : 'bg-slate-800 dark:bg-slate-700'
-              }`}
-              title={
-                isDocumentPaper
-                  ? isAndroidDevice()
-                    ? `Open Android system print dialog for ${paperSize}`
-                    : `Open browser print dialog for ${paperSize}`
-                  : printerInfo.status === 'connected'
-                  ? `Send ESC/POS receipt to ${printerInfo.printerName}`
-                  : 'Thermal printer disconnected — click to view connection error'
-              }
-            >
-              <Printer className="w-3.5 h-3.5" />
-              {printing
-                ? 'Sending to Printer...'
-                : isDocumentPaper
-                ? `Print ${paperSize}`
-                : previousPrintRecord
-                ? 'Reprint Invoice'
-                : 'Print Invoice'}
-            </button>
-            <button
-              type="button"
-              onClick={() => void exportInvoicePdf(invoice, { ...tenant, receiptConfig: cfg }, paperSize)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Download PDF
-            </button>
-            <a
-              href={buildWhatsAppInvoiceUrl(invoice, { ...tenant, receiptConfig: cfg })}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-medium hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition whitespace-nowrap"
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-              WhatsApp
-            </a>
-          </div>
-        </div>
-      )}
-
       {/* Real Connected Printer Bar */}
       {showActions && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
@@ -551,7 +537,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                       cfg.headerBold ? 'font-bold' : 'font-semibold'
                     } ${cfg.headerUppercase ? 'uppercase' : ''}`}
                   >
-                    {tenant.businessName}
+                    {cfg.showBusinessName && tenant.businessName}
                   </div>
                   {cfg.businessTagline && (
                     <div className="text-[0.85em] text-slate-600">{cfg.businessTagline}</div>
@@ -599,7 +585,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                       : 'text-center'
                   }`}
                 >
-                  {tenant.businessName}
+                  {cfg.showBusinessName && tenant.businessName}
                 </div>
                 {cfg.businessTagline && (
                   <div className="w-full text-[0.85em] text-slate-600 mt-0.5">
@@ -643,6 +629,10 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                 <span className="text-slate-500">Date: </span>
                 <span>{formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat)}</span>
               </div>
+              <div className="col-span-2 text-right text-[0.82em]">
+                <span className="text-slate-500">Time: </span>
+                <span>{invoiceTime}</span>
+              </div>
               {cfg.showCustomerDetails && (
                 <div className="truncate">
                   <span className="text-slate-500">Cust: </span>
@@ -671,22 +661,41 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             <div className="my-2 border-t border-dashed border-slate-400" />
 
-            {/* Line Items Table */}
+            {/* Line Items Table — grid settings are scoped to this table only */}
             <table className="w-full border-collapse tabular-nums">
               <thead>
-                <tr className="border-b border-slate-300 text-[0.82em] text-slate-600">
-                  <th className="text-left py-1 font-semibold">Item</th>
-                  <th className="text-right py-1 font-semibold">Qty × Rate</th>
-                  <th className="text-right py-1 font-semibold">Total</th>
+                <tr className="text-[0.82em] text-slate-600">
+                  <th className="text-center py-1 font-semibold" style={{
+                    borderBottom: cfg.itemGridHorizontalLines ? '1px solid #cbd5e1' : 'none',
+                    borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                  }}>No.</th>
+                  <th className="text-left py-1 font-semibold" style={{
+                    borderBottom: cfg.itemGridHorizontalLines ? '1px solid #cbd5e1' : 'none',
+                    borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                  }}>Item</th>
+                  <th className="text-right py-1 font-semibold" style={{
+                    borderBottom: cfg.itemGridHorizontalLines ? '1px solid #cbd5e1' : 'none',
+                    borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                  }}>Qty × Rate</th>
+                  <th className="text-right py-1 font-semibold" style={{
+                    borderBottom: cfg.itemGridHorizontalLines ? '1px solid #cbd5e1' : 'none',
+                    borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                    borderRight: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                  }}>Total</th>
                 </tr>
               </thead>
               <tbody>
-                {invoice.items.map((item) => (
-                  <tr key={item.id} className="border-b border-dotted border-slate-200 align-top">
-                    <td className="py-1.5 pr-2">
-                      <div className="font-medium text-slate-900 leading-snug">
-                        {item.productName}
-                      </div>
+                {invoice.items.map((item, index) => (
+                  <tr key={item.id} className="align-top" style={{
+                    borderBottom: cfg.itemGridHorizontalLines ? '1px solid #d1d5db' : 'none',
+                  }}>
+                    <td className="py-1.5 text-center text-[0.82em] font-mono tabular-nums" style={{
+                      borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                    }}>{index + 1}</td>
+                    <td className="py-1.5 pr-2" style={{
+                      borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                    }}>
+                      <div className="font-medium text-slate-900 leading-snug">{item.productName}</div>
                       <div className="text-[0.78em] text-slate-500 flex flex-wrap gap-x-2">
                         {cfg.showHsn && item.hsn && <span>HSN {item.hsn}</span>}
                         {item.gstRate > 0 && <span>GST {item.gstRate}%</span>}
@@ -695,15 +704,16 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                         )}
                       </div>
                     </td>
-                    <td className="py-1.5 text-right whitespace-nowrap text-[0.88em]">
+                    <td className="py-1.5 text-right whitespace-nowrap text-[0.88em]" style={{
+                      borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                    }}>
                       <div>{formatQty(item.enteredQty, item.enteredUnit)}</div>
-                      <div className="text-[0.82em] text-slate-500">
-                        × ₹{item.unitPrice.toFixed(2)}/{item.baseUnit.toUpperCase()}
-                      </div>
+                      <div className="text-[0.82em] text-slate-500">× ₹{item.unitPrice.toFixed(2)}/{item.baseUnit.toUpperCase()}</div>
                     </td>
-                    <td className="py-1.5 text-right font-semibold whitespace-nowrap">
-                      ₹{item.lineTotal.toFixed(2)}
-                    </td>
+                    <td className="py-1.5 text-right font-semibold whitespace-nowrap" style={{
+                      borderLeft: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                      borderRight: cfg.itemGridVerticalLines ? '1px solid #cbd5e1' : 'none',
+                    }}>₹{item.lineTotal.toFixed(2)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -822,6 +832,11 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
 
             {renderBorderArtwork()}
 
+            {/* Invoice Code 128 barcode — no caption, immediately before the footer */}
+            <div className={`mt-2 mb-1 flex justify-center overflow-hidden ${invoiceBarcodeReady ? '' : 'hidden'}`}>
+              <svg ref={invoiceBarcodeRef} className="max-w-full h-auto" aria-label={`Invoice barcode ${invoice.invoiceNumber}`} />
+            </div>
+
             {/* Footer */}
             <div className="text-center space-y-1">
               {cfg.extraArtworkPlacement === 'footer' && (
@@ -840,6 +855,88 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
           </div>
         </div>
       </div>
+
+      {showActions && (
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+            {(['58mm', '80mm', 'A5', 'A4'] as ReceiptPaperSize[]).map((sz) => (
+              <button
+                key={sz}
+                type="button"
+                onClick={() => handleSizeSelect(sz)}
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition whitespace-nowrap ${
+                  paperSize === sz
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {sz}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={printing}
+              onClick={() => void handlePrintInvoice(false)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50 transition whitespace-nowrap ${
+                isDocumentPaper || printerInfo.status === 'connected'
+                  ? 'bg-emerald-600'
+                  : 'bg-slate-800 dark:bg-slate-700'
+              }`}
+              title={
+                isDocumentPaper
+                  ? isAndroidDevice()
+                    ? `Open Android system print dialog for ${paperSize}`
+                    : `Open browser print dialog for ${paperSize}`
+                  : printerInfo.status === 'connected'
+                  ? `Send ESC/POS receipt to ${printerInfo.printerName}`
+                  : 'Thermal printer disconnected — click to view connection error'
+              }
+            >
+              <Printer className="w-3.5 h-3.5" />
+              {printing
+                ? 'Sending to Printer...'
+                : isDocumentPaper
+                ? `Print ${paperSize}`
+                : previousPrintRecord
+                ? 'Reprint Invoice'
+                : 'Print Invoice'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDocumentPrint()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 text-blue-800 dark:text-blue-200 text-xs font-medium hover:bg-blue-100 dark:hover:bg-blue-900/40 transition whitespace-nowrap"
+              title="Open the Android document print dialog for A4/A5 printers, including supported Wi-Fi Direct print services"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Print A4/A5
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDownloadPdf()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download PDF
+            </button>
+            <a
+              href={buildWhatsAppInvoiceUrl(invoice, { ...tenant, receiptConfig: cfg })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-medium hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition whitespace-nowrap"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              WhatsApp
+            </a>
+          </div>
+          {pdfActionStatus && (
+            <p className="text-[11px] text-slate-600 dark:text-slate-300" role="status">{pdfActionStatus}</p>
+          )}
+        </div>
+      )}
+
     </div>
   );
 };

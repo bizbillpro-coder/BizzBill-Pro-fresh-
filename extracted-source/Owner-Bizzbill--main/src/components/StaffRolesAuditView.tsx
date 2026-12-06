@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
-import { History, Plus, ShieldCheck, Trash2, Users, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { History, KeyRound, Plus, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import {
+  createStaffAccount,
   deleteStaffMember,
   makeId,
   recordAuditLog,
   saveCustomRoles,
   saveStaffMember,
 } from '../services/firestoreService';
+import { resetStaffPasswordForTenant } from '../lib/firebase';
 import type {
   AuditLog,
   RoleDefinition,
@@ -58,7 +60,29 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
   const [subTab, setSubTab] = useState<'staff' | 'roles' | 'audit'>('staff');
   const [showStaffModal, setShowStaffModal] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
-  const [staffForm, setStaffForm] = useState({ name: '', email: '', phone: '', role: 'cashier', active: true });
+  const [staffForm, setStaffForm] = useState({ name: '', email: '', phone: '', staffCode: '', password: '', role: 'cashier', active: true });
+  const [staffFormError, setStaffFormError] = useState('');
+  const [resetTarget, setResetTarget] = useState<StaffMember | null>(null);
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState('');
+  const [resetError, setResetError] = useState('');
+  const [resetSaving, setResetSaving] = useState(false);
+
+  useEffect(() => {
+    const onBack = (event: Event) => {
+      if (resetTarget) {
+        event.preventDefault();
+        setResetTarget(null);
+        return;
+      }
+      if (showStaffModal) {
+        event.preventDefault();
+        setShowStaffModal(false);
+      }
+    };
+    window.addEventListener('bizbill:back', onBack);
+    return () => window.removeEventListener('bizbill:back', onBack);
+  }, [showStaffModal, resetTarget]);
 
   // Custom role creator / editor
   const [rolesDraft, setRolesDraft] = useState<RoleDefinition[]>(tenant.customRoles);
@@ -78,41 +102,81 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
         name: member.name,
         email: member.email,
         phone: member.phone,
+        staffCode: member.staffCode || '',
+        password: '',
         role: member.role,
         active: member.active,
       });
     } else {
       setEditingStaff(null);
-      setStaffForm({ name: '', email: '', phone: '', role: 'cashier', active: true });
+      setStaffForm({ name: '', email: '', phone: '', staffCode: '', password: '', role: 'cashier', active: true });
     }
+    setStaffFormError('');
     setShowStaffModal(true);
   };
 
   const handleSaveStaff = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!staffForm.name.trim() || !staffForm.email.trim()) return;
-    const matchedRole = roles.find((r) => r.id === staffForm.role) || roles[0];
-    await saveStaffMember(
-      tenant.id,
-      {
-        name: staffForm.name.trim(),
-        email: staffForm.email.trim(),
-        phone: staffForm.phone.trim(),
-        role: matchedRole.id,
-        active: staffForm.active,
-        permissions: matchedRole.permissions,
-      },
-      editingStaff?.id
-    );
-    await recordAuditLog(
-      tenant.id,
-      actorUid,
-      actorName,
-      editingStaff ? 'STAFF_UPDATED' : 'STAFF_ADDED',
-      staffForm.name,
-      `Role assigned: ${matchedRole.name} (${staffForm.active ? 'Active' : 'Inactive'})`
-    );
-    setShowStaffModal(false);
+    if (!staffForm.name.trim()) return;
+    if (!editingStaff && (!staffForm.staffCode.trim() || staffForm.password.length < 6)) {
+      setStaffFormError('Enter a Staff ID and a password of at least 6 characters.');
+      return;
+    }
+    const matchedRole = roles.find((r) => r.id === staffForm.role && r.id !== 'owner') || roles.find((r) => r.id !== 'owner');
+    if (!matchedRole) { setStaffFormError('Create a non-owner staff role before adding staff.'); return; }
+    const staffPayload = {
+      name: staffForm.name.trim(),
+      email: staffForm.email.trim(),
+      phone: staffForm.phone.trim(),
+      staffCode: staffForm.staffCode.trim().toUpperCase(),
+      role: matchedRole.id,
+      active: staffForm.active,
+      permissions: matchedRole.permissions,
+      uid: editingStaff?.uid,
+    };
+    try {
+      if (editingStaff) {
+        await saveStaffMember(tenant.id, staffPayload, editingStaff.id);
+      } else {
+        await createStaffAccount(tenant, staffPayload, staffForm.password);
+      }
+      await recordAuditLog(
+        tenant.id,
+        actorUid,
+        actorName,
+        editingStaff ? 'STAFF_UPDATED' : 'STAFF_ADDED',
+        staffForm.name,
+        `Role assigned: ${matchedRole.name} (${staffForm.active ? 'Active' : 'Inactive'}); Staff ID: ${staffForm.staffCode || editingStaff?.staffCode || ''}`
+      );
+      setShowStaffModal(false);
+    } catch (err) {
+      setStaffFormError(err instanceof Error ? err.message : 'Unable to save staff account.');
+    }
+  };
+
+  const handleResetStaffPassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!resetTarget) return;
+    if (resetPassword.length < 8) {
+      setResetError('Use a password with at least 8 characters.');
+      return;
+    }
+    if (resetPassword !== resetPasswordConfirm) {
+      setResetError('The two passwords do not match.');
+      return;
+    }
+    setResetSaving(true);
+    setResetError('');
+    try {
+      await resetStaffPasswordForTenant(tenant.id, resetTarget.id, resetPassword);
+      setResetTarget(null);
+      setResetPassword('');
+      setResetPasswordConfirm('');
+    } catch (error) {
+      setResetError(error instanceof Error ? error.message : 'Unable to reset this staff password.');
+    } finally {
+      setResetSaving(false);
+    }
   };
 
   const toggleRolePermission = (roleId: string, permKey: keyof RolePermissions) => {
@@ -269,11 +333,20 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
 
       {/* STAFF DIRECTORY */}
       {subTab === 'staff' && (
+        <>
+        <div className="rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 p-3 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">Your Shop Code — share this with staff</div>
+            <div className="text-lg font-mono font-bold tracking-widest text-slate-900 dark:text-white">{tenant.shopCode || 'Generating…'}</div>
+          </div>
+          <button type="button" disabled={!tenant.shopCode} onClick={() => void navigator.clipboard?.writeText(tenant.shopCode)} className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50">Copy Shop Code</button>
+        </div>
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 border-b border-slate-200 dark:border-slate-800">
               <tr>
                 <th className="py-2.5 px-4 font-medium">Staff Member</th>
+                <th className="py-2.5 px-4 font-medium">Staff ID</th>
                 <th className="py-2.5 px-4 font-medium">Email / Phone</th>
                 <th className="py-2.5 px-4 font-medium">Assigned Role</th>
                 <th className="py-2.5 px-4 font-medium">Status</th>
@@ -286,6 +359,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
                 return (
                   <tr key={m.id}>
                     <td className="py-2.5 px-4 font-semibold text-slate-900 dark:text-white">{m.name}</td>
+                    <td className="py-2.5 px-4 font-mono text-slate-700 dark:text-slate-300">{m.staffCode || '—'}</td>
                     <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400">
                       <div>{m.email}</div>
                       <div className="text-[11px]">{m.phone || '—'}</div>
@@ -299,23 +373,39 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
                       </span>
                     </td>
                     <td className="py-2.5 px-4 text-right space-x-2">
-                      <button
-                        type="button"
-                        onClick={() => openStaffForm(m)}
-                        className="text-emerald-600 hover:underline font-medium"
-                      >
-                        Edit
-                      </button>
+                      {isActualOwner && m.role !== 'owner' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetTarget(m);
+                            setResetPassword('');
+                            setResetPasswordConfirm('');
+                            setResetError('');
+                          }}
+                          className="text-slate-600 dark:text-slate-300 hover:underline font-medium"
+                        >
+                          Reset Password
+                        </button>
+                      )}
+                      {m.role !== 'owner' && (
+                        <button
+                          type="button"
+                          onClick={() => openStaffForm(m)}
+                          className="text-emerald-600 hover:underline font-medium"
+                        >
+                          Edit
+                        </button>
+                      )}
                       {m.role !== 'owner' && (
                         <button
                           type="button"
                           onClick={async () => {
                             await deleteStaffMember(tenant.id, m.id);
-                            await recordAuditLog(tenant.id, actorUid, actorName, 'STAFF_REMOVED', m.name, `Removed staff (${m.email})`);
+                            await recordAuditLog(tenant.id, actorUid, actorName, 'STAFF_DEACTIVATED', m.name, `Deactivated staff account (${m.staffCode || m.email})`);
                           }}
                           className="text-rose-600 hover:underline font-medium"
                         >
-                          Remove
+                          Deactivate
                         </button>
                       )}
                     </td>
@@ -325,6 +415,7 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {/* ROLE & PERMISSIONS MATRIX */}
@@ -464,6 +555,32 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
         </div>
       )}
 
+      {/* STAFF PASSWORD RESET MODAL */}
+      {resetTarget && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4">
+          <form onSubmit={handleResetStaffPassword} className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold">Reset Staff Password</h3>
+                <p className="text-slate-500 mt-1">{resetTarget.name} · {resetTarget.staffCode || resetTarget.email}</p>
+              </div>
+              <button type="button" onClick={() => setResetTarget(null)} aria-label="Close password reset"><X className="w-4 h-4" /></button>
+            </div>
+            <label className="block font-medium">New Password
+              <input required type="password" minLength={8} autoComplete="new-password" value={resetPassword} onChange={(e) => setResetPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+            </label>
+            <label className="block font-medium">Confirm New Password
+              <input required type="password" minLength={8} autoComplete="new-password" value={resetPasswordConfirm} onChange={(e) => setResetPasswordConfirm(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+            </label>
+            <p className="text-[11px] text-slate-500">The password is updated directly in Firebase Authentication and is not stored in the shop database.</p>
+            {resetError && <p className="text-xs text-rose-600">{resetError}</p>}
+            <button type="submit" disabled={resetSaving || resetPassword.length < 8 || resetPassword !== resetPasswordConfirm} className="w-full py-2.5 rounded-lg bg-emerald-600 text-white font-semibold disabled:opacity-50">
+              {resetSaving ? 'Resetting…' : 'Reset Password'}
+            </button>
+          </form>
+        </div>
+      )}
+
       {/* STAFF MODAL */}
       {showStaffModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
@@ -473,18 +590,30 @@ export const StaffRolesAuditView: React.FC<StaffRolesAuditViewProps> = ({
               <button type="button" onClick={() => setShowStaffModal(false)}><X className="w-4 h-4" /></button>
             </div>
             <input required placeholder="Full Name *" value={staffForm.name} onChange={(e) => setStaffForm({ ...staffForm, name: e.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
-            <input required type="email" placeholder="Staff Email *" value={staffForm.email} onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+            <input type="email" placeholder="Contact Email (optional)" value={staffForm.email} onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+            {!editingStaff && (
+              <>
+                <label className="block font-medium">Staff ID
+                  <input required autoCapitalize="characters" placeholder="Unique Staff ID (e.g. CASHIER01)" value={staffForm.staffCode} onChange={(e) => setStaffForm({ ...staffForm, staffCode: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
+                </label>
+                <label className="block font-medium">Initial Password
+                  <input required type="password" minLength={6} autoComplete="new-password" placeholder="At least 6 characters" value={staffForm.password} onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+                </label>
+              </>
+            )}
+            {editingStaff && <div className="rounded-lg bg-slate-50 dark:bg-slate-800 p-2 text-xs">Staff ID: <strong className="font-mono">{editingStaff.staffCode || 'Legacy account'}</strong>. Use the Reset Password action in the staff list to set a new password.</div>}
             <input placeholder="Phone" value={staffForm.phone} onChange={(e) => setStaffForm({ ...staffForm, phone: e.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
             <label className="block font-medium">
               Assign Role
               <select value={staffForm.role} onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2">
-                {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                {roles.filter((r) => r.id !== 'owner').map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
               </select>
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={staffForm.active} onChange={(e) => setStaffForm({ ...staffForm, active: e.target.checked })} className="rounded text-emerald-600" />
               <span>Account Active</span>
             </label>
+            {staffFormError && <p className="text-xs text-rose-600">{staffFormError}</p>}
             <button type="submit" className="w-full py-2.5 rounded-lg bg-emerald-600 text-white font-semibold">
               {editingStaff ? 'Update Staff' : 'Add Staff Member'}
             </button>

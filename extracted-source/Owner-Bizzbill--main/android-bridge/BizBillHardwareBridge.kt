@@ -21,11 +21,14 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.usb.UsbManager
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -888,6 +891,65 @@ class BizBillHardwareBridge(
             .put("queued", true)
             .put("pageCount", pageCount)
             .toString()
+    }
+
+    /**
+     * Saves an invoice PDF into the public Downloads/BizBill Pro folder.
+     * Android 10+ uses MediaStore, so no broad storage permission is required.
+     */
+    @JavascriptInterface
+    fun savePdfBase64(base64Pdf: String, requestedName: String): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return JSONObject().put("ok", false).put("error", "PDF download requires Android 10 or newer. Use the Android print dialog on older devices.").toString()
+        }
+        val pdfBytes = try {
+            Base64.decode(base64Pdf, Base64.DEFAULT)
+        } catch (_: Exception) {
+            return JSONObject().put("ok", false).put("error", "Invalid PDF data received from BizBill Pro.").toString()
+        }
+        if (pdfBytes.isEmpty() || pdfBytes.size > 15 * 1024 * 1024 ||
+            pdfBytes.size < 5 || String(pdfBytes, 0, 5, Charsets.US_ASCII) != "%PDF-"
+        ) {
+            return JSONObject().put("ok", false).put("error", "The PDF is empty, invalid or larger than 15 MB.").toString()
+        }
+
+        val safeBaseName = requestedName
+            .substringBeforeLast(".pdf", requestedName)
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .take(100)
+            .ifBlank { "BizBill_Pro_Invoice" }
+        val fileName = "$safeBaseName.pdf"
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/BizBill Pro")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+
+        val resolver = context.contentResolver
+        val uri = try {
+            resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        } catch (e: Exception) {
+            return JSONObject().put("ok", false).put("error", e.message ?: "Could not create the PDF download.").toString()
+        } ?: return JSONObject().put("ok", false).put("error", "Android could not create a Downloads file.").toString()
+
+        return try {
+            resolver.openOutputStream(uri)?.use { output ->
+                output.write(pdfBytes)
+                output.flush()
+            } ?: throw IOException("Android could not open the PDF download stream.")
+            val completed = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            resolver.update(uri, completed, null, null)
+            JSONObject()
+                .put("ok", true)
+                .put("fileName", fileName)
+                .put("uri", uri.toString())
+                .put("location", "Downloads/BizBill Pro")
+                .toString()
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            JSONObject().put("ok", false).put("error", e.message ?: "Could not save the PDF download.").toString()
+        }
     }
 
     fun releaseAll() {

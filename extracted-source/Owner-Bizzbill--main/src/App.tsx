@@ -1,5 +1,5 @@
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import {
@@ -10,7 +10,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { collection, getDocs, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import {
   BarChart3,
   Building2,
@@ -36,18 +36,24 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { DashboardView } from './components/DashboardView';
-import { InvoicesView } from './components/InvoicesView';
-import { CustomersView, ExpensesView, SuppliersView } from './components/LedgersExpensesView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
-import { POSBillingView } from './components/POSBillingView';
-import { ProductsInventoryView } from './components/ProductsInventoryView';
-import { PurchasesView } from './components/PurchasesView';
-import { ReceiptPreview } from './components/ReceiptPreview';
-import { ReportsView } from './components/ReportsView';
-import { SettingsView, type SettingsSubTab } from './components/SettingsView';
-import { StaffRolesAuditView } from './components/StaffRolesAuditView';
-import { SuperAdminView } from './components/SuperAdminView';
+import type { SettingsSubTab } from './components/SettingsView';
+
+// Split heavy workspaces into separate chunks so the sign-in shell and first screen
+// do not download every POS, reporting, inventory and administration module at launch.
+const DashboardView = lazy(() => import('./components/DashboardView').then((m) => ({ default: m.DashboardView })));
+const InvoicesView = lazy(() => import('./components/InvoicesView').then((m) => ({ default: m.InvoicesView })));
+const CustomersView = lazy(() => import('./components/LedgersExpensesView').then((m) => ({ default: m.CustomersView })));
+const ExpensesView = lazy(() => import('./components/LedgersExpensesView').then((m) => ({ default: m.ExpensesView })));
+const SuppliersView = lazy(() => import('./components/LedgersExpensesView').then((m) => ({ default: m.SuppliersView })));
+const POSBillingView = lazy(() => import('./components/POSBillingView').then((m) => ({ default: m.POSBillingView })));
+const ProductsInventoryView = lazy(() => import('./components/ProductsInventoryView').then((m) => ({ default: m.ProductsInventoryView })));
+const PurchasesView = lazy(() => import('./components/PurchasesView').then((m) => ({ default: m.PurchasesView })));
+const ReceiptPreview = lazy(() => import('./components/ReceiptPreview').then((m) => ({ default: m.ReceiptPreview })));
+const ReportsView = lazy(() => import('./components/ReportsView').then((m) => ({ default: m.ReportsView })));
+const SettingsView = lazy(() => import('./components/SettingsView').then((m) => ({ default: m.SettingsView })));
+const StaffRolesAuditView = lazy(() => import('./components/StaffRolesAuditView').then((m) => ({ default: m.StaffRolesAuditView })));
+const SuperAdminView = lazy(() => import('./components/SuperAdminView').then((m) => ({ default: m.SuperAdminView })));
 import { ThermalPrinterProvider, useThermalPrinter } from './context/ThermalPrinterContext';
 import { getOfflineOutbox, loadOfflineCache, saveOfflineCache } from './engines/offlineSync';
 import { t, type Language } from './i18n/translations';
@@ -59,12 +65,14 @@ import {
   handleFirestoreError,
   OperationType,
   signInClientWithUserId,
+  signInStaffWithShopCode,
 } from './lib/firebase';
 import {
   bootstrapOrLoadUserTenant,
   checkIsSuperAdmin,
   normalizeTenant,
   syncOfflineOutbox,
+  toSubscriptionExpiryDate,
   updateTenantSettings,
 } from './services/firestoreService';
 import {
@@ -133,7 +141,10 @@ export default function App() {
   const [unprovisionedAccount, setUnprovisionedAccount] = useState(false);
 
   // Client User ID + Password login form state
+  const [loginMode, setLoginMode] = useState<'client' | 'staff'>('client');
   const [loginUserId, setLoginUserId] = useState('');
+  const [staffShopCode, setStaffShopCode] = useState('');
+  const [staffLoginId, setStaffLoginId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPwd, setShowLoginPwd] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
@@ -280,6 +291,28 @@ export default function App() {
     return () => unsub();
   }, []);
 
+  // Warm every workspace chunk as soon as the tenant is ready. This keeps
+  // the first visit to POS, inventory, reports, settings, etc. from waiting
+  // for a network round-trip after the cashier taps a navigation tab.
+  useEffect(() => {
+    if (!tenant?.id) return;
+    void Promise.all([
+      import('./components/DashboardView'),
+      import('./components/InvoicesView'),
+      import('./components/LedgersExpensesView'),
+      import('./components/POSBillingView'),
+      import('./components/ProductsInventoryView'),
+      import('./components/PurchasesView'),
+      import('./components/ReceiptPreview'),
+      import('./components/ReportsView'),
+      import('./components/SettingsView'),
+      import('./components/StaffRolesAuditView'),
+      import('./components/SuperAdminView'),
+    ]).catch((error) => {
+      console.warn('Workspace modules could not be preloaded; they will load when opened.', error);
+    });
+  }, [tenant?.id]);
+
   // Refresh Super Admin data
   const refreshSuperAdminData = useCallback(async () => {
     if (!isSuperAdmin || !user) return;
@@ -309,7 +342,112 @@ export default function App() {
     }
   }, [activeTab, isSuperAdmin, refreshSuperAdminData]);
 
-  // Attach tenant-isolated real-time Firestore listeners only after auth + tenant are ready
+  const subscriptionPermissions = useMemo(() => {
+    if (userRole === 'owner') return SYSTEM_DEFAULT_ROLES[0].permissions;
+    const roleDefs = tenant?.customRoles?.length ? tenant.customRoles : SYSTEM_DEFAULT_ROLES;
+    return roleDefs.find((r) => r.id === userRole)?.permissions || SYSTEM_DEFAULT_ROLES[0].permissions;
+  }, [tenant?.customRoles, userRole]);
+
+  // Keep tenant settings live so permission-matrix and subscription changes take effect
+  // without forcing staff to sign out and back in.
+  useEffect(() => {
+    if (!user || !tenant) return;
+    const tenantRef = doc(db, 'tenants', tenant.id);
+    return onSnapshot(
+      tenantRef,
+      (snapshot) => {
+        if (!snapshot.exists()) {
+          setAuthError('This shop account is no longer available. Please contact the administrator.');
+          void signOut(auth);
+          return;
+        }
+        setTenant(normalizeTenant(snapshot.id, snapshot.data()));
+      },
+      (error) => {
+        if (navigator.onLine && error.code === 'permission-denied') {
+          setAuthError('Your shop access is no longer active. Please sign in again or contact the owner.');
+          void signOut(auth);
+        }
+      }
+    );
+  }, [user?.uid, tenant?.id]);
+
+  // Re-check staff activation and role live. If the owner disables an account,
+  // Firestore revokes its document access and this listener closes the session.
+  useEffect(() => {
+    if (!user || !tenant || userRole === 'owner') return;
+    const staffRef = doc(db, `tenants/${tenant.id}/staff`, user.uid);
+    return onSnapshot(
+      staffRef,
+      (snapshot) => {
+        if (!snapshot.exists() || snapshot.data().active !== true || !snapshot.data().role || snapshot.data().role === 'owner') {
+          setAuthError('Your staff access has been disabled. Please contact the shop owner.');
+          void signOut(auth);
+          return;
+        }
+        const nextRole = String(snapshot.data().role);
+        if (nextRole !== userRole) {
+          setUserRole(nextRole);
+          setActiveRoleId(nextRole);
+        }
+      },
+      (error) => {
+        if (navigator.onLine && error.code === 'permission-denied') {
+          setAuthError('Your staff access has been revoked. Please contact the shop owner.');
+          void signOut(auth);
+        }
+      }
+    );
+  }, [user?.uid, tenant?.id, userRole]);
+
+  // Expire an unattended signed-in session after 12 hours. The timestamp is
+  // device-local metadata only; no credential or personal data is stored.
+  useEffect(() => {
+    if (!user) return;
+    const idleLimitMs = 12 * 60 * 60 * 1000;
+    const storageKey = `bizbill:last-active:${user.uid}`;
+    let lastActivityAt = Date.now();
+    try {
+      const saved = Number(localStorage.getItem(storageKey));
+      if (Number.isFinite(saved) && saved > 0) lastActivityAt = saved;
+    } catch {
+      // Continue with an in-memory inactivity clock if storage is unavailable.
+    }
+
+    const expireSession = () => {
+      setAuthError('Your session expired after 12 hours of inactivity. Please sign in again.');
+      try { localStorage.removeItem(storageKey); } catch { /* ignore */ }
+      void signOut(auth);
+    };
+
+    if (Date.now() - lastActivityAt >= idleLimitMs) {
+      expireSession();
+      return;
+    }
+
+    const recordActivity = () => {
+      if (Date.now() - lastActivityAt >= idleLimitMs) {
+        expireSession();
+        return;
+      }
+      lastActivityAt = Date.now();
+      try { localStorage.setItem(storageKey, String(lastActivityAt)); } catch { /* ignore */ }
+    };
+    const checkIdle = () => {
+      if (Date.now() - lastActivityAt >= idleLimitMs) expireSession();
+    };
+
+    recordActivity();
+    const activityEvents: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'touchstart', 'click'];
+    activityEvents.forEach((eventName) => window.addEventListener(eventName, recordActivity, { passive: true }));
+    const timer = window.setInterval(checkIdle, 60_000);
+    return () => {
+      window.clearInterval(timer);
+      activityEvents.forEach((eventName) => window.removeEventListener(eventName, recordActivity));
+    };
+  }, [user?.uid]);
+
+  // Attach only the tenant collections permitted by the active staff role.
   useEffect(() => {
     if (!authReady || !user || !tenant) return;
     const tid = tenant.id;
@@ -340,20 +478,20 @@ export default function App() {
       unsubs.push(u);
     };
 
-    subscribeCol<Product>('products', setProducts, 'products');
-    subscribeCol<Invoice>('invoices', setInvoices, 'invoices');
-    subscribeCol<Purchase>('purchases', setPurchases);
-    subscribeCol<Customer>('customers', setCustomers, 'customers');
-    subscribeCol<Supplier>('suppliers', setSuppliers);
-    subscribeCol<Expense>('expenses', setExpenses);
-    subscribeCol<StaffMember>('staff', setStaff);
-    subscribeCol<StockMovement>('stockMovements', setStockMovements);
-    subscribeCol<AuditLog>('auditLogs', setAuditLogs);
+    if (subscriptionPermissions.billing || subscriptionPermissions.inventory || subscriptionPermissions.reports) subscribeCol<Product>('products', setProducts, 'products');
+    if (subscriptionPermissions.billing || subscriptionPermissions.reports) subscribeCol<Invoice>('invoices', setInvoices, 'invoices');
+    if (subscriptionPermissions.purchases || subscriptionPermissions.reports) subscribeCol<Purchase>('purchases', setPurchases);
+    if (subscriptionPermissions.customers || subscriptionPermissions.billing || subscriptionPermissions.reports) subscribeCol<Customer>('customers', setCustomers, 'customers');
+    if (subscriptionPermissions.suppliers || subscriptionPermissions.purchases || subscriptionPermissions.reports) subscribeCol<Supplier>('suppliers', setSuppliers);
+    if (subscriptionPermissions.expenses || subscriptionPermissions.reports) subscribeCol<Expense>('expenses', setExpenses);
+    if (subscriptionPermissions.staffManagement || userRole === 'owner') subscribeCol<StaffMember>('staff', setStaff);
+    if (subscriptionPermissions.inventory || subscriptionPermissions.purchases || subscriptionPermissions.reports) subscribeCol<StockMovement>('stockMovements', setStockMovements);
+    if (subscriptionPermissions.staffManagement || userRole === 'owner') subscribeCol<AuditLog>('auditLogs', setAuditLogs);
 
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [authReady, user, tenant?.id]);
+  }, [authReady, user, tenant?.id, tenant?.customRoles, userRole, subscriptionPermissions]);
 
   // Auto-sync offline outbox when network reconnects
   const refreshOutboxCount = useCallback(async () => {
@@ -375,6 +513,7 @@ export default function App() {
   // Resolve active RBAC permissions from tenant role definitions
   const activeRoleDef = useMemo(() => {
     const roles = tenant?.customRoles?.length ? tenant.customRoles : SYSTEM_DEFAULT_ROLES;
+    if (activeRoleId === 'owner') return SYSTEM_DEFAULT_ROLES[0];
     return roles.find((r) => r.id === activeRoleId) || roles[0];
   }, [tenant, activeRoleId]);
 
@@ -408,6 +547,27 @@ export default function App() {
       setActiveTab('dashboard');
     }
   }, [navItems, activeTab]);
+
+  const handleStaffLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    if (!staffShopCode.trim() || !staffLoginId.trim() || !loginPassword) return;
+    setSigningIn(true);
+    try {
+      await signInStaffWithShopCode(staffShopCode, staffLoginId, loginPassword);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Staff login failed';
+      if (msg.includes('operation-not-allowed')) {
+        setAuthError('Email/Password login must be enabled in Firebase Authentication.');
+      } else if (/invalid-credential|wrong-password|user-not-found/i.test(msg)) {
+        setAuthError('Invalid Shop Code, Staff ID or Password.');
+      } else {
+        setAuthError(msg);
+      }
+    } finally {
+      setSigningIn(false);
+    }
+  };
 
   const handleClientLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -493,6 +653,16 @@ export default function App() {
     }
   };
 
+  // Keep this hook above every conditional return. Calling it only after the
+  // loading/login/tenant gates caused React error #310 when auth state changed.
+  const handlePersistPrinterConfig = useCallback(async (nextPrinterConfig: ThermalPrinterConfig) => {
+    if (!tenant) return;
+    setTenant((prev) => (prev ? { ...prev, printerConfig: nextPrinterConfig } : prev));
+    if (permissions.settings || permissions.scaleConfig) {
+      await updateTenantSettings(tenant.id, { printerConfig: nextPrinterConfig });
+    }
+  }, [permissions.settings, permissions.scaleConfig, tenant?.id]);
+
   // --- Loading / Sign-In Gate ---
   if (!authReady || loadingWorkspace) {
     return (
@@ -521,7 +691,7 @@ export default function App() {
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
             Public self-signup is disabled on BizBill Pro. Please sign in with the{' '}
-            <strong>Client User ID & Password</strong> issued by your BizBill Pro administrator.
+            <strong>shop login credentials</strong> issued by your BizBill Pro administrator.
           </p>
           <button
             type="button"
@@ -549,7 +719,7 @@ export default function App() {
             <span className="whitespace-nowrap">Custom Receipt & Label Printing</span>
           </nav>
           <div className="flex items-center gap-2 shrink-0">
-            <PWAInstallButton compact />
+            {!Capacitor.isNativePlatform() && <PWAInstallButton compact />}
           </div>
         </header>
 
@@ -591,10 +761,10 @@ export default function App() {
                 />
                 <div>
                   <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                    Client Shop Sign In
+                    {loginMode === 'staff' ? 'Staff Sign In' : 'Client Shop Sign In'}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Enter the User ID & Password provided by your administrator
+                    {loginMode === 'staff' ? 'Enter your Shop Code, Staff ID and Password' : 'Enter the User ID & Password provided by your administrator'}
                   </p>
                 </div>
               </div>
@@ -615,19 +785,36 @@ export default function App() {
                 </div>
               )}
 
-              <form onSubmit={handleClientLogin} className="space-y-3">
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                  Client User ID
-                  <input
-                    required
-                    type="text"
-                    autoComplete="username"
-                    placeholder="e.g. kaverimart01"
-                    value={loginUserId}
-                    onChange={(e) => setLoginUserId(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                </label>
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+                <button type="button" onClick={() => { setLoginMode('client'); setAuthError(''); }} className={`rounded-lg py-2 text-xs font-semibold ${loginMode === 'client' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}`}>Shop Owner Login</button>
+                <button type="button" onClick={() => { setLoginMode('staff'); setAuthError(''); }} className={`rounded-lg py-2 text-xs font-semibold ${loginMode === 'staff' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}`}>Staff Login</button>
+              </div>
+              <form onSubmit={loginMode === 'client' ? handleClientLogin : handleStaffLogin} className="space-y-3">
+                {loginMode === 'client' ? (
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Client User ID
+                    <input
+                      required
+                      type="text"
+                      autoComplete="username"
+                      placeholder="e.g. kaverimart01"
+                      value={loginUserId}
+                      onChange={(e) => setLoginUserId(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </label>
+                ) : (
+                  <>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Shop Code
+                      <input required type="text" autoCapitalize="characters" placeholder="e.g. BBP7K4M9Q" value={staffShopCode} onChange={(e) => setStaffShopCode(e.target.value.toUpperCase())} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-white" />
+                    </label>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Staff ID
+                      <input required type="text" autoComplete="username" placeholder="Enter Staff ID" value={staffLoginId} onChange={(e) => setStaffLoginId(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-white" />
+                    </label>
+                  </>
+                )}
 
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Password
@@ -657,7 +844,7 @@ export default function App() {
                   disabled={signingIn}
                   className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition disabled:opacity-50"
                 >
-                  {signingIn ? 'Signing In...' : 'Sign In to Shop'}
+                  {signingIn ? 'Signing In...' : loginMode === 'staff' ? 'Sign In as Staff' : 'Sign In to Shop'}
                 </button>
               </form>
 
@@ -697,11 +884,21 @@ export default function App() {
     );
   }
 
+  // Enforce date expiry in the app shell as well as Firestore rules. Legacy tenants
+  // without the new timestamp are evaluated from their existing YYYY-MM-DD expiry.
+  const effectiveExpiryMs = tenant.subscriptionExpiryAt instanceof Date
+    ? tenant.subscriptionExpiryAt.getTime()
+    : tenant.subscriptionEndsAt
+      ? toSubscriptionExpiryDate(tenant.subscriptionEndsAt).getTime()
+      : Number.POSITIVE_INFINITY;
+  const subscriptionDateExpired = effectiveExpiryMs <= Date.now();
+
   // Suspended / Inactive / Expired tenant lockout notice (except for Super Admin)
   if (
     (tenant.planStatus === 'suspended' ||
       tenant.planStatus === 'expired' ||
-      tenant.planStatus === 'inactive') &&
+      tenant.planStatus === 'inactive' ||
+      subscriptionDateExpired) &&
     !isSuperAdmin
   ) {
     return (
@@ -716,7 +913,7 @@ export default function App() {
               : 'Subscription Expired'}
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            Your workspace <strong>{tenant.businessName}</strong> is currently {tenant.planStatus}.
+            Your workspace <strong>{tenant.businessName}</strong> is currently {subscriptionDateExpired ? 'expired' : tenant.planStatus}.
             Please contact your BizBill Pro administrator to renew or reactivate access.
           </p>
           <button
@@ -740,12 +937,7 @@ export default function App() {
     navigateTo('settings');
   };
 
-  const handlePersistPrinterConfig = async (nextPrinterConfig: ThermalPrinterConfig) => {
-    setTenant((prev) => (prev ? { ...prev, printerConfig: nextPrinterConfig } : prev));
-    if (permissions.settings || permissions.scaleConfig) {
-      await updateTenantSettings(tenant.id, { printerConfig: nextPrinterConfig });
-    }
-  };
+
 
   return (
     <ThermalPrinterProvider tenant={tenant} onPersistPrinterConfig={handlePersistPrinterConfig}>
@@ -873,7 +1065,7 @@ export default function App() {
               {(permissions.settings || permissions.scaleConfig) && (
                 <TopBarPrinterButton onClick={openPrinterSettings} />
               )}
-              <PWAInstallButton compact />
+              {!Capacitor.isNativePlatform() && <PWAInstallButton compact />}
               <button
                 type="button"
                 onClick={() => void toggleLanguage()}
@@ -906,6 +1098,7 @@ export default function App() {
 
           {/* Active Module Viewport */}
           <main className="flex-1 p-4 sm:p-6 max-w-[1520px] w-full mx-auto">
+            <Suspense fallback={<div className="min-h-[35vh] flex items-center justify-center text-xs text-slate-500">Loading workspace module…</div>}>
             {activeTab === 'dashboard' && (
               <DashboardView
                 tenant={tenant}
@@ -916,6 +1109,8 @@ export default function App() {
                 suppliers={suppliers}
                 expenses={expenses}
                 lang={lang}
+                staffName={actorName}
+                permissions={permissions}
                 onNavigate={(tab) => navigateTo(tab as NavTab)}
                 onViewInvoice={(inv) => setQuickViewInvoice(inv)}
               />
@@ -1062,6 +1257,7 @@ export default function App() {
                 onRefresh={() => void refreshSuperAdminData()}
               />
             )}
+            </Suspense>
           </main>
         </div>
 
@@ -1075,6 +1271,7 @@ export default function App() {
                   <X className="w-5 h-5 text-slate-400" />
                 </button>
               </div>
+              <Suspense fallback={<div className="py-8 text-center text-xs text-slate-500">Loading receipt…</div>}>
               <ReceiptPreview
                 invoice={quickViewInvoice}
                 tenant={tenant}
@@ -1087,6 +1284,7 @@ export default function App() {
                     : undefined
                 }
               />
+              </Suspense>
             </div>
           </div>
         )}

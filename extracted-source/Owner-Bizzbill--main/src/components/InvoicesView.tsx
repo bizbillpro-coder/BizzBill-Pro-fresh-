@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Ban, CheckCircle2, Eye, Search, X } from 'lucide-react';
 import { formatDateDisplay, formatINR } from '../engines/financial';
 import {
@@ -31,18 +31,39 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
 }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [staffFilter, setStaffFilter] = useState<string>('all');
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Invoice | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [collectTarget, setCollectTarget] = useState<Invoice | null>(null);
-  const [collectAmount, setCollectAmount] = useState(0);
+  const [collectAmount, setCollectAmount] = useState('');
   const [collectMethod, setCollectMethod] = useState('cash');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const onBack = (event: Event) => {
+      if (cancelTarget) {
+        event.preventDefault();
+        setCancelTarget(null);
+        setCancelReason('');
+      } else if (collectTarget) {
+        event.preventDefault();
+        setCollectTarget(null);
+        setCollectAmount('');
+      } else if (selectedInvoice) {
+        event.preventDefault();
+        setSelectedInvoice(null);
+      }
+    };
+    window.addEventListener('bizbill:back', onBack);
+    return () => window.removeEventListener('bizbill:back', onBack);
+  }, [cancelTarget, collectTarget, selectedInvoice]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return invoices.filter((inv) => {
       if (statusFilter !== 'all' && inv.status !== statusFilter) return false;
+      if (staffFilter !== 'all' && (inv.createdByUid ? inv.createdByUid !== staffFilter : `legacy:${inv.cashierName}` !== staffFilter)) return false;
       if (!q) return true;
       return (
         inv.invoiceNumber.toLowerCase().includes(q) ||
@@ -51,7 +72,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         inv.paymentMethod.toLowerCase().includes(q)
       );
     });
-  }, [invoices, search, statusFilter]);
+  }, [invoices, search, statusFilter, staffFilter]);
 
   const handleCancel = async () => {
     if (!cancelTarget || !cancelReason.trim()) return;
@@ -73,20 +94,22 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   };
 
   const handleCollect = async () => {
-    if (!collectTarget || collectAmount <= 0) return;
+    const amount = collectAmount.trim() === '' ? NaN : Number(collectAmount);
+    if (!collectTarget || !Number.isFinite(amount) || amount <= 0 || amount > collectTarget.balanceDue) return;
     setBusy(true);
     try {
       const cust = customers.find((c) => c.id === collectTarget.customerId);
       await collectInvoicePayment(
         tenant.id,
         collectTarget,
-        collectAmount,
+        amount,
         collectMethod,
         cust,
         actorUid,
         actorName
       );
       setCollectTarget(null);
+      setCollectAmount('');
     } finally {
       setBusy(false);
     }
@@ -106,6 +129,17 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
           />
         </div>
 
+        <select
+          value={staffFilter}
+          onChange={(e) => setStaffFilter(e.target.value)}
+          aria-label="Filter invoices by staff member"
+          className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-700 dark:text-slate-200"
+        >
+          <option value="all">All Staff</option>
+          {Array.from(new Map(invoices.map((inv) => [inv.createdByUid || `legacy:${inv.cashierName}`, inv.createdByName || inv.cashierName] as const).filter((entry) => Boolean(entry[1]))).entries()).sort((a, b) => a[1].localeCompare(b[1])).map(([uid, name]) => (
+            <option key={uid} value={uid}>{name}</option>
+          ))}
+        </select>
         <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
           {['all', 'paid', 'partial', 'credit', 'held', 'cancelled'].map((st) => (
             <button
@@ -132,7 +166,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 <th className="py-2.5 px-4 font-medium">Invoice #</th>
                 <th className="py-2.5 px-4 font-medium">Date</th>
                 <th className="py-2.5 px-4 font-medium">Customer</th>
-                <th className="py-2.5 px-4 font-medium">Cashier</th>
+                <th className="py-2.5 px-4 font-medium">Cashier / Creator</th>
                 <th className="py-2.5 px-4 font-medium">Method</th>
                 <th className="py-2.5 px-4 font-medium text-right">Total</th>
                 <th className="py-2.5 px-4 font-medium text-right">Due</th>
@@ -163,7 +197,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                       {inv.customerName || 'Walk-in'}
                     </td>
                     <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400">
-                      {inv.cashierName}
+                      {inv.createdByName || inv.cashierName}
                     </td>
                     <td className="py-2.5 px-4 uppercase text-slate-600 dark:text-slate-400">
                       {inv.paymentMethod.replace('_', ' ')}
@@ -202,7 +236,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                             type="button"
                             onClick={() => {
                               setCollectTarget(inv);
-                              setCollectAmount(inv.balanceDue);
+                              setCollectAmount(String(inv.balanceDue));
                             }}
                             className="p-1.5 rounded-md border border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
                             title="Collect Balance Payment"
@@ -315,7 +349,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                   min="0.01"
                   max={collectTarget.balanceDue}
                   value={collectAmount}
-                  onChange={(e) => setCollectAmount(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setCollectAmount(e.target.value)}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono-tabular"
                 />
               </label>
@@ -336,14 +370,14 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setCollectTarget(null)}
+                onClick={() => { setCollectTarget(null); setCollectAmount(''); }}
                 className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                disabled={busy || collectAmount <= 0}
+                disabled={busy || collectAmount.trim() === '' || !Number.isFinite(Number(collectAmount)) || Number(collectAmount) <= 0 || Number(collectAmount) > collectTarget.balanceDue}
                 onClick={() => void handleCollect()}
                 className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50"
               >

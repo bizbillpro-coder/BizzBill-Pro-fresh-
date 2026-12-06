@@ -126,6 +126,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [receiptCfg, setReceiptCfg] = useState<ReceiptConfig>(tenant.receiptConfig);
   const [scaleCfg, setScaleCfg] = useState<ScaleConfig>(tenant.scaleConfig);
   const [rules, setRules] = useState<BarcodeScaleRule[]>(tenant.barcodeScaleRules);
+  const [barcodeNumericDrafts, setBarcodeNumericDrafts] = useState<Record<string, string>>({});
+
+  const updateBarcodeNumericDraft = (
+    ruleId: string,
+    field: 'productCodeStart' | 'productCodeLength' | 'valueStart' | 'valueLength' | 'decimalPlaces',
+    rawValue: string
+  ) => {
+    const key = `${ruleId}.${field}`;
+    setBarcodeNumericDrafts((prev) => ({ ...prev, [key]: rawValue }));
+    const parsed = Number(rawValue);
+    if (rawValue.trim() !== '' && Number.isSafeInteger(parsed) && parsed >= 0) {
+      setRules((prev) => prev.map((rule) =>
+        rule.id === ruleId ? { ...rule, [field]: parsed } : rule
+      ));
+    }
+  };
+
+  const handleSaveBarcodeRules = async () => {
+    if (Object.values(barcodeNumericDrafts).some((value) =>
+      value.trim() === '' || !Number.isSafeInteger(Number(value)) || Number(value) < 0
+    )) {
+      showSaved('Barcode positions, lengths and decimal places must be non-negative whole numbers. Complete every field before saving.');
+      return;
+    }
+    if (rules.some((rule) =>
+      [rule.productCodeStart, rule.productCodeLength, rule.valueStart, rule.valueLength, rule.decimalPlaces]
+        .some((value) => !Number.isInteger(value) || value < 0)
+    )) {
+      showSaved('Barcode rule positions and lengths must be valid non-negative whole numbers.');
+      return;
+    }
+    await persistPatch(
+      { barcodeScaleRules: rules },
+      'BARCODE_RULES_UPDATED',
+      `Saved ${rules.length} weighing-scale barcode parsing rules`
+    );
+    setBarcodeNumericDrafts({});
+  };
   const [regionalCfg, setRegionalCfg] = useState<RegionalConfig>(tenant.regionalConfig);
 
   // Hardware test states
@@ -369,7 +407,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <input
                     type="checkbox"
                     checked={receiptCfg.showLogo}
-                    onChange={(e) => setReceiptCfg({ ...receiptCfg, showLogo: e.target.checked })}
+                    onChange={(e) => setReceiptCfg((prev) => ({ ...prev, showLogo: e.target.checked }))}
                     className="rounded text-emerald-600"
                   />
                   Include Logo on Bill
@@ -389,7 +427,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <button
                         key={mode}
                         type="button"
-                        onClick={() => setReceiptCfg({ ...receiptCfg, logoMode: mode })}
+                        onClick={() => setReceiptCfg((prev) => ({ ...prev, logoMode: mode }))}
                         className={`py-2 px-3 rounded-lg border font-medium transition ${
                           receiptCfg.logoMode === mode
                             ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
@@ -411,7 +449,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {receiptCfg.logoDataUrl && (
                         <button
                           type="button"
-                          onClick={() => setReceiptCfg({ ...receiptCfg, logoDataUrl: '' })}
+                          onClick={() => setReceiptCfg((prev) => ({ ...prev, logoDataUrl: '' }))}
                           className="text-rose-600 hover:underline"
                         >
                           Remove PNG
@@ -426,7 +464,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <input
                         maxLength={6}
                         value={receiptCfg.logoMonogramText}
-                        onChange={(e) => setReceiptCfg({ ...receiptCfg, logoMonogramText: e.target.value })}
+                        onChange={(e) => setReceiptCfg((prev) => ({ ...prev, logoMonogramText: e.target.value }))}
                         className="mt-1 w-40 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 font-bold uppercase"
                       />
                     </label>
@@ -438,7 +476,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <select
                       value={receiptCfg.logoPlacement}
                       onChange={(e) =>
-                        setReceiptCfg({ ...receiptCfg, logoPlacement: e.target.value as LogoPlacement })
+                        setReceiptCfg((prev) => ({ ...prev, logoPlacement: e.target.value as LogoPlacement }))
                       }
                       className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                     >
@@ -456,7 +494,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       min={28}
                       max={160}
                       value={receiptCfg.logoWidthPx}
-                      onChange={(e) => setReceiptCfg({ ...receiptCfg, logoWidthPx: parseInt(e.target.value, 10) })}
+                      onChange={(e) => setReceiptCfg((prev) => ({ ...prev, logoWidthPx: parseInt(e.target.value, 10) }))}
                     />
                   </label>
                 </div>
@@ -473,7 +511,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Default Paper Size (PDF / document printing)
                   <select
                     value={receiptCfg.defaultPaperSize}
-                    onChange={(e) => setReceiptCfg({ ...receiptCfg, defaultPaperSize: e.target.value as ReceiptPaperSize })}
+                    onChange={(e) => setReceiptCfg((prev) => ({ ...prev, defaultPaperSize: e.target.value as ReceiptPaperSize }))}
                     className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                   >
                     <option value="58mm">58mm Thermal Roll</option>
@@ -487,12 +525,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="flex flex-wrap items-center gap-4 pt-1">
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={receiptCfg.headerBold}
-                    onChange={(e) => setReceiptCfg({ ...receiptCfg, headerBold: e.target.checked })} />
+                    onChange={(e) => setReceiptCfg((prev) => ({ ...prev, headerBold: e.target.checked }))} />
                   Bold Store Heading (prints)
                 </label>
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={receiptCfg.headerUppercase}
-                    onChange={(e) => setReceiptCfg({ ...receiptCfg, headerUppercase: e.target.checked })} />
+                    onChange={(e) => setReceiptCfg((prev) => ({ ...prev, headerUppercase: e.target.checked }))} />
                   Uppercase Heading (prints)
                 </label>
                 <span className="text-[11px] text-slate-500">Thermal text uses the printer's supported default fonts. Unsupported scripts are raster-printed.</span>
@@ -510,7 +548,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Bill Super-Title (e.g. TAX INVOICE, CASH MEMO)
                   <input
                     value={receiptCfg.invoiceTitle}
-                    onChange={(e) => setReceiptCfg({ ...receiptCfg, invoiceTitle: e.target.value })}
+                    onChange={(e) => setReceiptCfg((prev) => ({ ...prev, invoiceTitle: e.target.value }))}
                     className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                   />
                 </label>
@@ -518,7 +556,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Business Tagline / Subheading
                   <input
                     value={receiptCfg.businessTagline}
-                    onChange={(e) => setReceiptCfg({ ...receiptCfg, businessTagline: e.target.value })}
+                    onChange={(e) => setReceiptCfg((prev) => ({ ...prev, businessTagline: e.target.value }))}
                     className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                   />
                 </label>
@@ -526,7 +564,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Promo / Festive Announcement Banner (Optional)
                   <input
                     value={receiptCfg.promoBannerText}
-                    onChange={(e) => setReceiptCfg({ ...receiptCfg, promoBannerText: e.target.value })}
+                    onChange={(e) => setReceiptCfg((prev) => ({ ...prev, promoBannerText: e.target.value }))}
                     placeholder="e.g., Festive Offer: 5% off on Weekend Grocery Orders!"
                     className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                   />
@@ -535,7 +573,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Thank-You Message
                   <input
                     value={receiptCfg.thankYouMessage}
-                    onChange={(e) => setReceiptCfg({ ...receiptCfg, thankYouMessage: e.target.value })}
+                    onChange={(e) => setReceiptCfg((prev) => ({ ...prev, thankYouMessage: e.target.value }))}
                     className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                   />
                 </label>
@@ -543,7 +581,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Terms & Exchange Policy
                   <input
                     value={receiptCfg.termsText}
-                    onChange={(e) => setReceiptCfg({ ...receiptCfg, termsText: e.target.value })}
+                    onChange={(e) => setReceiptCfg((prev) => ({ ...prev, termsText: e.target.value }))}
                     className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                   />
                 </label>
@@ -553,7 +591,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <select
                     value={receiptCfg.borderArtwork}
                     onChange={(e) =>
-                      setReceiptCfg({ ...receiptCfg, borderArtwork: e.target.value as BorderArtworkStyle })
+                      setReceiptCfg((prev) => ({ ...prev, borderArtwork: e.target.value as BorderArtworkStyle }))
                     }
                     className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                   >
@@ -570,7 +608,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <select
                     value={receiptCfg.stampPreset}
                     onChange={(e) =>
-                      setReceiptCfg({ ...receiptCfg, stampPreset: e.target.value as StampPreset })
+                      setReceiptCfg((prev) => ({ ...prev, stampPreset: e.target.value as StampPreset }))
                     }
                     className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                   >
@@ -588,7 +626,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     Custom Stamp Text
                     <input
                       value={receiptCfg.customStampText}
-                      onChange={(e) => setReceiptCfg({ ...receiptCfg, customStampText: e.target.value })}
+                      onChange={(e) => setReceiptCfg((prev) => ({ ...prev, customStampText: e.target.value }))}
                       className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 uppercase"
                     />
                   </label>
@@ -628,17 +666,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       max={140}
                       value={receiptCfg.extraArtworkWidthPx}
                       onChange={(e) =>
-                        setReceiptCfg({ ...receiptCfg, extraArtworkWidthPx: parseInt(e.target.value, 10) })
+                        setReceiptCfg((prev) => ({ ...prev, extraArtworkWidthPx: parseInt(e.target.value, 10) }))
                       }
                     />
                   </label>
                 </div>
               </div>
 
+              {/* Item table grid controls — scoped only to line items */}
+              <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                <div className="font-semibold text-slate-800 dark:text-slate-200">Item Table Grid Lines</div>
+                <div className="flex flex-wrap gap-x-5 gap-y-2">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={Boolean(receiptCfg.itemGridHorizontalLines)}
+                      onChange={(e) => setReceiptCfg((prev) => ({ ...prev, itemGridHorizontalLines: e.target.checked }))}
+                      className="rounded text-emerald-600" />
+                    Horizontal lines (between item rows)
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={Boolean(receiptCfg.itemGridVerticalLines)}
+                      onChange={(e) => setReceiptCfg((prev) => ({ ...prev, itemGridVerticalLines: e.target.checked }))}
+                      className="rounded text-emerald-600" />
+                    Vertical lines (between item columns)
+                  </label>
+                </div>
+                <p className="text-[10px] text-slate-500">These options apply only to the Item / Qty × Rate / Total table.</p>
+              </div>
+
               {/* Field Toggles */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 {(
                   [
+                    ['showBusinessName', 'Show Shop Name'],
                     ['showGstin', 'Show GSTIN'],
                     ['showHsn', 'Show HSN Codes'],
                     ['showGstBreakup', 'GST Breakup'],
@@ -654,7 +713,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <input
                       type="checkbox"
                       checked={Boolean(receiptCfg[k])}
-                      onChange={(e) => setReceiptCfg({ ...receiptCfg, [k]: e.target.checked })}
+                      onChange={(e) => setReceiptCfg((prev) => ({ ...prev, [k]: e.target.checked }))}
                       className="rounded text-emerald-600"
                     />
                     <span>{lbl}</span>
@@ -725,7 +784,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <select
                   value={scaleCfg.connectionType}
                   onChange={(e) =>
-                    setScaleCfg({ ...scaleCfg, connectionType: e.target.value as ScaleConfig['connectionType'] })
+                    setScaleCfg((prev) => ({ ...prev, connectionType: e.target.value as ScaleConfig['connectionType'] }))
                   }
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                 >
@@ -742,7 +801,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <select
                   value={scaleCfg.protocol}
                   onChange={(e) =>
-                    setScaleCfg({ ...scaleCfg, protocol: e.target.value as ScaleConfig['protocol'] })
+                    setScaleCfg((prev) => ({ ...prev, protocol: e.target.value as ScaleConfig['protocol'] }))
                   }
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                 >
@@ -758,7 +817,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Baud Rate (RS232 / USB)
                 <select
                   value={scaleCfg.baudRate}
-                  onChange={(e) => setScaleCfg({ ...scaleCfg, baudRate: parseInt(e.target.value, 10) })}
+                  onChange={(e) => setScaleCfg((prev) => ({ ...prev, baudRate: parseInt(e.target.value, 10) }))}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                 >
                   {[2400, 4800, 9600, 19200, 38400, 57600, 115200].map((b) => (
@@ -774,7 +833,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Network Scale Bridge WebSocket URL
                   <input
                     value={scaleCfg.networkEndpoint}
-                    onChange={(e) => setScaleCfg({ ...scaleCfg, networkEndpoint: e.target.value })}
+                    onChange={(e) => setScaleCfg((prev) => ({ ...prev, networkEndpoint: e.target.value }))}
                     className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
                   />
                 </label>
@@ -873,26 +932,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="flex gap-1">
                       <input
                         type="number"
-                        value={r.productCodeStart}
-                        onChange={(e) =>
-                          setRules((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, productCodeStart: parseInt(e.target.value, 10) || 0 } : x
-                            )
-                          )
-                        }
+                        value={barcodeNumericDrafts[`${r.id}.productCodeStart`] ?? String(r.productCodeStart ?? '')}
+                        onChange={(e) => updateBarcodeNumericDraft(r.id, 'productCodeStart', e.target.value)}
                         className="w-1/2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-1.5 py-1.5 font-mono"
                       />
                       <input
                         type="number"
-                        value={r.productCodeLength}
-                        onChange={(e) =>
-                          setRules((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, productCodeLength: parseInt(e.target.value, 10) || 1 } : x
-                            )
-                          )
-                        }
+                        value={barcodeNumericDrafts[`${r.id}.productCodeLength`] ?? String(r.productCodeLength ?? '')}
+                        onChange={(e) => updateBarcodeNumericDraft(r.id, 'productCodeLength', e.target.value)}
                         className="w-1/2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-1.5 py-1.5 font-mono"
                       />
                     </div>
@@ -902,38 +949,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="flex gap-1">
                       <input
                         type="number"
-                        value={r.valueStart}
-                        onChange={(e) =>
-                          setRules((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, valueStart: parseInt(e.target.value, 10) || 0 } : x
-                            )
-                          )
-                        }
+                        value={barcodeNumericDrafts[`${r.id}.valueStart`] ?? String(r.valueStart ?? '')}
+                        onChange={(e) => updateBarcodeNumericDraft(r.id, 'valueStart', e.target.value)}
                         className="w-1/3 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-1 py-1.5 font-mono"
                       />
                       <input
                         type="number"
-                        value={r.valueLength}
-                        onChange={(e) =>
-                          setRules((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, valueLength: parseInt(e.target.value, 10) || 1 } : x
-                            )
-                          )
-                        }
+                        value={barcodeNumericDrafts[`${r.id}.valueLength`] ?? String(r.valueLength ?? '')}
+                        onChange={(e) => updateBarcodeNumericDraft(r.id, 'valueLength', e.target.value)}
                         className="w-1/3 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-1 py-1.5 font-mono"
                       />
                       <input
                         type="number"
-                        value={r.decimalPlaces}
-                        onChange={(e) =>
-                          setRules((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, decimalPlaces: parseInt(e.target.value, 10) || 0 } : x
-                            )
-                          )
-                        }
+                        value={barcodeNumericDrafts[`${r.id}.decimalPlaces`] ?? String(r.decimalPlaces ?? '')}
+                        onChange={(e) => updateBarcodeNumericDraft(r.id, 'decimalPlaces', e.target.value)}
                         className="w-1/3 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-1 py-1.5 font-mono"
                       />
                     </div>
@@ -1029,13 +1058,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               disabled={saving}
-              onClick={() =>
-                void persistPatch(
-                  { barcodeScaleRules: rules },
-                  'BARCODE_RULES_UPDATED',
-                  `Saved ${rules.length} weighing-scale barcode parsing rules`
-                )
-              }
+              onClick={() => void handleSaveBarcodeRules()}
               className="px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold"
             >
               Save Barcode Label Rules
@@ -1051,39 +1074,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="flex flex-col gap-1 font-medium">
               Business / Shop Name
-              <input value={profile.businessName} onChange={(e) => setProfile({ ...profile, businessName: e.target.value })} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+              <input value={profile.businessName} onChange={(e) => setProfile((prev) => ({ ...prev, businessName: e.target.value }))} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
             </label>
             <label className="flex flex-col gap-1 font-medium">
               Business Category
-              <input value={profile.businessType} onChange={(e) => setProfile({ ...profile, businessType: e.target.value })} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+              <input value={profile.businessType} onChange={(e) => setProfile((prev) => ({ ...prev, businessType: e.target.value }))} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
             </label>
             <label className="flex flex-col gap-1 font-medium">
               GSTIN (15-character Indian GST Number)
-              <input value={profile.gstin} onChange={(e) => setProfile({ ...profile, gstin: e.target.value.toUpperCase() })} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
+              <input value={profile.gstin} onChange={(e) => setProfile((prev) => ({ ...prev, gstin: e.target.value.toUpperCase() }))} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
             </label>
             <label className="flex flex-col gap-1 font-medium">
               State (for CGST/SGST vs IGST)
-              <input value={profile.state} onChange={(e) => setProfile({ ...profile, state: e.target.value })} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+              <input value={profile.state} onChange={(e) => setProfile((prev) => ({ ...prev, state: e.target.value }))} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
             </label>
             <label className="flex flex-col gap-1 font-medium">
               Phone Number
-              <input value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+              <input value={profile.phone} onChange={(e) => setProfile((prev) => ({ ...prev, phone: e.target.value }))} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
             </label>
             <label className="flex flex-col gap-1 font-medium">
               Invoice Number Prefix
-              <input value={profile.invoicePrefix} onChange={(e) => setProfile({ ...profile, invoicePrefix: e.target.value.toUpperCase() })} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
+              <input value={profile.invoicePrefix} onChange={(e) => setProfile((prev) => ({ ...prev, invoicePrefix: e.target.value.toUpperCase() }))} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
             </label>
             <label className="sm:col-span-2 flex flex-col gap-1 font-medium">
               Store Address
-              <input value={profile.address} onChange={(e) => setProfile({ ...profile, address: e.target.value })} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+              <input value={profile.address} onChange={(e) => setProfile((prev) => ({ ...prev, address: e.target.value }))} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
             </label>
             <label className="flex flex-col gap-1 font-medium">
               Merchant UPI ID (for Dynamic Payment QR)
-              <input value={profile.upiId} onChange={(e) => setProfile({ ...profile, upiId: e.target.value })} placeholder="yourshop@okaxis" className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
+              <input value={profile.upiId} onChange={(e) => setProfile((prev) => ({ ...prev, upiId: e.target.value }))} placeholder="yourshop@okaxis" className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
             </label>
             <label className="flex flex-col gap-1 font-medium">
               Merchant UPI Display Name
-              <input value={profile.upiMerchantName} onChange={(e) => setProfile({ ...profile, upiMerchantName: e.target.value })} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
+              <input value={profile.upiMerchantName} onChange={(e) => setProfile((prev) => ({ ...prev, upiMerchantName: e.target.value }))} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2" />
             </label>
           </div>
           <button
@@ -1162,7 +1185,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               Interface Language
               <select
                 value={regionalCfg.language}
-                onChange={(e) => setRegionalCfg({ ...regionalCfg, language: e.target.value as 'en' | 'kn' })}
+                onChange={(e) => setRegionalCfg((prev) => ({ ...prev, language: e.target.value as 'en' | 'kn' }))}
                 className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
               >
                 <option value="en">English (India)</option>
@@ -1174,7 +1197,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <select
                 value={regionalCfg.dateFormat}
                 onChange={(e) =>
-                  setRegionalCfg({ ...regionalCfg, dateFormat: e.target.value as RegionalConfig['dateFormat'] })
+                  setRegionalCfg((prev) => ({ ...prev, dateFormat: e.target.value as RegionalConfig['dateFormat'] }))
                 }
                 className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
               >
@@ -1187,7 +1210,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               Color Mode
               <select
                 value={regionalCfg.theme}
-                onChange={(e) => setRegionalCfg({ ...regionalCfg, theme: e.target.value as 'light' | 'dark' })}
+                onChange={(e) => setRegionalCfg((prev) => ({ ...prev, theme: e.target.value as 'light' | 'dark' }))}
                 className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
               >
                 <option value="light">Light Mode</option>

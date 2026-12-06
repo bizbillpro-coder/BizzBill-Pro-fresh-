@@ -13,6 +13,7 @@
  */
 
 import QRCode from 'qrcode';
+import JsBarcode from 'jsbarcode';
 import { formatDateDisplay, formatQty } from './financial';
 import { buildUpiUri } from './receiptPdf';
 import {
@@ -117,6 +118,32 @@ function fitThermalText(text: string, columns: number, align: 'left' | 'right' =
 function formatRs(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   return `Rs.${safe.toFixed(2)}`;
+}
+
+function renderInvoiceBarcodeImageData(invoiceNumber: string, maxDots: number): ImageData | null {
+  if (typeof document === 'undefined' || !invoiceNumber) return null;
+  try {
+    const source = document.createElement('canvas');
+    JsBarcode(source, invoiceNumber, {
+      format: 'CODE128', displayValue: false, margin: 0, height: 48, width: 2,
+      lineColor: '#000000', background: '#ffffff',
+    });
+    const sourceContext = source.getContext('2d');
+    if (!sourceContext || source.width < 1 || source.height < 1) return null;
+    const targetWidth = Math.min(Math.max(96, maxDots - 32), source.width);
+    const target = document.createElement('canvas');
+    target.width = targetWidth;
+    target.height = source.height;
+    const context = target.getContext('2d');
+    if (!context) return null;
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, target.width, target.height);
+    const drawWidth = Math.min(targetWidth, source.width);
+    context.drawImage(source, 0, 0, drawWidth, target.height);
+    return context.getImageData(0, 0, target.width, target.height);
+  } catch {
+    return null;
+  }
 }
 
 function formatNum(amount: number): string {
@@ -580,17 +607,19 @@ export async function buildInvoiceEscPosBytes(
     enc.bold(true).line(cfg.headerUppercase ? cfg.invoiceTitle.toUpperCase() : cfg.invoiceTitle).bold(false);
   }
 
-  const shopName = cfg.headerUppercase
-    ? tenant.businessName.toUpperCase()
-    : tenant.businessName;
-  enc.bold(cfg.headerBold !== false);
-  // Double height + double width if it fits cleanly, otherwise double height
-  if (shopName.length <= Math.floor(enc.cols / 2)) {
-    enc.scale(2, 2).line(shopName);
-  } else {
-    enc.scale(1, 2).wrapped(shopName);
+  if (cfg.showBusinessName !== false) {
+    const shopName = cfg.headerUppercase
+      ? tenant.businessName.toUpperCase()
+      : tenant.businessName;
+    enc.bold(cfg.headerBold !== false);
+    // Double height + double width if it fits cleanly, otherwise double height
+    if (shopName.length <= Math.floor(enc.cols / 2)) {
+      enc.scale(2, 2).line(shopName);
+    } else {
+      enc.scale(1, 2).wrapped(shopName);
+    }
+    enc.applyBaseFont().bold(false);
   }
-  enc.applyBaseFont().bold(false);
 
   if (cfg.businessTagline) {
     enc.wrapped(cfg.businessTagline);
@@ -612,7 +641,14 @@ export async function buildInvoiceEscPosBytes(
 
   // 3. Invoice Meta & Customer Details
   const formattedDate = formatDateDisplay(invoice.date, tenant.regionalConfig?.dateFormat);
+  const invoiceCreatedAt = invoice.createdAt ? new Date(invoice.createdAt) : null;
+  const formattedTime = invoiceCreatedAt && Number.isFinite(invoiceCreatedAt.getTime())
+    ? invoiceCreatedAt.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
+      })
+    : '—';
   enc.bold(true).leftRight(`Bill: ${invoice.invoiceNumber}`, formattedDate).bold(false);
+  enc.leftRight('Time:', formattedTime);
 
   if (cfg.showCustomerDetails) {
     enc.wrapped(`Cust: ${invoice.customerName || 'Walk-in Customer'}`);
@@ -624,77 +660,74 @@ export async function buildInvoiceEscPosBytes(
     }
   }
   if (cfg.showCashierName && invoice.cashierName) {
-    enc.line(`Cashier: ${invoice.cashierName}`);
+    enc.leftRight('Cashier:', invoice.cashierName);
   }
 
   enc.rule('single');
 
   // 4. Itemized Table (Tailored cleanly for 58mm vs 80mm so zero clipping/overlapping ever happens)
+  const itemGridHorizontal = cfg.itemGridHorizontalLines === true;
+  const itemGridVertical = cfg.itemGridVerticalLines === true;
   if (is58) {
-    enc.bold(true).leftRight('ITEM / QTY x RATE', 'AMOUNT').bold(false);
-    enc.rule('single');
-    for (const item of invoice.items) {
-      enc.bold(true).wrapped(item.productName).bold(false);
+    enc.bold(true).line(itemGridVertical ? 'ITEM / QTY x RATE | AMOUNT' : 'ITEM / QTY x RATE     AMOUNT').bold(false);
+    if (itemGridHorizontal) enc.rule('single');
+    for (const [itemIndex, item] of invoice.items.entries()) {
+      enc.bold(true).wrapped(itemGridVertical ? `${itemIndex + 1} | ${item.productName}` : `${itemIndex + 1}. ${item.productName}`).bold(false);
       const qtyRate = `${formatQty(item.enteredQty, item.enteredUnit)} x ${formatNum(item.unitPrice)}/${item.baseUnit.toUpperCase()}`;
-      enc.leftRight(` ${qtyRate}`, formatNum(item.lineTotal));
+      if (itemGridVertical) {
+        // Keep the 58mm amount column aligned without clipping long quantity/rate text.
+        enc.leftRight(` ${qtyRate} |`, formatNum(item.lineTotal));
+      } else {
+        enc.leftRight(` ${qtyRate}`, formatNum(item.lineTotal));
+      }
       const metaBits: string[] = [];
       if (cfg.showHsn && item.hsn) metaBits.push(`HSN:${item.hsn}`);
       if (item.gstRate > 0) metaBits.push(`GST ${item.gstRate}%`);
       if (item.discountAmount > 0) metaBits.push(`Disc -${formatNum(item.discountAmount)}`);
-      if (cfg.showWeightMethodTag && item.measurementMethod !== 'standard') {
-        metaBits.push(MEASUREMENT_SHORT[item.measurementMethod] || item.measurementMethod);
-      }
-      if (metaBits.length > 0) {
-        enc.wrapped(` ${metaBits.join(' | ')}`);
-      }
+      if (cfg.showWeightMethodTag && item.measurementMethod !== 'standard') metaBits.push(MEASUREMENT_SHORT[item.measurementMethod] || item.measurementMethod);
+      if (metaBits.length > 0) enc.wrapped(` ${metaBits.join(' | ')}`);
+      if (itemGridHorizontal) enc.rule('single');
     }
   } else {
     // 80mm wide format (48 or 64 cols)
     const amtCol = 10;
-    const rateCol = 10;
-    const qtyCol = 9;
-    const nameCol = Math.max(15, enc.cols - amtCol - rateCol - qtyCol - 3);
-
+    const rateCol = 9;
+    const qtyCol = 8;
+    const serialCol = 2;
+    const nameCol = Math.max(10, enc.cols - amtCol - rateCol - qtyCol - serialCol - (itemGridVertical ? 12 : 4));
     const padR = (s: string, len: number) => fitThermalText(s, len, 'left');
     const padL = (s: string, len: number) => fitThermalText(s, len, 'right');
+    const columnSeparator = itemGridVertical ? ' | ' : ' ';
 
-    enc
-      .bold(true)
-      .line(
-        `${padR('ITEM', nameCol)} ${padL('QTY', qtyCol)} ${padL('RATE', rateCol)} ${padL('AMOUNT', amtCol)}`
-      )
-      .bold(false);
-    enc.rule('single');
+    enc.bold(true).line(
+      [padL('No', serialCol), padR('ITEM', nameCol), padL('QTY', qtyCol), padL('RATE', rateCol), padL('AMOUNT', amtCol)].join(columnSeparator)
+    ).bold(false);
+    if (itemGridHorizontal) enc.rule('single');
 
-    for (const item of invoice.items) {
+    for (const [itemIndex, item] of invoice.items.entries()) {
       const nameLines = wrapText(item.productName, nameCol);
       const qtyStr = formatQty(item.enteredQty, item.enteredUnit);
       const rateStr = formatNum(item.unitPrice);
       const amtStr = formatNum(item.lineTotal);
-
-      // First line carries item name line 1 + Qty + Rate + Amount
       enc.line(
-        `${padR(nameLines[0] || item.productName, nameCol)} ${padL(qtyStr, qtyCol)} ${padL(rateStr, rateCol)} ${padL(amtStr, amtCol)}`
+        [padL(String(itemIndex + 1), serialCol), padR(nameLines[0] || item.productName, nameCol), padL(qtyStr, qtyCol), padL(rateStr, rateCol), padL(amtStr, amtCol)].join(columnSeparator)
       );
-      // Additional wrapped product name lines
       for (let i = 1; i < nameLines.length; i++) {
-        enc.line(nameLines[i]);
+        enc.line(itemGridVertical
+          ? [padL('', serialCol), padR(nameLines[i], nameCol), padL('', qtyCol), padL('', rateCol), padL('', amtCol)].join(columnSeparator)
+          : nameLines[i]);
       }
-
       const metaBits: string[] = [];
       if (cfg.showHsn && item.hsn) metaBits.push(`HSN:${item.hsn}`);
       if (item.gstRate > 0) metaBits.push(`GST ${item.gstRate}%`);
       if (item.discountAmount > 0) metaBits.push(`Disc -${formatNum(item.discountAmount)}`);
-      if (cfg.showWeightMethodTag && item.measurementMethod !== 'standard') {
-        metaBits.push(MEASUREMENT_SHORT[item.measurementMethod] || item.measurementMethod);
-      }
-      if (metaBits.length > 0) {
-        enc.wrapped(`  ${metaBits.join(' | ')}`);
-      }
+      if (cfg.showWeightMethodTag && item.measurementMethod !== 'standard') metaBits.push(MEASUREMENT_SHORT[item.measurementMethod] || item.measurementMethod);
+      if (metaBits.length > 0) enc.wrapped(`  ${metaBits.join(' | ')}`);
+      if (itemGridHorizontal) enc.rule('single');
     }
   }
 
-  enc.rule('single');
+  if (!itemGridHorizontal) enc.rule('single');
 
   // 5. Totals, Discounts & GST Breakup
   enc.leftRight(`Subtotal (${invoice.items.length} items)`, formatRs(invoice.subtotal));
@@ -791,6 +824,12 @@ export async function buildInvoiceEscPosBytes(
 
   if (invoice.notes?.trim()) {
     enc.rule('single').align('left').wrapped(`Note: ${invoice.notes}`);
+  }
+
+  // Invoice Code 128 barcode — no lookup caption; print directly before footer content.
+  const invoiceBarcode = renderInvoiceBarcodeImageData(invoice.invoiceNumber, enc.maxDots);
+  if (invoiceBarcode) {
+    enc.align('center').rasterImageData(invoiceBarcode, printerCfg.printDensity).align('left');
   }
 
   // 9. Footer (Thank you, Exchange/Terms, Footer Note)
@@ -912,7 +951,7 @@ export function buildEscPosLayoutPreviewText(
   };
 
   if (cfg.invoiceTitle) lines.push(center(cfg.invoiceTitle.toUpperCase()));
-  lines.push(center(tenant.businessName.toUpperCase()));
+  if (cfg.showBusinessName !== false) lines.push(center(tenant.businessName.toUpperCase()));
   if (tenant.address) wrapText(tenant.address, cols).forEach((l) => lines.push(center(l)));
   if (cfg.showGstin && tenant.gstin) lines.push(center(`GSTIN: ${tenant.gstin}`));
   lines.push('-'.repeat(cols));

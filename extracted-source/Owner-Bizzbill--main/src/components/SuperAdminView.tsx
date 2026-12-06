@@ -20,8 +20,9 @@ import { db, FIREBASE_PROJECT_ID, normalizeClientUserId } from '../lib/firebase'
 import {
   superAdminCreateTenant,
   superAdminDeleteTenant,
-  superAdminRecordPayment,
+  superAdminRecordPaymentAndRenew,
   superAdminUpdateTenant,
+  toSubscriptionExpiryDate,
 } from '../services/firestoreService';
 import type { PlanStatus, PlanType, SubscriptionPayment, Tenant } from '../types';
 
@@ -91,12 +92,47 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   const [payTarget, setPayTarget] = useState<Tenant | null>(null);
   const [payPlan, setPayPlan] = useState<PlanType>('monthly');
   const [payRef, setPayRef] = useState('');
+  const [customPayPrice, setCustomPayPrice] = useState('');
+  const [customPayDays, setCustomPayDays] = useState('');
+  const [payError, setPayError] = useState('');
+  const [savingPayment, setSavingPayment] = useState(false);
   const [planPrices, setPlanPrices] = useState(DEFAULT_PLAN_PRICES);
   const [showPricing, setShowPricing] = useState(false);
   const [savingPricing, setSavingPricing] = useState(false);
   const [pricingMessage, setPricingMessage] = useState('');
   // Keep the field as text while editing so clearing it never snaps back to zero.
   const [dayInputs, setDayInputs] = useState<Record<string, string>>({});
+  const [pricingDrafts, setPricingDrafts] = useState<Record<PlanType, { fee: string; days: string }>>({
+    trial: { fee: '', days: '' }, monthly: { fee: '', days: '' }, quarterly: { fee: '', days: '' },
+    half_yearly: { fee: '', days: '' }, yearly: { fee: '', days: '' },
+  });
+
+  const latestPaymentDateByTenant = useMemo(() => {
+    const latest = new Map<string, string>();
+    for (const payment of payments) {
+      const current = latest.get(payment.tenantId);
+      if (!current || payment.date > current) latest.set(payment.tenantId, payment.date);
+    }
+    return latest;
+  }, [payments]);
+
+  // Backfill existing tenants so Firestore can enforce expiry server-side.
+  const expiryBackfillRef = useRef(new Set<string>());
+  useEffect(() => {
+    const legacyTenants = tenants.filter((tenant) =>
+      !tenant.subscriptionExpiryAt && tenant.subscriptionEndsAt && !expiryBackfillRef.current.has(tenant.id)
+    );
+    if (legacyTenants.length === 0) return;
+    legacyTenants.forEach((tenant) => expiryBackfillRef.current.add(tenant.id));
+    void Promise.all(legacyTenants.map((tenant) =>
+      superAdminUpdateTenant(tenant.id, {
+        subscriptionExpiryAt: toSubscriptionExpiryDate(tenant.subscriptionEndsAt),
+      })
+    )).then(onRefresh).catch((error) => {
+      legacyTenants.forEach((tenant) => expiryBackfillRef.current.delete(tenant.id));
+      console.error('Unable to migrate subscription expiry timestamps', error);
+    });
+  }, [tenants, onRefresh]);
 
   useEffect(() => {
     let alive = true;
@@ -115,7 +151,18 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   }, []);
 
   const savePricing = async () => {
-    if (Object.values(planPrices).some((plan) => !Number.isFinite(plan.fee) || plan.fee < 0 || !Number.isInteger(plan.days) || plan.days < 1)) {
+    const nextPlans = Object.fromEntries(
+      (Object.keys(planPrices) as PlanType[]).map((key) => {
+        const feeRaw = pricingDrafts[key].fee.trim();
+        const daysRaw = pricingDrafts[key].days.trim();
+        return [key, {
+          ...planPrices[key],
+          fee: feeRaw === '' ? Number.NaN : Number(feeRaw),
+          days: daysRaw === '' ? Number.NaN : Number(daysRaw),
+        }];
+      })
+    ) as typeof planPrices;
+    if (Object.values(nextPlans).some((plan) => !Number.isFinite(plan.fee) || plan.fee < 0 || !Number.isInteger(plan.days) || plan.days < 1)) {
       setPricingMessage('Enter a valid non-negative price and at least 1 subscription day for every plan.');
       return;
     }
@@ -123,9 +170,15 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
     setPricingMessage('');
     try {
       await setDoc(doc(db, 'systemSettings', 'subscriptionPlans'), {
-        plans: planPrices,
+        plans: nextPlans,
         updatedAt: new Date().toISOString(),
       });
+      setPlanPrices(nextPlans);
+      setPricingDrafts(Object.fromEntries(
+        (Object.keys(nextPlans) as PlanType[]).map((key) => [key, {
+          fee: String(nextPlans[key].fee), days: String(nextPlans[key].days),
+        }])
+      ) as typeof pricingDrafts);
       setPricingMessage('Subscription pricing saved. New accounts and payments will use these rates.');
     } catch (error) {
       setPricingMessage(error instanceof Error ? error.message : 'Unable to save pricing.');
@@ -217,7 +270,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
     setCreating(true);
     try {
       const planMeta = planPrices[form.planType];
-      const endsAt = new Date(Date.now() + planMeta.days * 86400000).toISOString().slice(0, 10);
+      const endsAt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(Date.now() + planMeta.days * 86400000));
       const plainPasswordSnapshot = form.password;
       const result = await superAdminCreateTenant({
         businessName: form.businessName,
@@ -231,7 +284,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
         state: form.state,
         planType: form.planType,
         planStatus: form.planType === 'trial' ? 'trial' : form.planStatus,
-        monthlyFee: planMeta.fee,
+        monthlyFee: form.planType === 'trial' ? 0 : planPrices[form.planType].fee,
         subscriptionEndsAt: endsAt,
       });
 
@@ -295,12 +348,15 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
 
   const handleAdjustSubscriptionDays = async (t: Tenant, days: number) => {
     if (!Number.isInteger(days) || days === 0) return;
-    const parsedExpiry = t.subscriptionEndsAt ? new Date(`${t.subscriptionEndsAt}T00:00:00`).getTime() : Date.now();
+    const parsedExpiry = t.subscriptionExpiryAt instanceof Date
+      ? t.subscriptionExpiryAt.getTime()
+      : t.subscriptionEndsAt ? toSubscriptionExpiryDate(t.subscriptionEndsAt).getTime() : Date.now();
     const baseMs = Number.isFinite(parsedExpiry) ? parsedExpiry : Date.now();
     const adjustedMs = Math.max(Date.now(), baseMs) + days * 86400000;
-    const nextDate = new Date(adjustedMs).toISOString().slice(0, 10);
+    const nextDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(adjustedMs));
     await superAdminUpdateTenant(t.id, {
       subscriptionEndsAt: nextDate,
+      subscriptionExpiryAt: toSubscriptionExpiryDate(nextDate),
       planStatus: adjustedMs <= Date.now() ? 'expired' : 'active',
     });
     onRefresh();
@@ -329,27 +385,49 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
     onRefresh();
   };
 
+  useEffect(() => {
+    if (!payTarget) return;
+    const selectedPlan = planPrices[payPlan];
+    setPayError('');
+    setCustomPayPrice(String(selectedPlan.fee));
+    setCustomPayDays(String(selectedPlan.days));
+  }, [payPlan, payTarget?.id]);
+
   const handleRecordPayment = async () => {
     if (!payTarget) return;
-    const planMeta = planPrices[payPlan];
-    await superAdminRecordPayment({
-      tenantId: payTarget.id,
-      businessName: payTarget.businessName,
-      planType: payPlan,
-      amount: planMeta.fee,
-      paymentMethod: 'UPI / Bank',
-      reference: payRef || `SUB-${Date.now().toString().slice(-5)}`,
-      date: getTodayIST(),
-    });
-    await handleAdjustSubscriptionDays(payTarget, planMeta.days);
-    await superAdminUpdateTenant(payTarget.id, {
-      planType: payPlan,
-      monthlyFee: planMeta.fee,
-      planStatus: 'active',
-    });
-    setPayTarget(null);
-    setPayRef('');
-    onRefresh();
+    const amount = Number(customPayPrice);
+    const days = Number(customPayDays);
+    if (!Number.isFinite(amount) || amount < 0 || customPayPrice.trim() === '') {
+      setPayError('Enter a valid custom subscription price.');
+      return;
+    }
+    if (!Number.isSafeInteger(days) || days < 1 || customPayDays.trim() === '') {
+      setPayError('Enter a valid subscription duration of at least 1 day.');
+      return;
+    }
+    setPayError('');
+    setSavingPayment(true);
+    try {
+      await superAdminRecordPaymentAndRenew({
+        tenantId: payTarget.id,
+        businessName: payTarget.businessName,
+        planType: payPlan,
+        amount,
+        paymentMethod: 'UPI / Bank',
+        reference: payRef || `SUB-${Date.now().toString().slice(-5)}`,
+        date: getTodayIST(),
+        days,
+      });
+      setPayTarget(null);
+      setPayRef('');
+      setCustomPayPrice('');
+      setCustomPayDays('');
+      onRefresh();
+    } catch (error) {
+      setPayError(error instanceof Error ? error.message : 'Unable to record payment and renew the subscription.');
+    } finally {
+      setSavingPayment(false);
+    }
   };
 
   const handleConfirmDelete = async () => {
@@ -424,7 +502,15 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
         </div>
 
         <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => { setPricingMessage(''); setShowPricing(true); }} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800">
+        <button type="button" onClick={() => {
+          setPricingMessage('');
+          setPricingDrafts(Object.fromEntries(
+            (Object.keys(planPrices) as PlanType[]).map((key) => [key, {
+              fee: String(planPrices[key].fee), days: String(planPrices[key].days),
+            }])
+          ) as typeof pricingDrafts);
+          setShowPricing(true);
+        }} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800">
           Subscription Pricing
         </button>
         <button
@@ -458,6 +544,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
               <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3 text-xs space-y-1">
                 <div><span className="text-slate-500">Client User ID: </span><strong className="font-mono">{t.clientUserId || '—'}</strong></div>
                 <div className="break-all"><span className="text-slate-500">Account ID: </span><span className="font-mono">{t.id}</span></div>
+                <div><span className="text-slate-500">Start / Last payment: </span>{latestPaymentDateByTenant.get(t.id) || (t.createdAt ? t.createdAt.slice(0, 10) : '—')}</div>
                 <div><span className="text-slate-500">Expiry: </span>{t.subscriptionEndsAt || '—'}</div>
               </div>
               <label className="block text-xs font-medium space-y-1">
@@ -539,6 +626,9 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
                   </td>
                   <td className="py-3 px-4">
                     <div className="uppercase font-semibold">{t.planType.replace('_', ' ')}</div>
+                    <div className="text-[11px] font-mono text-slate-500">
+                      Start / Last paid: {latestPaymentDateByTenant.get(t.id) || (t.createdAt ? t.createdAt.slice(0, 10) : '—')}
+                    </div>
                     <div className="text-[11px] font-mono text-slate-500">
                       Exp: {t.subscriptionEndsAt || '—'}
                     </div>
@@ -655,8 +745,8 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
               {(Object.keys(planPrices) as PlanType[]).map((key) => (
                 <div key={key} className="grid grid-cols-[1fr_100px_100px] gap-2 items-center">
                   <div className="text-sm font-semibold capitalize">{key.replace('_', ' ')}</div>
-                  <label className="text-[10px] text-slate-500">Price (₹)<input type="number" min="0" step="1" value={planPrices[key].fee} onChange={(e) => setPlanPrices((prev) => ({ ...prev, [key]: { ...prev[key], fee: Number(e.target.value) } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
-                  <label className="text-[10px] text-slate-500">Days<input type="number" min="1" step="1" value={planPrices[key].days} onChange={(e) => setPlanPrices((prev) => ({ ...prev, [key]: { ...prev[key], days: Number(e.target.value) } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
+                  <label className="text-[10px] text-slate-500">Price (₹)<input type="number" min="0" step="1" value={pricingDrafts[key].fee} onChange={(e) => setPricingDrafts((prev) => ({ ...prev, [key]: { ...prev[key], fee: e.target.value } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
+                  <label className="text-[10px] text-slate-500">Days<input type="number" min="1" step="1" value={pricingDrafts[key].days} onChange={(e) => setPricingDrafts((prev) => ({ ...prev, [key]: { ...prev[key], days: e.target.value } }))} className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-sm" /></label>
                 </div>
               ))}
             </div>
@@ -905,6 +995,31 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
                 </option>
               ))}
             </select>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-[11px] text-slate-500">
+                Custom price (₹)
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={customPayPrice}
+                  onChange={(e) => setCustomPayPrice(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white"
+                />
+              </label>
+              <label className="text-[11px] text-slate-500">
+                Custom duration (days)
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={customPayDays}
+                  onChange={(e) => setCustomPayDays(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white"
+                />
+              </label>
+            </div>
+            {payError && <p className="text-xs text-rose-600">{payError}</p>}
             <input
               placeholder="UPI / Transaction Reference"
               value={payRef}
@@ -915,16 +1030,18 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
               <button
                 type="button"
                 onClick={() => setPayTarget(null)}
-                className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700"
+                disabled={savingPayment}
+                className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => void handleRecordPayment()}
-                className="px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold"
+                disabled={savingPayment}
+                className="px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold disabled:opacity-50"
               >
-                Save & Extend Plan
+                {savingPayment ? 'Saving…' : 'Save & Extend Plan'}
               </button>
             </div>
           </div>

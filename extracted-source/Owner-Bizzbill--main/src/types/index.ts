@@ -77,6 +77,7 @@ export interface ReceiptConfig {
   customWidthMm: number;
   // Logo controls
   showLogo: boolean;
+  showBusinessName: boolean;
   logoMode: 'uploaded_png' | 'sample_emblem' | 'text_monogram';
   logoDataUrl: string;
   logoMonogramText: string;
@@ -109,6 +110,9 @@ export interface ReceiptConfig {
   extraArtworkWidthPx: number;
   showSignatureBox: boolean;
   signatureLabel: string;
+  // Item table grid lines (limited to line-item table)
+  itemGridHorizontalLines: boolean;
+  itemGridVerticalLines: boolean;
   // Content visibility toggles
   showGstin: boolean;
   showHsn: boolean;
@@ -214,6 +218,7 @@ export interface Tenant {
   ownerEmail: string;
   clientUserId?: string;
   businessName: string;
+  shopCode: string;
   businessType: string;
   gstin: string;
   phone: string;
@@ -226,6 +231,8 @@ export interface Tenant {
   planStatus: PlanStatus;
   monthlyFee: number;
   subscriptionEndsAt: string;
+  /** Firestore timestamp for server-enforced expiry at the end of the IST expiry date. */
+  subscriptionExpiryAt?: Date;
   invoicePrefix: string;
   invoiceCounter: number;
   features: TenantFeatures;
@@ -243,6 +250,7 @@ export interface StaffMember {
   id: string;
   tenantId: string;
   uid?: string;
+  staffCode?: string;
   name: string;
   email: string;
   phone: string;
@@ -326,6 +334,9 @@ export interface Invoice {
   customerPhone: string;
   customerGstin: string;
   cashierName: string;
+  /** Authenticated account that created the invoice; optional for legacy invoices. */
+  createdByUid?: string;
+  createdByName?: string;
   isInterState: boolean;
   items: InvoiceLineItem[];
   subtotal: number;
@@ -581,6 +592,7 @@ export const DEFAULT_RECEIPT_CONFIG: ReceiptConfig = {
   defaultPaperSize: '80mm',
   customWidthMm: 80,
   showLogo: true,
+  showBusinessName: true,
   logoMode: 'sample_emblem',
   logoDataUrl: '',
   logoMonogramText: 'BP',
@@ -609,6 +621,8 @@ export const DEFAULT_RECEIPT_CONFIG: ReceiptConfig = {
   extraArtworkWidthPx: 56,
   showSignatureBox: false,
   signatureLabel: 'Authorized Signatory',
+  itemGridHorizontalLines: false,
+  itemGridVerticalLines: false,
   showGstin: true,
   showHsn: true,
   showGstBreakup: true,

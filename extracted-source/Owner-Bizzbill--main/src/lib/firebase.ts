@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { getApps, initializeApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
   getAuth,
   initializeAuth,
   indexedDBLocalPersistence,
@@ -12,6 +13,7 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().find((a) => a.name === '[DEFAULT]') || initializeApp(firebaseConfig);
@@ -21,6 +23,21 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = Capacitor.isNativePlatform()
   ? initializeAuth(app, { persistence: indexedDBLocalPersistence })
   : getAuth(app);
+
+const functions = getFunctions(app, 'us-central1');
+
+export async function resetStaffPasswordForTenant(
+  tenantId: string,
+  staffUid: string,
+  newPassword: string
+): Promise<void> {
+  const resetPassword = httpsCallable<
+    { tenantId: string; staffUid: string; newPassword: string },
+    { success: boolean }
+  >(functions, 'resetStaffPassword');
+  const result = await resetPassword({ tenantId, staffUid, newPassword });
+  if (!result.data.success) throw new Error('The staff password could not be reset.');
+}
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -53,6 +70,67 @@ export async function signInClientWithUserId(userIdOrEmail: string, password: st
   if (!authEmail) {
     throw new Error('Enter a valid Client User ID or Email');
   }
+  return signInWithEmailAndPassword(auth, authEmail, password);
+}
+
+/**
+ * Creates a deterministic Firebase email for a staff account scoped to one shop.
+ * The visible login remains Shop Code + Staff ID + Password.
+ */
+export function resolveStaffLoginEmail(shopCode: string, staffId: string): string {
+  const shop = shopCode.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  const staff = staffId.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  if (!shop || !staff) return '';
+  return `${staff}.${shop}@staff.bizbill.pro`;
+}
+
+export async function provisionStaffAuthUser(
+  shopCode: string,
+  staffId: string,
+  password: string,
+  staffName: string
+): Promise<{ uid: string; authEmail: string; staffCode: string }> {
+  const authEmail = resolveStaffLoginEmail(shopCode, staffId);
+  const staffCode = staffId.trim().toUpperCase();
+  if (!authEmail) throw new Error('Enter a valid Shop Code and Staff ID.');
+  if (password.length < 6) throw new Error('Staff password must be at least 6 characters.');
+  const secondaryName = 'BizBillStaffProvisioner';
+  const secondaryApp = getApps().find((a) => a.name === secondaryName) ||
+    initializeApp(firebaseConfig, secondaryName);
+  const secondaryAuth = getAuth(secondaryApp);
+  try {
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, authEmail, password);
+    await updateProfile(cred.user, { displayName: staffName.slice(0, 120) }).catch(() => undefined);
+    return { uid: cred.user.uid, authEmail, staffCode };
+  } finally {
+    await signOut(secondaryAuth).catch(() => undefined);
+  }
+}
+
+/**
+ * Rolls back a just-created staff Auth identity if its Firestore records could not be committed.
+ */
+export async function rollbackProvisionedStaffAuthUser(shopCode: string, staffId: string, password: string): Promise<void> {
+  const authEmail = resolveStaffLoginEmail(shopCode, staffId);
+  if (!authEmail) return;
+  const secondaryName = 'BizBillStaffProvisioner';
+  const secondaryApp = getApps().find((a) => a.name === secondaryName) ||
+    initializeApp(firebaseConfig, secondaryName);
+  const secondaryAuth = getAuth(secondaryApp);
+  try {
+    const cred = await signInWithEmailAndPassword(secondaryAuth, authEmail, password);
+    await deleteUser(cred.user);
+  } finally {
+    await signOut(secondaryAuth).catch(() => undefined);
+  }
+}
+
+/**
+ * Signs in a shop staff member using the visible three-field login.
+ */
+export async function signInStaffWithShopCode(shopCode: string, staffId: string, password: string) {
+  const authEmail = resolveStaffLoginEmail(shopCode, staffId);
+  if (!authEmail) throw new Error('Enter a valid Shop Code and Staff ID.');
   return signInWithEmailAndPassword(auth, authEmail, password);
 }
 
