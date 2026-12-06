@@ -631,6 +631,16 @@ export default function App() {
     }
   };
 
+  // Keep this hook above every conditional return. Calling it only after the
+  // loading/login/tenant gates caused React error #310 when auth state changed.
+  const handlePersistPrinterConfig = useCallback(async (nextPrinterConfig: ThermalPrinterConfig) => {
+    if (!tenant) return;
+    setTenant((prev) => (prev ? { ...prev, printerConfig: nextPrinterConfig } : prev));
+    if (permissions.settings || permissions.scaleConfig) {
+      await updateTenantSettings(tenant.id, { printerConfig: nextPrinterConfig });
+    }
+  }, [permissions.settings, permissions.scaleConfig, tenant?.id]);
+
   // --- Loading / Sign-In Gate ---
   if (!authReady || loadingWorkspace) {
     return (
@@ -905,12 +915,7 @@ export default function App() {
     navigateTo('settings');
   };
 
-  const handlePersistPrinterConfig = useCallback(async (nextPrinterConfig: ThermalPrinterConfig) => {
-    setTenant((prev) => (prev ? { ...prev, printerConfig: nextPrinterConfig } : prev));
-    if (permissions.settings || permissions.scaleConfig) {
-      await updateTenantSettings(tenant.id, { printerConfig: nextPrinterConfig });
-    }
-  }, [permissions.settings, permissions.scaleConfig, tenant.id]);
+
 
   return (
     <ThermalPrinterProvider tenant={tenant} onPersistPrinterConfig={handlePersistPrinterConfig}>
