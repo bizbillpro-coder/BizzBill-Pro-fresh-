@@ -23,6 +23,7 @@ import { addStockDecimal, deductStockDecimal, getTodayIST, roundMoney } from '..
 import {
   buildOfflineInvoiceCustomerUpdate,
   enqueueOfflineSync,
+  enqueueOfflineSyncBatch,
   getOfflineOutbox,
   removeOfflineSyncItem,
   updateOfflineSyncRetry,
@@ -490,29 +491,40 @@ export async function createInvoiceWithStockUpdate(
       ? fullInvoice
       : { ...fullInvoice, invoiceNumber: `${tenant.invoicePrefix}-OFF-${Date.now()}` };
     const { id: _ignoredId, ...offlinePayload } = offlineInvoice;
-    await enqueueOfflineSync({
-      id: idempotencyKey,
-      tenantId: tenant.id,
-      collection: 'invoices',
-      docId: id,
-      operation: 'set',
-      payload: stripUndefined({ ...offlinePayload, offlineCreated: true }),
-      createdAt: now,
-      retries: 0,
-    });
-
-    for (const [productId, aggregate] of stockByProduct) {
-      const product = products.find((candidate) => candidate.id === productId);
-      if (!product) continue;
-      await adjustProductStock(
-        tenant.id,
-        product,
-        -aggregate.quantity,
-        'sale',
-        offlineInvoice.invoiceNumber,
-        `Offline POS sale (${Array.from(aggregate.methods).join(', ')})`
-      );
-    }
+    const offlineQueueItems = [
+      {
+        id: idempotencyKey,
+        tenantId: tenant.id,
+        collection: 'invoices' as const,
+        docId: id,
+        operation: 'set' as const,
+        payload: stripUndefined({ ...offlinePayload, offlineCreated: true }),
+        createdAt: now,
+        retries: 0,
+      },
+      ...Array.from(stockByProduct.entries()).flatMap(([productId, aggregate]) => {
+        const product = products.find((candidate) => candidate.id === productId);
+        if (!product) return [];
+        const movementId = makeId('stk');
+        return [{
+          id: movementId,
+          tenantId: tenant.id,
+          collection: 'products' as const,
+          docId: product.id,
+          operation: 'update' as const,
+          payload: { updatedAt: now },
+          createdAt: now,
+          retries: 0,
+          stockDelta: -aggregate.quantity,
+          stockType: 'sale' as const,
+          stockReference: offlineInvoice.invoiceNumber,
+          stockNote: `Offline POS sale (${Array.from(aggregate.methods).join(', ')})`,
+          movementId,
+        }];
+      }),
+    ];
+    // Invoice and every related stock delta are committed together locally.
+    await enqueueOfflineSyncBatch(offlineQueueItems);
     return { ...offlineInvoice, offlineCreated: true };
   }
 
