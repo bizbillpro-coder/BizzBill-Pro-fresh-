@@ -252,6 +252,9 @@ jobs:
                       builtInZoomControls = false
                       displayZoomControls = false
                   }
+                  // Suppress WebView long-press selection/copy menus across the app.
+                  webView.isLongClickable = false
+                  webView.setOnLongClickListener { true }
                   val nativeBridge = BizBillHardwareBridge(this, webView)
                   hardwareBridge = nativeBridge
                   webView.addJavascriptInterface(nativeBridge, "BizBillAndroidHardware")
