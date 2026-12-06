@@ -47,9 +47,9 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
   const addItem = () => {
     const prod = products.find((p) => p.id === selectedProdId);
     if (!prod) return;
-    const qty = parseFloat(qtyInput);
-    const rate = parseFloat(priceInput) || prod.purchasePrice || prod.sellingPrice;
-    if (!Number.isFinite(qty) || qty <= 0) return;
+    const qty = qtyInput.trim() === '' ? NaN : Number(qtyInput);
+    const rate = priceInput.trim() === '' ? NaN : Number(priceInput);
+    if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(rate) || rate < 0) return;
     const base = roundMoney(qty * rate);
     const tax = roundMoney((base * (prod.gstRate || 0)) / 100);
     setItems((prev) => [
