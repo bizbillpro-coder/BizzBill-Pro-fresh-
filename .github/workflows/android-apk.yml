@@ -386,18 +386,8 @@ jobs:
           test -f "$KEYSTORE"
           test -n "$APKSIGNER"
 
-          # Re-sign the finished APK explicitly. This avoids relying on AGP defaults
-          # that produced a V2-only signature in the previous build.
-          "$APKSIGNER" sign \\
-            --ks "$KEYSTORE" \\
-            --ks-key-alias AndroidDebugKey \\
-            --ks-pass pass:android \\
-            --key-pass pass:android \\
-            --v1-signing-enabled true \\
-            --v2-signing-enabled true \\
-            --v3-signing-enabled false \\
-            "$APK"
-
+          # Re-sign the finished APK with both required schemes.
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias AndroidDebugKey --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled false "$APK"
           echo "Applied explicit V1 and V2 signatures to the built APK."
 
       - name: Verify APK Signature and Certificate
