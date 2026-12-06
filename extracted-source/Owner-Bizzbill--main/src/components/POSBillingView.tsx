@@ -502,6 +502,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
     setWeightProduct(product);
     setManualWeightUnit(product.unit);
     setManualWeightVal('');
+    setSimWeightInput('');
     if (product.defaultWeightMethod === 'direct_scale') setWeightTab('scale');
     else if (product.defaultWeightMethod === 'barcode_label') setWeightTab('barcode');
     else setWeightTab('manual');
