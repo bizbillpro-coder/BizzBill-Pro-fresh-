@@ -601,7 +601,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
 
   const confirmManualWeightAdd = () => {
     if (!weightProduct) return;
-    const val = parseFloat(manualWeightVal);
+    const val = Number(manualWeightVal);
     if (!Number.isFinite(val) || val <= 0) {
       showNotice('Enter a valid positive weight or quantity', 'err');
       return;
@@ -911,7 +911,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
   // Live preview for Method A manual entry
   const manualPreview = useMemo(() => {
     if (!weightProduct) return null;
-    const num = parseFloat(manualWeightVal);
+    const num = Number(manualWeightVal);
     if (!Number.isFinite(num) || num <= 0) return null;
     try {
       const converted = convertQuantity(num, manualWeightUnit, weightProduct.unit);
@@ -1680,7 +1680,7 @@ export const POSBillingView: React.FC<POSBillingViewProps> = ({
                           value={simWeightInput}
                           onChange={(e) => {
                             setSimWeightInput(e.target.value);
-                            const v = parseFloat(e.target.value);
+                            const v = Number(e.target.value);
                             if (Number.isFinite(v) && v >= 0) applySimulatedWeight(v);
                           }}
                           className="w-24 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-mono-tabular"
