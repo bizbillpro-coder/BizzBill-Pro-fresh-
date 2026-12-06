@@ -28,6 +28,7 @@ import type {
   ThermalConnectionType,
   ThermalPaperWidth,
   ThermalPrintDensity,
+  ThermalPrinterConfig,
   ThermalQrMode,
 } from '../types';
 
