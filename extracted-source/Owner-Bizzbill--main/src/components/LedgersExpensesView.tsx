@@ -42,7 +42,7 @@ export const CustomersView: React.FC<{
 
   const handleReceivePayment = async () => {
     if (!selected || paymentSaving) return;
-    const amt = parseFloat(payAmount);
+    const amt = Number(payAmount);
     const outstanding = Math.max(0, selected.outstandingBalance || 0);
     if (!Number.isFinite(amt) || amt <= 0) {
       setPayError('Enter an amount greater than ₹0.');
@@ -233,7 +233,7 @@ export const SuppliersView: React.FC<{
 
   const handlePaySupplier = async () => {
     if (!selected || paymentSaving) return;
-    const amt = parseFloat(payAmount);
+    const amt = Number(payAmount);
     const outstanding = Math.max(0, selected.outstandingBalance || 0);
     if (!Number.isFinite(amt) || amt <= 0) {
       setPayError('Enter an amount greater than ₹0.');
@@ -391,7 +391,7 @@ export const ExpensesView: React.FC<{
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    const num = parseFloat(amount);
+    const num = Number(amount);
     if (!Number.isFinite(num) || num <= 0) return;
     await saveExpense(
       tenant.id,
