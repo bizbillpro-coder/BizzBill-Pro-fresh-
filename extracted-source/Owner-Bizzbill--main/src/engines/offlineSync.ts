@@ -113,19 +113,24 @@ export async function loadOfflineCache<T>(tenantId: string, name: string): Promi
   }
 }
 
-export async function enqueueOfflineSync(item: OfflineSyncItem): Promise<void> {
-  // Never swallow outbox failures: callers must know if an offline sale or
-  // stock movement was not durably queued, otherwise the UI could report a
-  // successful operation that will never reach Firestore.
+export async function enqueueOfflineSyncBatch(items: OfflineSyncItem[]): Promise<void> {
+  if (items.length === 0) return;
+  // Commit related work (e.g. an offline invoice and all its stock deltas)
+  // in one IndexedDB transaction so a partial queue cannot be mistaken for
+  // a complete sale.
   const db = await openOfflineDB();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction('outbox', 'readwrite');
-    // Uses idempotency key as primary key so duplicate entries cannot be queued twice
-    tx.objectStore('outbox').put(item);
+    const store = tx.objectStore('outbox');
+    for (const item of items) store.put(item);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error || new Error('Offline sync queue write was aborted.'));
   });
+}
+
+export async function enqueueOfflineSync(item: OfflineSyncItem): Promise<void> {
+  return enqueueOfflineSyncBatch([item]);
 }
 
 export async function getOfflineOutbox(tenantId: string): Promise<OfflineSyncItem[]> {
