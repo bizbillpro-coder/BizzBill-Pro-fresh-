@@ -333,6 +333,38 @@ jobs:
               -dname "CN=AndroidDebug,O=Android,C=US"
           fi
 
+      - name: Configure Gradle APK signing schemes
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle = Path("android/app/build.gradle")
+          text = gradle.read_text()
+          signing = """
+          // Use the same cached keystore for Gradle's APK signing; enable legacy and modern schemes.
+          android {
+              signingConfigs {
+                  debug {
+                      storeFile file(System.getenv("HOME") + "/.config/.android/debug.keystore")
+                      storePassword "android"
+                      keyAlias "AndroidDebugKey"
+                      keyPassword "android"
+                      v1SigningEnabled true
+                      v2SigningEnabled true
+                  }
+              }
+              buildTypes {
+                  debug {
+                      signingConfig signingConfigs.debug
+                  }
+              }
+          }
+          """
+          if "Use the same cached keystore for Gradle's APK signing" not in text:
+              gradle.write_text(text.rstrip() + "\\n" + signing)
+          print("Gradle debug build explicitly configured for v1 and v2 APK signing.")
+          PY
+
       - name: Generate Android SHA Fingerprints
         run: |
           cd android
@@ -343,18 +375,6 @@ jobs:
         run: |
           cd android
           ./gradlew clean assembleDebug
-
-      - name: Apply explicit v1 and v2 APK signatures
-        run: |
-          set -euo pipefail
-          APK="android/app/build/outputs/apk/debug/app-debug.apk"
-          KEYSTORE="$HOME/.config/.android/debug.keystore"
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-          test -f "$APK"
-          test -f "$KEYSTORE"
-          test -n "$APKSIGNER"
-          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias AndroidDebugKey --ks-pass pass:android --key-pass pass:android --min-sdk-version 21 --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true "$APK"
-          echo "APK explicitly signed with the persistent BizBill Pro key using v1 and v2."
 
       - name: Verify APK Signature and Certificate
         run: |
