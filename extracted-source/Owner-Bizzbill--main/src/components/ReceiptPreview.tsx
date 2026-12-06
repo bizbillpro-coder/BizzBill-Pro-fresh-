@@ -113,7 +113,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
       await exportInvoicePdf(
         invoice,
         { ...tenant, receiptConfig: cfg },
-        cfg.defaultPaperSize === 'A5' ? 'A5' : 'A4',
+        paperSize === 'A5' ? 'A5' : 'A4',
         'print'
       );
       setPdfActionStatus('Android document print dialog opened. Choose your A4/A5 printer.');
