@@ -246,6 +246,12 @@ jobs:
                   WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = false
 
                   val webView = bridge?.webView ?: return
+                  // Disable WebView zoom in the actual APK activity, not only the example bridge file.
+                  webView.settings.apply {
+                      setSupportZoom(false)
+                      builtInZoomControls = false
+                      displayZoomControls = false
+                  }
                   val nativeBridge = BizBillHardwareBridge(this, webView)
                   hardwareBridge = nativeBridge
                   webView.addJavascriptInterface(nativeBridge, "BizBillAndroidHardware")
