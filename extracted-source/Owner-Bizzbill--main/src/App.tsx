@@ -291,6 +291,28 @@ export default function App() {
     return () => unsub();
   }, []);
 
+  // Warm every workspace chunk as soon as the tenant is ready. This keeps
+  // the first visit to POS, inventory, reports, settings, etc. from waiting
+  // for a network round-trip after the cashier taps a navigation tab.
+  useEffect(() => {
+    if (!tenant?.id) return;
+    void Promise.all([
+      import('./components/DashboardView'),
+      import('./components/InvoicesView'),
+      import('./components/LedgersExpensesView'),
+      import('./components/POSBillingView'),
+      import('./components/ProductsInventoryView'),
+      import('./components/PurchasesView'),
+      import('./components/ReceiptPreview'),
+      import('./components/ReportsView'),
+      import('./components/SettingsView'),
+      import('./components/StaffRolesAuditView'),
+      import('./components/SuperAdminView'),
+    ]).catch((error) => {
+      console.warn('Workspace modules could not be preloaded; they will load when opened.', error);
+    });
+  }, [tenant?.id]);
+
   // Refresh Super Admin data
   const refreshSuperAdminData = useCallback(async () => {
     if (!isSuperAdmin || !user) return;
