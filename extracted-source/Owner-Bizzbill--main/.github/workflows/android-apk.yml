@@ -222,6 +222,13 @@ jobs:
                   super.onCreate(savedInstanceState)
 
                   val webView = bridge?.webView ?: return
+                  webView.settings.apply {
+                      setSupportZoom(false)
+                      builtInZoomControls = false
+                      displayZoomControls = false
+                  }
+                  webView.isLongClickable = false
+                  webView.setOnLongClickListener { true }
                   val nativeBridge = BizBillHardwareBridge(this, webView)
                   hardwareBridge = nativeBridge
                   webView.addJavascriptInterface(nativeBridge, "BizBillAndroidHardware")
