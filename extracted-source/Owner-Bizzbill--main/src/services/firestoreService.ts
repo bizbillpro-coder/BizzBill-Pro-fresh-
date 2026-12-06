@@ -72,6 +72,18 @@ export function makeShopCode(): string {
   return code;
 }
 
+/** Allocate a shop code that is not already assigned to an existing tenant. */
+export async function makeUniqueShopCode(): Promise<string> {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const candidate = makeShopCode();
+    const existing = await getDocs(
+      query(collection(db, 'tenants'), where('shopCode', '==', candidate))
+    );
+    if (existing.empty) return candidate;
+  }
+  throw new Error('Could not allocate a unique Shop Code. Please try again.');
+}
+
 export function makeShopCodeForTenant(tenantId: string): string {
   let hash = 2166136261;
   for (let i = 0; i < tenantId.length; i++) {
@@ -182,7 +194,7 @@ export async function bootstrapOrLoadUserTenant(
   const businessName = displayName ? `${displayName}'s Mart` : 'My Retail Mart';
 
   const newTenantData = {
-    shopCode: makeShopCode(),
+    shopCode: await makeUniqueShopCode(),
     ownerId: uid,
     ownerEmail: email,
     businessName,
@@ -1370,6 +1382,8 @@ export async function superAdminCreateTenant(input: {
   monthlyFee: number;
   subscriptionEndsAt: string;
 }): Promise<{ tenantId: string; uid: string; clientUserId: string; authEmail: string }> {
+  // Reserve a code by checking existing tenant records before creating the Auth identity.
+  const shopCode = await makeUniqueShopCode();
   // 1. Provision real Firebase Auth credentials via secondary app (Super Admin stays signed in; password never saved to Firestore)
   const { uid, authEmail, clientUserId } = await provisionClientAuthUser(
     input.clientUserId,
@@ -1385,7 +1399,7 @@ export async function superAdminCreateTenant(input: {
     ownerEmail: authEmail,
     clientUserId,
     businessName: input.businessName.trim(),
-    shopCode: makeShopCode(),
+    shopCode,
     businessType: input.businessType || 'Supermarket',
     gstin: input.gstin || '',
     phone: input.phone || '',
