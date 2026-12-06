@@ -353,7 +353,7 @@ jobs:
           test -f "$APK"
           test -f "$KEYSTORE"
           test -n "$APKSIGNER"
-          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias AndroidDebugKey --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true "$APK"
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias AndroidDebugKey --ks-pass pass:android --key-pass pass:android --min-sdk-version 21 --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true "$APK"
           echo "APK explicitly signed with the persistent BizBill Pro key using v1 and v2."
 
       - name: Verify APK Signature and Certificate
