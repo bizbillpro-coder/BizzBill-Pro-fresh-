@@ -790,30 +790,32 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                   Raster Line Height: {(config.rasterLineHeight ?? 1.25).toFixed(2)}×
                   <input
                     type="range"
-                    min={1.15}
+                    min={1}
                     max={1.8}
                     step={0.05}
                     value={config.rasterLineHeight ?? 1.25}
-                    onChange={(e) => updateConfig({ rasterLineHeight: Math.max(1.15, Math.min(1.8, parseFloat(e.target.value) || 1.15)) })}
+                    onChange={(e) => updateConfig({ rasterLineHeight: Math.max(1, Math.min(1.8, parseFloat(e.target.value) || 1)) })}
                   />
                   <span className="text-[10px] text-slate-500">
-                    1.15 = compact but safe · 1.25 = balanced · 1.80 = more spacing.
+                    1.00 = tightest glyph-safe spacing · 1.15 = balanced · 1.80 = more spacing.
                     A small vertical safety margin prevents clipping at the top of letters.
                   </span>
                 </label>
               )}
 
-              <label className="flex flex-col gap-1 font-medium">
-                Printed Line Spacing: {effectiveLineSpacingDots} dots
-                <input
-                  type="range"
-                  min={minimumLineSpacingDots}
-                  max={80}
-                  value={effectiveLineSpacingDots}
-                  onChange={(e) => updateConfig({ lineSpacingDots: parseInt(e.target.value, 10) || 30 })}
-                />
-                <span className="text-[10px] text-slate-500">The safe minimum adjusts to the selected printer font height to prevent the tops of letters being clipped.</span>
-              </label>
+              {config.printFontMode === 'native_escpos' && (
+                <label className="flex flex-col gap-1 font-medium">
+                  Printed Line Spacing: {effectiveLineSpacingDots} dots
+                  <input
+                    type="range"
+                    min={minimumLineSpacingDots}
+                    max={80}
+                    value={effectiveLineSpacingDots}
+                    onChange={(e) => updateConfig({ lineSpacingDots: parseInt(e.target.value, 10) || 30 })}
+                  />
+                  <span className="text-[10px] text-slate-500">The safe minimum adjusts to the selected printer font height to prevent the tops of letters being clipped.</span>
+                </label>
+              )}
 
               <div className="flex flex-col justify-center gap-2 pt-1">
                 <label className="flex flex-col gap-1 font-medium">
