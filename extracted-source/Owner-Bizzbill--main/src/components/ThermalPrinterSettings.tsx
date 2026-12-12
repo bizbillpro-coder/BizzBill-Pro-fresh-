@@ -144,6 +144,8 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
     capabilities.bluetooth.state === 'permissions_policy_blocked';
 
   const cols = getPaperColumnWidth(config.paperWidth, config.characterSize);
+  const minimumLineSpacingDots = config.characterSize === 'large' ? 48 : config.characterSize === 'compact' ? 20 : 26;
+  const effectiveLineSpacingDots = Math.max(minimumLineSpacingDots, Math.min(80, Math.round(config.lineSpacingDots || 30)));
 
   const layoutPreview = useMemo(
     () => buildEscPosLayoutPreviewText(sampleInvoice, tenant, config, tenant.receiptConfig),
@@ -788,29 +790,29 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
                   Raster Line Height: {(config.rasterLineHeight ?? 1.25).toFixed(2)}×
                   <input
                     type="range"
-                    min={1}
+                    min={1.15}
                     max={1.8}
                     step={0.05}
                     value={config.rasterLineHeight ?? 1.25}
-                    onChange={(e) => updateConfig({ rasterLineHeight: Math.max(1, Math.min(1.8, parseFloat(e.target.value) || 1)) })}
+                    onChange={(e) => updateConfig({ rasterLineHeight: Math.max(1.15, Math.min(1.8, parseFloat(e.target.value) || 1.15)) })}
                   />
                   <span className="text-[10px] text-slate-500">
-                    1.00 = tightest spacing · 1.25 = recommended starting point · 1.80 = more spacing.
-                    Applies only to raster font modes; font size and item-table columns remain unchanged.
+                    1.15 = compact but safe · 1.25 = balanced · 1.80 = more spacing.
+                    A small vertical safety margin prevents clipping at the top of letters.
                   </span>
                 </label>
               )}
 
               <label className="flex flex-col gap-1 font-medium">
-                Printed Line Spacing: {config.lineSpacingDots} dots
+                Printed Line Spacing: {effectiveLineSpacingDots} dots
                 <input
                   type="range"
-                  min={18}
-                  max={60}
-                  value={config.lineSpacingDots}
+                  min={minimumLineSpacingDots}
+                  max={80}
+                  value={effectiveLineSpacingDots}
                   onChange={(e) => updateConfig({ lineSpacingDots: parseInt(e.target.value, 10) || 30 })}
                 />
-                <span className="text-[10px] text-slate-500">Uses ESC/POS line-spacing control. Actual spacing may vary slightly by printer model.</span>
+                <span className="text-[10px] text-slate-500">The safe minimum adjusts to the selected printer font height to prevent the tops of letters being clipped.</span>
               </label>
 
               <div className="flex flex-col justify-center gap-2 pt-1">
