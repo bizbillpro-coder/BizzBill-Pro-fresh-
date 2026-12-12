@@ -739,7 +739,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </thead>
               <tbody>
                 <tr aria-hidden="true">
-                  <td colSpan={thermalPaperWidth === '80mm' ? 9 : 3} className="p-0" style={{ height: showItemHorizontalLines ? '2px' : '0px', backgroundColor: showItemHorizontalLines ? '#000000' : 'transparent' }} />
+                  <td colSpan={thermalPaperWidth === '80mm' ? 6 : 3} className="p-0" style={{ height: showItemHorizontalLines ? '2px' : '0px', backgroundColor: showItemHorizontalLines ? '#000000' : 'transparent' }} />
                 </tr>
                 {layout.items.map((item, index) => (
                   thermalPaperWidth === '80mm' ? (
@@ -786,7 +786,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             </table>
 
             {/* Totals Block: the solid rule is also emitted by ESC/POS. */}
-            <div aria-hidden="true" className="h-[2px] w-full bg-black" />
+            {showItemHorizontalLines && <div aria-hidden="true" className="h-[2px] w-full bg-black" />}
             <div className="tabular-nums">
               {layout.totals.map((line, index) => (
                 <div key={index} className={index === 0 ? 'flex justify-between' : 'flex justify-between text-black'}>
