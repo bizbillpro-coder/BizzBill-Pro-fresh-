@@ -921,6 +921,10 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
 
             <div className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2 font-mono">
               <div className="flex justify-between gap-2">
+                <span className="text-slate-500 font-sans">Shop Code:</span>
+                <span className="font-bold text-slate-900 dark:text-white select-all">{issuedCreds.shopCode}</span>
+              </div>
+              <div className="flex justify-between gap-2">
                 <span className="text-slate-500 font-sans">User ID:</span>
                 <span className="font-bold text-slate-900 dark:text-white select-all">
                   {issuedCreds.clientUserId}
