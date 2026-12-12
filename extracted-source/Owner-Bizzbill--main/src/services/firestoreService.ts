@@ -17,6 +17,7 @@ import {
   OperationType,
   provisionStaffAuthUser,
   provisionClientAuthUser,
+  normalizeShopCode,
 } from '../lib/firebase';
 import { addCalendarDays, addStockDecimal, deductStockDecimal, getTodayIST, roundMoney } from '../engines/financial';
 import {
@@ -1648,6 +1649,7 @@ export async function syncOfflineOutbox(tenantId: string): Promise<{ synced: num
 
 // --- Super Admin Operations ---
 export async function superAdminCreateTenant(input: {
+  shopCode: string;
   businessName: string;
   businessType: string;
   clientUserId: string;
@@ -1662,7 +1664,21 @@ export async function superAdminCreateTenant(input: {
   monthlyFee: number;
   subscriptionEndsAt: string;
 }): Promise<{ tenantId: string; uid: string; clientUserId: string; authEmail: string }> {
-  // 1. Provision real Firebase Auth credentials via secondary app (Super Admin stays signed in; password never saved to Firestore)
+  // The Super Admin chooses the shop code. It becomes the tenant document ID,
+  // so the same code is used consistently by staff authentication and data paths.
+  const tenantId = normalizeShopCode(input.shopCode);
+  if (!/^[a-z0-9_-]{3,60}$/.test(tenantId)) {
+    throw new Error('Shop Code must contain 3–60 letters, numbers, underscores or hyphens.');
+  }
+
+  const tenantRef = doc(db, 'tenants', tenantId);
+  const existingTenant = await getDoc(tenantRef);
+  if (existingTenant.exists()) {
+    throw new Error('This Shop Code is already assigned to another shop. Choose a different code.');
+  }
+
+  // Provision credentials only after the manually entered Shop Code passes the
+  // uniqueness pre-check. Passwords are never written to Firestore.
   const authProvision = await provisionClientAuthUser(
     input.clientUserId,
     input.password,
@@ -1670,7 +1686,6 @@ export async function superAdminCreateTenant(input: {
   );
   const { uid, authEmail, clientUserId } = authProvision;
 
-  const tenantId = makeId('shop');
   const now = new Date().toISOString();
   const displayEmail = input.contactEmail?.trim() || authEmail;
   const payload = stripUndefined({
@@ -1705,14 +1720,16 @@ export async function superAdminCreateTenant(input: {
   });
 
   try {
-    // Commit all Firestore identity records together so a new client cannot be
-    // left with a tenant but no directory mapping or UID-keyed owner staff row.
+    // Recheck the Shop Code inside the transaction to prevent two concurrent
+    // Super Admin submissions from overwriting the same tenant document.
     const ownerRole = SYSTEM_DEFAULT_ROLES[0];
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'tenants', tenantId), payload);
-    batch.set(
-      doc(db, 'userDirectory', uid),
-      stripUndefined({
+    await runTransaction(db, async (transaction) => {
+      const current = await transaction.get(tenantRef);
+      if (current.exists()) {
+        throw new Error('SHOP_CODE_TAKEN');
+      }
+      transaction.set(tenantRef, payload);
+      transaction.set(doc(db, 'userDirectory', uid), stripUndefined({
         uid,
         email: authEmail,
         clientUserId,
@@ -1721,11 +1738,8 @@ export async function superAdminCreateTenant(input: {
         role: 'owner',
         createdAt: now,
         updatedAt: now,
-      })
-    );
-    batch.set(
-      doc(db, `tenants/${tenantId}/staff`, uid),
-      stripUndefined({
+      }));
+      transaction.set(doc(db, `tenants/${tenantId}/staff`, uid), stripUndefined({
         tenantId,
         uid,
         name: input.businessName.trim().slice(0, 120),
@@ -1735,16 +1749,15 @@ export async function superAdminCreateTenant(input: {
         active: true,
         permissions: ownerRole.permissions,
         createdAt: now,
-      })
-    );
-    await batch.commit();
+      }));
+    });
     await authProvision.complete();
-    // Client workspaces start empty; the owner imports or creates their own catalogue.
     return { tenantId, uid, clientUserId, authEmail };
   } catch (err) {
-    // If Firestore rejected the tenant identity batch, remove the Auth account
-    // so the Client User ID is not left pointing to an unusable login.
     await authProvision.rollback();
+    if (err instanceof Error && err.message === 'SHOP_CODE_TAKEN') {
+      throw new Error('This Shop Code is already assigned to another shop. Choose a different code.');
+    }
     handleFirestoreError(err, OperationType.CREATE, `tenants/${tenantId}`);
   }
 }
