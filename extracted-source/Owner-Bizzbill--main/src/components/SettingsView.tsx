@@ -742,6 +742,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     ['showUpiQr', 'Dynamic UPI QR'],
                     ['showSavingsSummary', 'MRP Savings'],
                     ['showSignatureBox', 'Signature Box'],
+                    ['showItemHorizontalLines', 'Item Horizontal Lines'],
+                    ['showItemVerticalLines', 'Item Vertical Lines'],
                   ] as [keyof ReceiptConfig, string][]
                 ).map(([k, lbl]) => (
                   <label key={k} className="inline-flex items-center gap-1.5 cursor-pointer">
