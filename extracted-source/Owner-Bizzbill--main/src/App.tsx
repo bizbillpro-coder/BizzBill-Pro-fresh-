@@ -818,39 +818,49 @@ export default function App() {
                 )}
                 {(loginAccountType !== 'staff' || staffShopCodeConfirmed) && (
                   <>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                    {loginAccountType === 'staff' ? 'Staff Login ID' : 'Shop Client User ID'}
-                    <input
-                      required
-                      type="text"
-                      autoComplete="username"
-                      placeholder={loginAccountType === 'staff' ? 'Enter your Staff Login ID' : 'Enter your Shop Client User ID'}
-                      value={loginUserId}
-                      onChange={(e) => setLoginUserId(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                  </label>
-  
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                    Password
-                    <div className="relative mt-1">
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      {loginAccountType === 'staff' ? 'Staff Login ID' : 'Shop Client User ID'}
                       <input
                         required
-                        type={showLoginPwd ? 'text' : 'password'}
-                        autoComplete="current-password"
-                        placeholder="Enter your password"
-                        value={loginPassword}
-                        onChange={(e) => setLoginPassword(e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 pr-10 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        type="text"
+                        autoComplete="username"
+                        placeholder={loginAccountType === 'staff' ? 'Enter your Staff Login ID' : 'Enter your Shop Client User ID'}
+                        value={loginUserId}
+                        onChange={(e) => setLoginUserId(e.target.value)}
+                        className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
-                      <button
-                        type="button"
-                        onClick={() => setShowLoginPwd((v) => !v)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                        aria-label="Toggle password visibility"
-                      >
-                        {showLoginPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
+                    </label>
+
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Password
+                      <div className="relative mt-1">
+                        <input
+                          required
+                          type={showLoginPwd ? 'text' : 'password'}
+                          autoComplete="current-password"
+                          placeholder="Enter your password"
+                          value={loginPassword}
+                          onChange={(e) => setLoginPassword(e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 pr-10 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowLoginPwd((v) => !v)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                          aria-label="Toggle password visibility"
+                        >
+                          {showLoginPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={signingIn}
+                      className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition disabled:opacity-50"
+                    >
+                      {signingIn ? 'Signing In...' : 'Sign In to Shop'}
+                    </button>
                   </>
                 )}
                 {loginAccountType === 'staff' && !staffShopCodeConfirmed && (
@@ -862,16 +872,6 @@ export default function App() {
                     Continue with Shop Code
                   </button>
                 )}
-                  </div>
-                </label>
-
-                <button
-                  type="submit"
-                  disabled={signingIn}
-                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition disabled:opacity-50"
-                >
-                  {signingIn ? 'Signing In...' : 'Sign In to Shop'}
-                </button>
               </form>
 
               <div className="relative py-1">
