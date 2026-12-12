@@ -255,10 +255,15 @@ export class EscPosEncoder {
   }
 
   lineSpacing(dots: number): this {
-    // ESC/POS line spacing below the active font's glyph height can clip
-    // ascenders or overlap lines. Keep a model-safe minimum for each font.
+    const requestedDots = Number.isFinite(dots) ? Math.round(dots) : 30;
+    if (this.fontMode !== 'native_escpos') {
+      // Raster bitmap rows already advance by their own pixel height. Do not
+      // add another full text line after every bitmap's LF.
+      return this.raw(ESC, 0x33, Math.max(0, Math.min(120, requestedDots)));
+    }
+    // Native text needs enough feed for the selected printer font's glyph height.
     const minimumDots = this.charSize === 'large' ? 48 : this.charSize === 'compact' ? 20 : 26;
-    const safeDots = Math.max(minimumDots, Math.min(120, Math.round(dots || 30)));
+    const safeDots = Math.max(minimumDots, Math.min(120, requestedDots || 30));
     return this.raw(ESC, 0x33, safeDots);
   }
 
@@ -296,8 +301,8 @@ export class EscPosEncoder {
     const ascent = metrics.actualBoundingBoxAscent || fontSize * 0.8;
     const descent = metrics.actualBoundingBoxDescent || fontSize * 0.2;
     const glyphHeight = ascent + descent;
-    const safeLineHeight = Math.max(1.15, Math.min(1.8, Number(this.rasterLineHeight) || 1.25));
-    const verticalPadding = 3;
+    const safeLineHeight = Math.max(1, Math.min(1.8, Number(this.rasterLineHeight) || 1.15));
+    const verticalPadding = 2;
     const height = Math.max(1, Math.ceil(glyphHeight + verticalPadding * 2), Math.ceil(fontSize * safeLineHeight));
     canvas.height = height;
     // Setting canvas height resets its 2D context, so restore the selected font.
@@ -810,7 +815,9 @@ export async function buildInvoiceEscPosBytes(
   );
   const is58 = printerCfg.paperWidth === '58mm';
 
-  enc.initialize().applyDensity(printerCfg.printDensity).applyBaseFont().lineSpacing(printerCfg.lineSpacingDots || 30);
+  enc.initialize().applyDensity(printerCfg.printDensity).applyBaseFont().lineSpacing(
+    printerCfg.printFontMode === 'native_escpos' ? (printerCfg.lineSpacingDots || 30) : 0
+  );
 
   // 1. Optional Shop Logo Raster Bitmap
   if (layout.header.showLogo && printerCfg.printLogoRaster) {
@@ -960,19 +967,24 @@ export async function buildInvoiceEscPosBytes(
       enc.maxDots,
       printerCfg.boldItemDetails !== false,
       rasterFontFamily,
-      receiptCfgOverride?.showItemHorizontalLines !== false,
-      receiptCfgOverride?.showItemVerticalLines !== false
+      cfg.showItemHorizontalLines !== false,
+      cfg.showItemVerticalLines !== false
     );
     if (tableImage) {
       enc.align('left').rasterImageData(tableImage, printerCfg.printDensity);
     } else {
       // Safe fallback: retain a readable text table if canvas rendering is unavailable.
-      const row = (serial: string, name: string, qty: string, mrp: string, rate: string, amount: string) =>
-        [fitThermalText(serial, serialCol, 'right'), fitThermalText(name, nameCol), fitThermalText(qty, qtyCol, 'right'), fitThermalText(mrp, mrpCol, 'right'), fitThermalText(rate, rateCol, 'right'), fitThermalText(amount, amtCol, 'right')].join('|');
+      const showHorizontalLines = cfg.showItemHorizontalLines !== false;
+      const showVerticalLines = cfg.showItemVerticalLines !== false;
+      const row = (serial: string, name: string, qty: string, mrp: string, rate: string, amount: string) => {
+        const values = [fitThermalText(serial, serialCol, 'right'), fitThermalText(name, nameCol), fitThermalText(qty, qtyCol, 'right'), fitThermalText(mrp, mrpCol, 'right'), fitThermalText(rate, rateCol, 'right'), fitThermalText(amount, amtCol, 'right')];
+        return values.join(showVerticalLines ? '|' : ' ');
+      };
       enc.bold(true).line(row('NO.', 'ITEM', 'QTY', 'MRP', 'RATE', 'AMOUNT')).bold(false);
-      enc.rule('single');
+      if (showHorizontalLines) enc.rule('single');
       for (const [index, item] of layout.items.entries()) {
         enc.line(row(String(index + 1), item.name, item.quantity, formatNum(item.mrp), formatNum(item.rate), formatNum(item.amount)));
+        if (showHorizontalLines) enc.rule('single');
       }
     }
   }
@@ -1098,7 +1110,9 @@ export async function buildTestReceiptEscPosBytes(
   );
   const nowStr = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
 
-  enc.initialize().applyDensity(printerCfg.printDensity).applyBaseFont().lineSpacing(printerCfg.lineSpacingDots || 30);
+  enc.initialize().applyDensity(printerCfg.printDensity).applyBaseFont().lineSpacing(
+    printerCfg.printFontMode === 'native_escpos' ? (printerCfg.lineSpacingDots || 30) : 0
+  );
   enc.align('center').bold(true).scale(1, 2).line('BIZBILL PRO TEST PRINT').applyBaseFont().bold(false);
   enc.wrapped(tenant.businessName || 'BizBill Pro Store');
   enc.rule('double').align('left');
