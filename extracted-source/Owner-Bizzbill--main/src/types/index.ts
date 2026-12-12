@@ -120,6 +120,10 @@ export interface ReceiptConfig {
   showWeightMethodTag: boolean;
   showUpiQr: boolean;
   showSavingsSummary: boolean;
+  /** Draw horizontal rules between item rows in the thermal item table. */
+  showItemHorizontalLines: boolean;
+  /** Draw vertical column rules in the thermal item table. */
+  showItemVerticalLines: boolean;
 }
 
 export type ScaleConnectionType =
@@ -669,6 +673,8 @@ export const DEFAULT_RECEIPT_CONFIG: ReceiptConfig = {
   showWeightMethodTag: true,
   showUpiQr: true,
   showSavingsSummary: true,
+  showItemHorizontalLines: true,
+  showItemVerticalLines: true,
 };
 
 export const DEFAULT_SCALE_CONFIG: ScaleConfig = {
