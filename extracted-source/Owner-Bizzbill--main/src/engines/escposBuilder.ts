@@ -988,8 +988,7 @@ export async function buildInvoiceEscPosBytes(
       }
     }
   }
-
-  enc.rule('single');
+  if (cfg.showItemHorizontalLines !== false) enc.rule('single');
 
   // 5. Totals, Discounts & GST Breakup
   for (const total of layout.totals) {
