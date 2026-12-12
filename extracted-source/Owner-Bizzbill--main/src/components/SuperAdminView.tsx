@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { addCalendarDays, formatINR, getTodayIST } from '../engines/financial';
-import { db, FIREBASE_PROJECT_ID, normalizeClientUserId } from '../lib/firebase';
+import { db, FIREBASE_PROJECT_ID, normalizeClientUserId, normalizeShopCode } from '../lib/firebase';
 import {
   superAdminCreateTenant,
   superAdminSuspendTenant,
@@ -79,6 +79,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   // One-time credentials handover modal (password is NEVER persisted to Firestore)
   const [issuedCreds, setIssuedCreds] = useState<{
     businessName: string;
+    shopCode: string;
     clientUserId: string;
     password: string;
     planLabel: string;
@@ -186,6 +187,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
 
   const [form, setForm] = useState({
     businessName: '',
+    shopCode: '',
     businessType: 'Supermarket',
     clientUserId: '',
     password: '',
@@ -229,7 +231,12 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   const handleCreateClient = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreateError('');
-    if (!form.businessName.trim() || !form.clientUserId.trim() || !form.password) return;
+    if (!form.businessName.trim() || !form.shopCode.trim() || !form.clientUserId.trim() || !form.password) return;
+    const normalizedShopCode = normalizeShopCode(form.shopCode);
+    if (!/^[a-z0-9_-]{3,60}$/.test(normalizedShopCode)) {
+      setCreateError('Shop Code must contain 3–60 letters, numbers, underscores or hyphens.');
+      return;
+    }
     if (form.password.length < 6) {
       setCreateError('Password must be at least 6 characters.');
       return;
@@ -241,6 +248,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
       const endsAt = new Date(Date.now() + planMeta.days * 86400000).toISOString().slice(0, 10);
       const plainPasswordSnapshot = form.password;
       const result = await superAdminCreateTenant({
+        shopCode: normalizedShopCode,
         businessName: form.businessName,
         businessType: form.businessType,
         clientUserId: form.clientUserId,
@@ -259,6 +267,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
       setShowCreate(false);
       setIssuedCreds({
         businessName: form.businessName.trim(),
+        shopCode: result.tenantId,
         clientUserId: result.clientUserId,
         password: plainPasswordSnapshot,
         planLabel: planMeta.label,
@@ -267,6 +276,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
       setCopiedCreds(false);
       setForm({
         businessName: '',
+        shopCode: '',
         businessType: 'Supermarket',
         clientUserId: '',
         password: '',
@@ -300,6 +310,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
     const text = [
       `BizBill Pro — Shop Login Credentials`,
       `Shop: ${issuedCreds.businessName}`,
+      `Shop Code: ${issuedCreds.shopCode}`,
       `Login Link: ${window.location.origin}`,
       `User ID: ${issuedCreds.clientUserId}`,
       `Password: ${issuedCreds.password}`,
@@ -761,6 +772,22 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
                   onChange={(e) => setForm({ ...form, businessName: e.target.value })}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                 />
+              </label>
+
+              <label className="col-span-2 flex flex-col gap-1 font-medium">
+                Unique Shop Code * (enter it yourself)
+                <input
+                  required
+                  minLength={3}
+                  maxLength={60}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="e.g. kaveri_main_01"
+                  value={form.shopCode}
+                  onChange={(e) => setForm({ ...form, shopCode: normalizeShopCode(e.target.value) })}
+                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono"
+                />
+                <span className="text-[10px] text-slate-500">You choose this code. It is never generated automatically and must be unique.</span>
               </label>
 
               <label className="col-span-2 flex flex-col gap-1 font-medium">
