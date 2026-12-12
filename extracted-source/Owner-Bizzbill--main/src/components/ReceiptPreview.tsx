@@ -286,6 +286,11 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
     separator: `${(receiptColumns.separator / receiptColumns.total) * 100}%`,
   };
   const baseFontPx = printerConfig.characterSize === 'compact' ? 9 : 11.5;
+  const minimumNativeLineSpacingDots = printerConfig.characterSize === 'large' ? 48 : printerConfig.characterSize === 'compact' ? 20 : 26;
+  const effectiveNativeLineSpacingDots = Math.max(minimumNativeLineSpacingDots, Math.min(80, Math.round(printerConfig.lineSpacingDots || 30)));
+  const safeRasterLineHeight = Math.max(1.15, Math.min(1.8, Number(printerConfig.rasterLineHeight) || 1.25));
+  const showItemHorizontalLines = cfg.showItemHorizontalLines !== false;
+  const showItemVerticalLines = cfg.showItemVerticalLines !== false;
   const previewFontFamily = printerConfig.printFontMode === 'raster_font'
     ? '"' + (printerConfig.rasterFontFamily || 'DejaVu Sans Mono') + '", sans-serif'
     : '"DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
@@ -565,8 +570,8 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             fontFamily: previewFontFamily,
             fontSize: `${baseFontPx}px`,
             lineHeight: printerConfig.printFontMode === 'raster_font' || printerConfig.printFontMode === 'raster_monospace'
-              ? Math.max(1, Math.min(1.8, Number(printerConfig.rasterLineHeight) || 1.25))
-              : Math.max(8, Math.min(120, Math.round(printerConfig.lineSpacingDots || 30))) / 24,
+              ? safeRasterLineHeight
+              : effectiveNativeLineSpacingDots / 24,
             borderColor: layout.artwork.border === 'classic-frame' ? accent : undefined,
           }}
           className="relative bg-white text-black shrink-0"
@@ -717,12 +722,12 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               <thead>
                 {thermalPaperWidth === '80mm' ? (
                   <tr>
-                    <th className="px-[2px] py-[2px] font-bold text-right border-r-2 border-b border-black">NO.</th>
-                    <th className="px-[3px] py-[2px] font-bold text-left border-r border-b border-black">ITEM</th>
-                    <th className="px-[2px] py-[2px] font-bold text-right border-r border-b border-black">QTY</th>
-                    <th className="px-[2px] py-[2px] font-bold text-right border-r border-b border-black">MRP</th>
-                    <th className="px-[2px] py-[2px] font-bold text-right border-r border-b border-black">RATE</th>
-                    <th className="px-[2px] py-[2px] font-bold text-right border-b border-black">AMOUNT</th>
+                    <th className="px-[2px] py-[2px] font-bold text-right" style={{ borderRight: showItemVerticalLines ? '2px solid #000' : 'none', borderBottom: showItemHorizontalLines ? '1px solid #000' : 'none' }}>NO.</th>
+                    <th className="px-[3px] py-[2px] font-bold text-left" style={{ borderRight: showItemVerticalLines ? '1px solid #000' : 'none', borderBottom: showItemHorizontalLines ? '1px solid #000' : 'none' }}>ITEM</th>
+                    <th className="px-[2px] py-[2px] font-bold text-right" style={{ borderRight: showItemVerticalLines ? '1px solid #000' : 'none', borderBottom: showItemHorizontalLines ? '1px solid #000' : 'none' }}>QTY</th>
+                    <th className="px-[2px] py-[2px] font-bold text-right" style={{ borderRight: showItemVerticalLines ? '1px solid #000' : 'none', borderBottom: showItemHorizontalLines ? '1px solid #000' : 'none' }}>MRP</th>
+                    <th className="px-[2px] py-[2px] font-bold text-right" style={{ borderRight: showItemVerticalLines ? '1px solid #000' : 'none', borderBottom: showItemHorizontalLines ? '1px solid #000' : 'none' }}>RATE</th>
+                    <th className="px-[2px] py-[2px] font-bold text-right" style={{ borderBottom: showItemHorizontalLines ? '1px solid #000' : 'none' }}>AMOUNT</th>
                   </tr>
                 ) : (
                   <tr>
@@ -734,14 +739,14 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
               </thead>
               <tbody>
                 <tr aria-hidden="true">
-                  <td colSpan={thermalPaperWidth === '80mm' ? 9 : 3} className="p-0" style={{ height: '2px', backgroundColor: '#000000' }} />
+                  <td colSpan={thermalPaperWidth === '80mm' ? 9 : 3} className="p-0" style={{ height: showItemHorizontalLines ? '2px' : '0px', backgroundColor: showItemHorizontalLines ? '#000000' : 'transparent' }} />
                 </tr>
                 {layout.items.map((item, index) => (
                   thermalPaperWidth === '80mm' ? (
                     <React.Fragment key={item.id}>
                       <tr className={`align-top ${printerConfig.boldItemDetails !== false ? 'font-black' : 'font-normal'}`} style={{ fontSize: printerConfig.characterSize === 'compact' ? '10px' : '12px', lineHeight: 1.25 }}>
-                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap border-r-2 border-b border-black font-black">{index + 1}</td>
-                        <td className="px-[3px] py-[2px] text-left break-words border-r border-b border-black">
+                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap font-black" style={{ borderRight: showItemVerticalLines ? '2px solid #000' : 'none', borderBottom: showItemHorizontalLines ? '1px solid #000' : 'none' }}>{index + 1}</td>
+                        <td className="px-[3px] py-[2px] text-left break-words" style={{ borderRight: showItemVerticalLines ? '1px solid #000' : 'none', borderBottom: showItemHorizontalLines ? '1px solid #000' : 'none' }}>
                           <div>{item.name}</div>
                           {item.metadata.length > 0 && (
                             <div className={`${printerConfig.boldItemDetails !== false ? 'font-bold' : 'font-normal'} whitespace-normal break-words text-[10px] leading-tight`}>
@@ -749,10 +754,10 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
                             </div>
                           )}
                         </td>
-                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap border-r border-b border-black">{item.quantity}</td>
-                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap border-r border-b border-black">{item.mrp.toFixed(2)}</td>
-                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap border-r border-b border-black">{item.rate.toFixed(2)}</td>
-                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap border-b border-black">{item.amount.toFixed(2)}</td>
+                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap" style={{ borderRight: showItemVerticalLines ? '1px solid #000' : 'none', borderBottom: showItemHorizontalLines ? '1px solid #000' : 'none' }}>{item.quantity}</td>
+                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap" style={{ borderRight: showItemVerticalLines ? '1px solid #000' : 'none', borderBottom: showItemHorizontalLines ? '1px solid #000' : 'none' }}>{item.mrp.toFixed(2)}</td>
+                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap" style={{ borderRight: showItemVerticalLines ? '1px solid #000' : 'none', borderBottom: showItemHorizontalLines ? '1px solid #000' : 'none' }}>{item.rate.toFixed(2)}</td>
+                        <td className="px-[2px] py-[2px] text-right whitespace-nowrap" style={{ borderBottom: showItemHorizontalLines ? '1px solid #000' : 'none' }}>{item.amount.toFixed(2)}</td>
                       </tr>
                     </React.Fragment>
                   ) : (
