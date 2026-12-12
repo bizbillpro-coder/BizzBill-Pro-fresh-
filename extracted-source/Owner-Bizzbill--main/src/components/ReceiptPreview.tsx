@@ -288,7 +288,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
   const baseFontPx = printerConfig.characterSize === 'compact' ? 9 : 11.5;
   const minimumNativeLineSpacingDots = printerConfig.characterSize === 'large' ? 48 : printerConfig.characterSize === 'compact' ? 20 : 26;
   const effectiveNativeLineSpacingDots = Math.max(minimumNativeLineSpacingDots, Math.min(80, Math.round(printerConfig.lineSpacingDots || 30)));
-  const safeRasterLineHeight = Math.max(1.15, Math.min(1.8, Number(printerConfig.rasterLineHeight) || 1.25));
+  const safeRasterLineHeight = Math.max(1.1, Math.min(1.8, Number(printerConfig.rasterLineHeight) || 1.15));
   const showItemHorizontalLines = cfg.showItemHorizontalLines !== false;
   const showItemVerticalLines = cfg.showItemVerticalLines !== false;
   const previewFontFamily = printerConfig.printFontMode === 'raster_font'
@@ -571,7 +571,7 @@ export const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({
             fontSize: `${baseFontPx}px`,
             lineHeight: printerConfig.printFontMode === 'raster_font' || printerConfig.printFontMode === 'raster_monospace'
               ? safeRasterLineHeight
-              : effectiveNativeLineSpacingDots / 24,
+              : Math.max(1.15, effectiveNativeLineSpacingDots / 24),
             borderColor: layout.artwork.border === 'classic-frame' ? accent : undefined,
           }}
           className="relative bg-white text-black shrink-0"
