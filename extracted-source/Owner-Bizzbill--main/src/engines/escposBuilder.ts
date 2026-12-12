@@ -255,7 +255,10 @@ export class EscPosEncoder {
   }
 
   lineSpacing(dots: number): this {
-    const safeDots = Math.max(8, Math.min(120, Math.round(dots || 30)));
+    // ESC/POS line spacing below the active font's glyph height can clip
+    // ascenders or overlap lines. Keep a model-safe minimum for each font.
+    const minimumDots = this.charSize === 'large' ? 48 : this.charSize === 'compact' ? 20 : 26;
+    const safeDots = Math.max(minimumDots, Math.min(120, Math.round(dots || 30)));
     return this.raw(ESC, 0x33, safeDots);
   }
 
@@ -290,9 +293,12 @@ export class EscPosEncoder {
       : '"' + this.rasterFontFamily + '", "Noto Sans Kannada", sans-serif';
     ctx.font = (this.activeBold ? '700 ' : '400 ') + fontSize + 'px ' + family;
     const metrics = ctx.measureText(text || ' ');
-    const glyphHeight = (metrics.actualBoundingBoxAscent || fontSize * 0.8) +
-      (metrics.actualBoundingBoxDescent || fontSize * 0.2);
-    const height = Math.max(1, Math.ceil(glyphHeight + 2), Math.ceil(fontSize * this.rasterLineHeight));
+    const ascent = metrics.actualBoundingBoxAscent || fontSize * 0.8;
+    const descent = metrics.actualBoundingBoxDescent || fontSize * 0.2;
+    const glyphHeight = ascent + descent;
+    const safeLineHeight = Math.max(1.15, Math.min(1.8, Number(this.rasterLineHeight) || 1.25));
+    const verticalPadding = 3;
+    const height = Math.max(1, Math.ceil(glyphHeight + verticalPadding * 2), Math.ceil(fontSize * safeLineHeight));
     canvas.height = height;
     // Setting canvas height resets its 2D context, so restore the selected font.
     ctx.font = (this.activeBold ? '700 ' : '400 ') + fontSize + 'px ' + family;
@@ -300,11 +306,12 @@ export class EscPosEncoder {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#000000';
     ctx.textAlign = this.activeAlign;
-    ctx.textBaseline = 'middle';
+    ctx.textBaseline = 'alphabetic';
     const widthScale = this.activeScaleWidth;
     const x = (this.activeAlign === 'left' ? 4 : this.activeAlign === 'right' ? this.maxDots - 4 : this.maxDots / 2) / widthScale;
+    const baselineY = Math.ceil((height - glyphHeight) / 2 + ascent);
     ctx.scale(widthScale, 1);
-    ctx.fillText(text, x, height / 2, (this.maxDots - 8) / widthScale);
+    ctx.fillText(text, x, baselineY, (this.maxDots - 8) / widthScale);
     return this.rasterImageData(ctx.getImageData(0, 0, canvas.width, canvas.height), this.activeDensity);
   }
 
@@ -643,7 +650,9 @@ function render80mmItemTableImageData(
   charSize: ThermalCharSize,
   maxDots: number,
   boldItemDetails: boolean,
-  rasterFontFamily: string = 'DejaVu Sans Mono'
+  rasterFontFamily: string = 'DejaVu Sans Mono',
+  showHorizontalLines: boolean = true,
+  showVerticalLines: boolean = true
 ): ImageData | null {
   if (typeof document === 'undefined') return null;
   const cell = maxDots / columns.total;
@@ -685,10 +694,10 @@ function render80mmItemTableImageData(
   const line = (y: number, thickness: number) => {
     ctx.fillRect(0, y, maxDots, thickness);
   };
-  line(0, 3);
+  if (showHorizontalLines) line(0, 3);
   const headers = ['NO.', 'ITEM', 'QTY', 'MRP', 'RATE', 'AMOUNT'];
   headers.forEach((value, i) => drawCell(value, i, 3 + rowH / 2, i === 1 ? 'left' : 'right', true));
-  line(3 + rowH, 3);
+  if (showHorizontalLines) line(3 + rowH, 3);
 
   let y = 3 + rowH;
   items.forEach((item, index) => {
@@ -711,7 +720,7 @@ function render80mmItemTableImageData(
       drawCell(metadataLine, 1, y + rowH / 2, 'left', boldItemDetails, fontPx - 2);
       y += rowH;
     });
-    line(y, 2);
+    if (showHorizontalLines) line(y, 2);
   });
 
   // Draw heavier rules last so the approved full-width grid remains continuous.
@@ -721,11 +730,11 @@ function render80mmItemTableImageData(
     boundaryCells += 1 + width;
     boundaries.push((boundaryCells + 0.5) * cell);
   }
-  boundaries.forEach((x, i) => {
+  if (showVerticalLines) boundaries.forEach((x, i) => {
     const thickness = i === 0 ? 4 : 2;
     ctx.fillRect(Math.round(x) - Math.floor(thickness / 2), 0, thickness, y + 3);
   });
-  line(y + 3, 3);
+  if (showHorizontalLines) line(y + 3, 3);
   return ctx.getImageData(0, 0, maxDots, y + 6);
 }
 
@@ -797,7 +806,7 @@ export async function buildInvoiceEscPosBytes(
     printerCfg.characterSize,
     printerCfg.printFontMode || 'native_escpos',
     rasterFontFamily,
-    Math.max(1, Math.min(1.8, Number(printerCfg.rasterLineHeight) || 1.25))
+    Math.max(1.15, Math.min(1.8, Number(printerCfg.rasterLineHeight) || 1.25))
   );
   const is58 = printerCfg.paperWidth === '58mm';
 
@@ -950,7 +959,9 @@ export async function buildInvoiceEscPosBytes(
       printerCfg.characterSize,
       enc.maxDots,
       printerCfg.boldItemDetails !== false,
-      rasterFontFamily
+      rasterFontFamily,
+      receiptCfgOverride?.showItemHorizontalLines !== false,
+      receiptCfgOverride?.showItemVerticalLines !== false
     );
     if (tableImage) {
       enc.align('left').rasterImageData(tableImage, printerCfg.printDensity);
