@@ -337,28 +337,18 @@ jobs:
           print(f"Configured versionName 1.0.13 and versionCode {version_code}")
           PY
 
-      - name: Restore Android Debug Keystore
+      - name: Restore original BizBill Pro signing key (never generate a replacement)
         uses: actions/cache@v4
         with:
           path: ~/.config/.android/debug.keystore
           key: bizbill-pro-debug-keystore-v1
+          fail-on-cache-miss: true
 
-      - name: Generate Android Debug Keystore
+      - name: Verify original signing key is present
         run: |
+          set -euo pipefail
           KEYSTORE="$HOME/.config/.android/debug.keystore"
-          mkdir -p "$(dirname "$KEYSTORE")"
-
-          if [ ! -f "$KEYSTORE" ]; then
-            keytool -genkeypair -v \
-              -keystore "$KEYSTORE" \
-              -storepass android \
-              -alias AndroidDebugKey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=AndroidDebug,O=Android,C=US"
-          fi
+          test -s "$KEYSTORE" || { echo "Original BizBill Pro signing key is missing. Refusing to build with a different key."; exit 1; }
 
       - name: Generate Android SHA Fingerprints
         run: |
@@ -400,6 +390,14 @@ jobs:
           "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | tee apk-signature-verification.txt
           grep -q "Verifies" apk-signature-verification.txt
           grep -q "certificate SHA-256 digest" apk-signature-verification.txt
+          EXPECTED_CERT_SHA256="624d750f0b3ee47395c041e9b33efe8a3a79596025b507b3ebbd47b00af1fc59"
+          ACTUAL_CERT_SHA256="$(grep -i "certificate SHA-256 digest" apk-signature-verification.txt | head -n 1 | sed 's/.*digest: *//' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          if [ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "Signing certificate mismatch. Refusing to publish an APK that cannot update the protected installation."
+            echo "Expected: $EXPECTED_CERT_SHA256"
+            echo "Actual:   $ACTUAL_CERT_SHA256"
+            exit 1
+          fi
           if grep -Eqi "WARNING|ERROR" apk-signature-verification.txt; then
             echo "APK signature verification reported a warning or error."
             exit 1
