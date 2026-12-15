@@ -190,7 +190,7 @@ export class EscPosEncoder {
     public readonly charSize: ThermalCharSize,
     private readonly fontMode: 'native_escpos' | 'raster_font' | 'raster_monospace' = 'native_escpos',
     private readonly rasterFontFamily: string = 'DejaVu Sans Mono',
-    private readonly rasterLineHeight: number = 1.25
+    private readonly rasterLineHeight: number = 1
   ) {
     this.cols = getPaperColumnWidth(paperWidth, charSize);
     this.maxDots = getPaperMaxDots(paperWidth);
@@ -301,7 +301,7 @@ export class EscPosEncoder {
     const ascent = metrics.actualBoundingBoxAscent || fontSize * 0.8;
     const descent = metrics.actualBoundingBoxDescent || fontSize * 0.2;
     const glyphHeight = ascent + descent;
-    const safeLineHeight = Math.max(1, Math.min(1.8, Number(this.rasterLineHeight) || 1.15));
+    const safeLineHeight = Math.max(1, Math.min(1.8, Number(this.rasterLineHeight) || 1));
     const verticalPadding = 2;
     const height = Math.max(1, Math.ceil(glyphHeight + verticalPadding * 2), Math.ceil(fontSize * safeLineHeight));
     canvas.height = height;
@@ -811,7 +811,7 @@ export async function buildInvoiceEscPosBytes(
     printerCfg.characterSize,
     printerCfg.printFontMode || 'native_escpos',
     rasterFontFamily,
-    Math.max(1.15, Math.min(1.8, Number(printerCfg.rasterLineHeight) || 1.25))
+    Math.max(1, Math.min(1.8, Number(printerCfg.rasterLineHeight) || 1))
   );
   const is58 = printerCfg.paperWidth === '58mm';
 
