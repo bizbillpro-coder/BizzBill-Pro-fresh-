@@ -699,7 +699,7 @@ export const DEFAULT_THERMAL_PRINTER_CONFIG: ThermalPrinterConfig = {
   cutMode: 'partial',
   feedLinesAfter: 4,
   lineSpacingDots: 26,
-  rasterLineHeight: 1.15,
+  rasterLineHeight: 1,
   printLogoRaster: true,
   boldItemDetails: true,
   printFontMode: 'raster_monospace',
