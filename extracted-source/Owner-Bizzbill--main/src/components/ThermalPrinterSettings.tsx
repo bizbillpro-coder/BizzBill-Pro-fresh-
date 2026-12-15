@@ -787,13 +787,13 @@ export const ThermalPrinterSettings: React.FC<ThermalPrinterSettingsProps> = ({
               </label>
               {(config.printFontMode === 'raster_font' || config.printFontMode === 'raster_monospace') && (
                 <label className="flex flex-col gap-1 font-medium sm:col-span-2">
-                  Raster Line Height: {(config.rasterLineHeight ?? 1.25).toFixed(2)}×
+                  Raster Line Height: {(config.rasterLineHeight ?? 1).toFixed(2)}×
                   <input
                     type="range"
                     min={1}
                     max={1.8}
                     step={0.05}
-                    value={config.rasterLineHeight ?? 1.25}
+                    value={config.rasterLineHeight ?? 1}
                     onChange={(e) => updateConfig({ rasterLineHeight: Math.max(1, Math.min(1.8, parseFloat(e.target.value) || 1)) })}
                   />
                   <span className="text-[10px] text-slate-500">
